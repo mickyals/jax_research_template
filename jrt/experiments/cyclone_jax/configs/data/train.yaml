@@ -5,9 +5,9 @@
 # (ambiguous supervision) — they form the multistorm.yaml OOD scenario.
 # !! EDIT the year lists to the library's real coverage before training.
 
-root: "E:/Caribbean-Obs"
+root: "E:/Caribbean-Obs"          # shell CYCLONE_JAX_ROOT overrides
 
-sources: [land, marine]
+sources: [land, marine]           # variants: train_land / train_marine
 selection: all
 max_stations: null
 pad_to: 1536
@@ -24,7 +24,7 @@ batch_size: 32
 
 # TRAIN-stream multiprocess assembly (see memorise.yaml for the knobs'
 # semantics). 0 = synchronous; >0 for Linux/fork multi-CPU boxes.
-num_workers: 0
+num_workers: 0                    # shell CYCLONE_JAX_NUM_WORKERS overrides
 prefetch_factor: 2
 
 split:
