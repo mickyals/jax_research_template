@@ -11,7 +11,17 @@ to data: nothing in it belongs to one project. `jrt-v3-design.md` says how a cod
 organised around it, and its section 12 says how models written for precursors' data model
 are carried over.
 
-Most of this guide is agreed. Where it is not, the text says so:
+**What you can run today.** Start with [one variable](#4-describing-one-variable-ten-questions)
+and the [single-item-set timing query](#31-reading-the-model-as-a-catalogue-entry).
+The current `Model` checks names and timing in field mappings. It copies the
+outer mappings but shares nested values. Keep exported lists unchanged.
+Construct a `Spec` to validate the complete description of a variable.
+
+Sections 1–2 describe design goals. Sections 5–10 describe the planned
+workflow, including structure, whole-model YAML, data access and operations.
+The YAML examples can already supply individual specs, subject to calendar
+support. The [build map](build-map.md#current-handoff) tracks what is ready.
+Each proposal has one of these statuses.
 
 - **Proposed**: a recommendation, waiting for review.
 - **Open**: needs a decision.
@@ -51,10 +61,12 @@ treatment is named in the experiment's config.
      | name, title, provenance                                      |
      | form: table | array                       (fixed by data)    |
      | variables: variable -> Spec                                  |
-     |   kind  part  unit  dtype  bounds  data_range  display_range |
-     |   data_anchor  display_anchor  order  period  scale  role    |
-     |   available  missing  derived_from  derivation  long_name    |
-     |   standard_name  symbol  references  tz  calendar (open)     |
+     |   value_type  structural_role  unit  dtype                   |
+     |   bounds  data_range  display_range                          |
+     |   data_anchor  display_anchor  scale                         |
+     |   categories  order  period                                  |
+     |   is_anchor  available  missing  derived_from  derivation    |
+     |   long_name  standard_name  symbol  references  tz  fmt  meta |
      | structure (optional, additive):                              |
      |   items:    item set -> key, variables, reference time       |
      |   topology: grid | mesh | graph | geometry | membership      |
@@ -116,26 +128,72 @@ treatment is named in the experiment's config.
 
 ### 3.1 Reading the model as a catalogue entry
 
+Use `Model` to query the availability declarations for one item set. This
+example needs no dataset, array library or ML configuration.
+
+```pycon
+>>> from jrt.datamodel.model import Model
+>>> model = Model({
+...     "observation_time": {"is_anchor": True, "available": "self"},
+...     "elevation": {"available": "always_known"},
+...     "rain": {"available": "t+1H"},
+...     "wind_speed": {"available": "t+3H"},
+...     "genesis_time": {"is_anchor": True, "available": "self"},
+... }, reference_time="observation_time")
+>>> when = model.available("rain")
+>>> print(when)
+observation_time+1H
+>>> print(model.available_at(when))
+['observation_time', 'elevation', 'rain']
+>>> rows = model.availability_table(at="t+1H")
+
+```
+
+The table returns a list of dictionaries in catalogue order.
+
+| variable | available | status |
+|---|---|---|
+| observation_time | observation_time | available |
+| elevation | always_known | available |
+| rain | observation_time+1H | available |
+| wind_speed | observation_time+3H | later |
+| genesis_time | genesis_time | undetermined |
+
+The boundary is inclusive. At exactly one hour, rain is known even if
+an experiment uses it as a target. The catalogue cannot tell whether genesis has
+occurred by then. Switching to `model.available_at("genesis_time")` asks
+the same question relative to genesis. Neither query changes the model.
+
+`is_available_by(available, at)` returns `True` for available, `False` for
+later and `None` for undetermined. Missing declarations, unrelated anchors
+and nonzero steps compared with elapsed time all give `None`. An unknown
+variable name raises `KeyError` in `model.available(name)`. A decision
+point must identify a permitted anchor, directly or via `t`.
+
+**Planned catalogue and feature selection.** The current queries use
+declared availability. Computing effective availability from time support
+and selecting eligible ML inputs are separate steps for later work.
+
 In a notebook, read the model YAML and display the variables as a table. Check the specs,
 references between declared variables, item sets, topologies and availability rules using
 the description alone. This must work without NumPy, pandas, xarray or access to the data.
 
 For example, the monthly activity model in [§8.2](#82-a-table-with-a-grouping-a-panel)
 stamps each month's totals at the start of the month. Here are four rows from the
-catalogue, comparing eligibility before and after a change from `t` to `t+1M`.
+catalogue, comparing availability at `t` and `t+1M`. This example illustrates
+the planned calendar support (P9).
 
-| Variable | Role | Unit | Effective availability | Eligible at `t` | Eligible at `t+1M` |
-|---|---|---|---|---|---|
-| `country` | feature | — | static | yes | yes |
-| `volume` | feature | USD | t+1M | no | yes |
-| `pnl` | feature | USD | t+1M | no | yes |
-| `churned_at` | label | — | churned_at | no | no |
+| Variable | Unit | Effective availability | Known at `t` | Known at `t+1M` |
+|---|---|---|---|---|
+| `country` | — | always_known | yes | yes |
+| `volume` | USD | t+1M | no | yes |
+| `pnl` | USD | t+1M | no | yes |
+| `churned_at` | — | churned_at | undetermined | undetermined |
 
-At `t`, the month's totals are still unknown. One month later they can be inputs.
-`churned_at` remains a label. The experiment still chooses its inputs from the eligible
-variables. A config edit updates the preview and leaves the stored model intact. Editing a
-spec produces a new model that can be checked and displayed alongside the original.
-Observations such as missing values or duplicate keys require the data (§9).
+One month later, the totals become available. The catalogue cannot order
+`churned_at` relative to the monthly coordinate from these declarations.
+An experiment can choose churn as its target in either case. Changing the
+decision point or target leaves the source model intact.
 
 ### 3.2 Finding a variable in the data
 
@@ -149,11 +207,11 @@ Suppose a NumPy array has shape `(100, 10, 32, 64, 4)`. Its axes, in order, are 
 pressure, latitude, longitude and a packed variable axis. A second copy of the dataset
 stores each quantity separately in NetCDF. Both descriptions can use the same logical names.
 
-| Logical name | Part | NumPy data opened by the user | NetCDF data opened with xarray |
+| Logical name | Structural role | NumPy data opened by the user | NetCDF data opened with xarray |
 |---|---|---|---|
-| `temperature` | attributes | `data[..., 0]` | `ds["t"]` |
-| `humidity` | attributes | `data[..., 1]` | `ds["q"]` |
-| `pressure` | positions | `levels` along axis 1 | `ds["plev"]` |
+| `temperature` | attribute | `data[..., 0]` | `ds["t"]` |
+| `humidity` | attribute | `data[..., 1]` | `ds["q"]` |
+| `pressure` | position | `levels` along axis 1 | `ds["plev"]` |
 
 The layout identifies the pressure axis and its coordinate source. The ten pressure
 values live in the data, just as the timestamps and longitudes do. Axis length alone
@@ -168,27 +226,67 @@ round trip must preserve the mapping even though it is excluded from the model f
 
 ## 4. Describing one variable: ten questions
 
-Answer them in order. Each answer fills one or two fields of the variable's spec.
+Use these questions to describe each variable. Q6 separates an experiment’s decisions from the spec.
 
-**Q1. What kind of value is it?** This is `kind` (Munzner's attribute types):
-- `categorical`: names with no order (a country, a product type, an id).
-- `ordinal`: ordered categories. Give `order`, the values from low to high (a severity
-  grade, a survey answer from "never" to "always").
+**Q1. What does the value mean?** The `value_type` field uses Munzner's
+attribute types. For example, a hurricane category stored as an integer
+has an ordinal `value_type` and an integer `dtype`.
+
+- `categorical` values identify groups without an inherent rank, such as countries.
+- `ordinal` values have a meaningful rank, such as severity grades. Supply
+  the ranking or a sorting direction in `order` (Q4).
 - `quantitative`: numbers you can subtract (a price, a temperature, a time).
 
 A complex value (an FFT coefficient, a complex amplitude) is `quantitative` with a complex
 `dtype` (Q3). It is drawn, compared or fed to most models through a real part taken by an
 operation: `abs`, `phase`, `real` or `imag` (section 6.2).
 
-**Q2. What part does it play in the dataset?** This is `part`:
-- `keys`: identifies an item (an id).
-- `positions`: places it in space or time (time, latitude, longitude, depth).
-- `attributes`: everything measured or derived at that place.
+**Q2. How does the variable fit into the dataset?** Its `structural_role`
+describes what it identifies, locates or measures.
 
-A position does not have to be part of a key. On a grid it is; for a particle or a
-moving storm the position is measured, and the key is the identity plus time.
+- `identifier` names an entity, such as a station ID.
+- `position` locates an item in space or time, such as latitude or observation time.
+- `attribute` describes a measured or derived property, such as wind speed.
+
+Latitude is a quantitative position in both a grid and a storm track. It can
+help identify a grid cell. In a storm track the storm ID and time identify
+the observation. The item set declares its key separately (§5.1).
+
+The current [`Spec` constructor](../src/jrt/datamodel/spec.py) takes these
+two required fields. Each accepts a string or an enum member. The resulting
+spec is frozen and stores both as enum members.
+
+```pycon
+>>> from jrt.datamodel.spec import Spec, StructuralRole, ValueType
+>>> fields = {"value_type": "quantitative", "structural_role": "position"}
+>>> latitude = Spec(**fields)
+>>> assert latitude == Spec(ValueType.QUANTITATIVE, StructuralRole.POSITION)
+>>> assert latitude == Spec("quantitative", StructuralRole.POSITION)
+>>> assert latitude.structural_role is StructuralRole.POSITION
+
+```
 
 **Q3. Unit and storage type?**
+
+Declare `unit` and `dtype` independently when you know them or want to
+specify a requirement for downstream computation. Each accepts a nonblank
+string. Omit either field or pass `None` to leave it unspecified. The
+catalogue preserves the spelling you supply.
+
+```pycon
+>>> from jrt.datamodel.spec import Spec
+>>> wind = Spec("quantitative", "attribute", unit="m s-1")
+>>> assert wind.dtype is None
+>>> ratio = Spec("quantitative", "attribute", unit="1", dtype="float32")
+
+```
+
+An unspecified unit leaves the physical meaning open. Use `unit="1"` to
+declare a dimensionless ratio explicitly. In YAML, quote `"1"` to keep it
+a string. A `dtype` declaration records the intended type. Code working with
+the arrays must enforce any precision requirement. Constructing a `Spec`
+never casts data or changes a backend's numerical settings.
+
 - `unit`: in the CF spelling, the syntax UDUNITS reads: a space for a product, an
   appended integer for a power, `/` allowed (`m s-1`, `kg m-3`, `J kg-1`, `W m-2`,
   `degrees_north`, `1` for a dimensionless ratio). It is written to files exactly as you spell
@@ -197,43 +295,123 @@ moving storm the position is measured, and the key is the identity plus time.
   or `cf-units`). Two things are not units: CF time units (`days since 1900-01-01`) belong to
   decoding time positions, and non-physical units (`USD`, a count of users) are defined by
   whoever needs them.
-- `dtype`: the pandas or numpy type the column is cast to (`float64`, `Int64` for integers
-  that can be missing, `string`, `category`, `bool`, `complex128`). `check()` compares
-  the family (float, int, bool, text, datetime, timedelta, complex). In YAML flow style,
-  quote `"datetime64[ns]"`.
-- Times: `tz` (time zone) and, when stored as text, `fmt` (the parse format). Give
+- `dtype` examples include `float64`, `Int64` for integers that can be missing,
+  `string`, `category`, `bool` and `complex128`. In YAML flow style, quote
+  `"datetime64[ns]"`. `dtype_family(dtype)` recognises common spellings
+  without importing an array library. An unknown or omitted dtype returns
+  `None`. Checking compatibility with the actual data is planned.
+- Use `tz` for the time zone and `fmt` for the parse format of text timestamps. Give
   every time position a `tz` or a datetime `dtype`: that is how code recognises time (for
   causal splits and the `causal` symmetry).
-- (Open) `calendar`: the time position's calendar, `standard` by default, so data in the
-  ordinary calendar never writes it. Climate model output often uses `noleap` (365 days every
-  year) or `360_day` (twelve months of 30 days), where `t+1M` is 30 days and numpy and pandas
-  datetimes cannot hold the dates (`cftime` objects can). With a known calendar, comparing a
-  month offset with a day offset becomes decidable (today it returns "not safe").
-- A variable named `t` (temperature in many reanalyses) looks like the anchor `t` of Q7. It is
-  harmless, since nobody anchors on temperature, but say so in the variable's `long_name`.
+- (Deferred) `calendar` would identify the time coordinate's calendar. For example,
+  `360_day` has twelve 30-day months. A calendar month in other calendars can vary
+  with the reference date. See P9.
+- A non-anchor named `t` can describe temperature. The shorthand `t` in a
+  timing expression still means the item set's reference clock. If the
+  variable `t` is itself an anchor, explicitly choose it as the reference
+  clock. This keeps a resolved anchor unambiguous on a later query.
 
-**Q4. What values are possible, plausible and worth showing?** Three ranges, because
-they fail differently:
+**Q4. What values are possible, plausible and worth showing?** A `Spec` accepts
+three optional ranges in the variable's unit.
 
 | Field | What it says | How stable | Read by | A value outside it |
 |---|---|---|---|---|
-| `bounds` | values that cannot exist (a humidity below 0, a latitude past 90) | never changes | `check()` | an error |
+| `bounds` | inclusive physical limits, such as latitude from −90° to 90° | fixed for that quantity and unit | validation and, optionally, min-max normalisation | an error |
 | `data_range` | the declared plausible range (sea-level pressure 870 to 1084 hPa) | stable across datasets and scenarios | normalisation | allowed and counted; outliers stay visible |
 | `display_range` | where colours go by default | per figure family | figures | the colorbar extends |
 
-- Each is `[low, high]`, `null` for an open side. Latitude has `bounds: [-90, 90]`; a count or
-  a price `[0, null]`; a share `[0, 1]`.
-- None of them is the observed extent: that comes from the data. `data_range` is declared once
-  so every dataset and scenario normalises the same way; it is not fitted.
-- On a complex variable, ranges apply to its modulus.
-- `order`: the allowed values of a categorical or ordinal. Anything else fails the check.
-- `period`: the value wraps with this period (longitude or a compass bearing 360, hour of
-  day 24, day of year 365.25). A period says only that the value wraps. A wrapping variable gets
-  its own treatment (its encoding, its reduction, its scaling), specified in the experiment's
-  config, never the processing of ordinary variables. How that treatment is structured is Open,
-  and wrapping categories such as a season are part of the same question.
+Supply a list or tuple in ascending order. Equal endpoints can describe
+a single value. Use `None` (`null` in YAML) for an unspecified side. `Spec`
+copies each pair into a tuple and stores numeric endpoints as finite floats.
+It rejects integers that would lose precision in that conversion.
+
+```pycon
+>>> from jrt.datamodel.spec import Spec
+>>> latitude = Spec(
+...     "quantitative", "position", unit="degrees_north",
+...     bounds=[-90, 90], data_range=[-60, 60], display_range=[-90, 90],
+... )
+>>> assert latitude.bounds == (-90.0, 90.0)
+
+```
+
+Each specified endpoint must fall within the physical limits, even if the
+other side is open. Here a display range of `[-100, 100]` would raise
+`ValueError`. The plot can show a wider interval than the normaliser uses.
+
+The catalogue checks declarations without reading observations. A future
+min-max transform can use two distinct finite physical limits when
+`data_range` is absent. The bounds `[0, null]` for kelvin alone cannot
+supply a maximum. Standardisation requires a mean and standard deviation.
+The experiment supplies those statistics or fits them on training data.
+
+**Categories and order.** Use `categories` to declare which labels are allowed.
+Use `order` to describe how they should be arranged.
+
+| Value type | `categories` | `order` |
+|---|---|---|
+| Categorical | Optional | Optional presentation order |
+| Ordinal | Optional | Required rank order |
+| Quantitative | Omit | Omit |
+
+```pycon
+>>> from jrt.datamodel.spec import Spec
+>>> severity = Spec("ordinal", "attribute", order=["low", "moderate", "high"])
+>>> assert severity.categories == ("low", "moderate", "high")
+>>> gauge = Spec("categorical", "attribute", categories=["tipping", "weighing"])
+>>> assert gauge.order is None
+>>> mode = Spec("ordinal", "identifier", categories=[2, 10, 1], order="ascending")
+>>> assert mode.categories == (1, 2, 10)
+
+```
+
+An explicit sequence in `order` supplies the categories. If you give both
+sequences, they must contain the same labels with the same types. The
+explicit order wins. Supply a nonempty list or tuple of unique strings,
+finite numbers or booleans. The spec stores a tuple. Labels retain their
+scalar types. A vocabulary containing `True` and `1` is ambiguous under
+Python lookup and is rejected, as is one containing `1` and `1.0`.
+Separate specs with those different labels remain distinct. Numeric bounds,
+anchors and periods are floats. A signed zero is stored as positive zero.
+
+`ascending` and `descending` sort declared labels by their natural order.
+Without a declaration, `categories` stays `None` and the spec retains the
+direction for later use. Discovering observed labels requires the data.
+An experiment can filter for a subset while the source catalogue keeps
+its full vocabulary. Creating a spec never filters rows.
+
+**Period.** For a quantitative variable, `period` is the length of a complete
+cycle in the variable's unit. Use a positive, finite number. Omit the field
+or pass `None` when no cycle is declared. A period of zero is invalid.
+
+```pycon
+>>> from math import tau
+>>> from jrt.datamodel.spec import Spec
+>>> longitude = Spec("quantitative", "position", unit="degrees_east", period=360)
+>>> bearing = Spec("quantitative", "attribute", unit="rad", period=tau)
+>>> assert longitude.period == 360.0
+>>> assert bearing.period == tau
+
+```
+
+Longitudes expressed from −180° to 180° and from 0° to 360° both have a
+360° period. A regional sample can cover just 20° and still use the same
+period. The catalogue stores the period as a float and leaves the choice
+of origin, encoding, reduction and scaling to the operations that use it.
+No values are wrapped during construction. How to represent cyclic
+categories such as seasons remains open (design question 9).
+
+`spec.is_complex` identifies a declared complex dtype. Ranges describe the
+modulus. Checking those ranges against arrays belongs to the planned `Loaded` checks.
 
 **Q5. How should it be coloured?**
+
+`spec.scale` stores the declared `Scale` member or `None`. Read
+`spec.effective_scale` for the default when no scale was supplied.
+Ordinal and real quantitative values default to sequential. Categorical
+and complex variables have no numerical colour scale. Neither numerical
+anchor below grants permission to reference a variable in time (Q7).
+
 - `scale`:
   - `sequential`: low to high (the default for numbers).
   - `diverging`: a meaningful middle. Give `display_anchor` (a change or an anomaly: 0; a
@@ -253,32 +431,129 @@ they fail differently:
   that never comes near 0).
 - A complex variable has no colour of its own: a figure takes a real part first (Q1).
 
-**Q6. What is it for?** This is `role`:
-- `feature`: may be a model input. This is the default, and only features can ever be inputs.
-- `label`: an outcome to predict or to stratify by.
-- `id`: an identifier.
-- `provenance`: bookkeeping, such as row numbers, a batch number or which method made the
-  value.
+**Q6. Who decides how the variable is used?** The experiment chooses
+inputs, targets and any metadata it needs. A variable has no default
+experimental role. Leave `role` out of the spec.
 
-A model's output for a label (`y_hat`) needs no role of its own. Its spec is derived from the
-label's (same kind, unit and ranges), with `derived_from: [y]` and the trained model's
-fingerprint in `derivation`; that is how code pairs a prediction with its truth. Whether it
-may then be an input is the usual question of Q7: a forecast issued before its valid time is a
-prediction that is a perfectly good input.
+Latitude remains a position in the catalogue. A point View can expose
+latitude as a coordinate alongside temperature. A neural field can use
+that coordinate as input. A track forecast can predict a future latitude.
+Changing these choices preserves the source model fingerprint (§6).
 
-**Q7. When is the value first available?** This is `available`. The question: *what is the earliest clock time at which you could compute this value?* Write
-the answer relative to a time variable of the item:
+A prediction can itself be described in an output dataset. Its spec can
+record the target's unit and the trained model's fingerprint in its
+provenance. A later experiment may use the forecast once it is available.
+
+**Q7. When is the value first available?** The `available` field describes the
+earliest point at which you could compute a value. A forecast issued at iteration
+100 for iteration 105 can be available at 100. Its target is five iterations ahead.
+
+Use `available: always_known` when the value is known at every decision point
+in the experiment. A prescribed boundary condition can vary with time and
+still qualify if the full schedule is known in advance. Conversely, a storm's
+final peak intensity is a single value that becomes known only in hindsight.
+The reserved keyword `always_known` stands alone. It takes no offset.
+
+[`Availability`](../src/jrt/datamodel/availability.py) stores an anchor and
+a signed offset. Calling `Availability()` explicitly declares `always_known`.
+An omitted `available` field makes no such declaration.
+`Spec` accepts an expression or an `Availability` object and stores the
+canonical expression. For example, `t+60min` becomes `t+1H`.
+`spec.anchor_name` gives the unresolved name, here `t`.
+
+**Declaring an anchor.** Set `is_anchor: true` to let other variables refer
+to a coordinate or event. The default is false. Every anchor must explicitly
+declare `available`. Its `structural_role` stays unchanged. A position needs explicit
+permission to serve as an anchor. An attribute can anchor another variable
+even when an experiment chooses that attribute as its target.
+
+```yaml
+specs:
+  observation_time: {value_type: quantitative, structural_role: position, tz: UTC,
+                     is_anchor: true, available: self}
+  genesis_time: {value_type: quantitative, structural_role: attribute, tz: UTC,
+                 is_anchor: true, available: self+6H}
+  developed: {value_type: categorical, structural_role: attribute, dtype: bool,
+              available: genesis_time+2D}
+```
+
+`self` names the variable being described. It refers to the event itself,
+without recursively looking up its availability. For genesis at noon,
+`self+6H` means its timestamp becomes known at 18:00. The two days in
+`genesis_time+2D` still start at noon. The keywords `self` and `always_known`
+are reserved and cannot name anchors.
+
+Use [`resolve_anchor_references`](../src/jrt/datamodel/model.py) with the
+specs for one item set and its `reference_time` when using `t`. It checks
+names and permissions without opening the data. All variable names must
+be nonblank strings. Quote YAML names such as `"on"` that might otherwise
+be read as booleans. A supplied `reference_time` must name a declared anchor,
+even when no variable uses the shorthand. An ordinary variable with no
+declaration gets `None`. Checking physical
+compatibility and input eligibility requires additional information.
+
+**Simulation example.** Suppose a solver advances by 1 ms per iteration and
+saves every 100th state, starting at iteration zero.
+
+| Stored index | Solver iteration | Elapsed time |
+|---|---|---|
+| 0 | 0 | 0 ms |
+| 1 | 100 | 100 ms |
+| 5 | 500 | 500 ms |
+
+With those relationships, `index+5`, `iteration+500` and `time+500ms` describe
+the same advance from the first row. Here `index`, `iteration` and `time` are
+example coordinate names. Keep them distinct when parsing. A step count
+can be converted to elapsed time only when the relationship is known.
+With adaptive timesteps, the recorded times may be needed.
+
+**Offsets.** Use `Offset` from `jrt.datamodel.availability` to describe a
+displacement before choosing an anchor. For example, `delay = Offset(30, "min")`
+can be reused in `Availability("t", delay)` and `Availability("self", delay)`.
+An offset without a unit counts steps. Supply the unit only once.
+
+Add or subtract two offsets before attaching an anchor. For example,
+`Offset(6, "H") + Offset(30, "min")` equals `Offset(390, "min")`.
+Both operators return a new offset. A zero offset works with steps or
+durations. Combining nonzero steps with a duration raises `ValueError`
+because the duration of a step depends on the dataset.
+
+Use `shift_available(available, shift)` to apply a signed `Offset` to an
+existing declaration. Shifting `time+6H` by `Offset(-6, "H")` returns
+`time` and leaves the original unchanged. Shifting a prescribed schedule
+keeps it `always_known`. Writing `always_known+6H` is still invalid because
+the keyword stands alone.
+
+**Fixed durations.** Supply an integer or a Python `Fraction` with a unit.
+JRT stores nonzero durations as exact fractions of a second. For example,
+`Availability("t", 60, "min")` and `Availability("t", 1, "h")` compare equal.
+For a decimal quantity use `Fraction("0.1")` to express exactly one tenth.
+The constructor rejects floating-point offsets.
+
+The display uses the largest unit that gives a whole count. For example,
+5400 seconds displays as `t+90min`. If no unit gives a whole count, the
+display preserves the fraction in seconds, as in `t+1/3s`.
+
+[`parse_available`](../src/jrt/datamodel/availability.py) checks spelling before
+reference resolution. Names start with an ASCII letter or underscore, followed
+by ASCII letters, digits or underscores. Only durations accept decimal and
+fractional magnitudes. Calendar arithmetic is deferred.
 
 ```
-available := static | <anchor> | <anchor>(+|-)<n><unit>
-anchor    := t | <time variable> | <event variable>
-unit      := s | min | H | D | W     (fixed lengths)
-           | M | Y                  (calendar month, calendar year)
+available := always_known | <anchor> | <anchor>(+|-)<offset>
+anchor    := self | t | <declared anchor name>
+offset    := <whole step count> | <magnitude><duration unit>
 ```
+
+After validating the expression, reduce a zero offset to the anchor alone.
+`iteration+0` and `iteration-0` both become `iteration`. Likewise, `time+0s`
+becomes `time`. The coordinate's unit belongs in its specification.
+`always_known+0` is invalid because the reserved keyword takes no offset.
 
 | Value | Meaning | Example |
 |---|---|---|
-| `static` | known before any data | a station's elevation, a date of birth |
+| `always_known` | known at every decision point | a station's elevation or a prescribed forcing schedule |
+| `iteration+5` | five solver iterations later | a difference that uses a future solver state |
 | `t` | at its own timestamp | a measurement taken then |
 | `t+6H` | 6 hours after its timestamp | a centred difference over plus and minus 6 h |
 | `t-6H` | 6 hours before its timestamp | a forecast issued 6 h before its valid time |
@@ -288,67 +563,93 @@ unit      := s | min | H | D | W     (fixed lengths)
 
 Notes:
 - Minutes are `min`, never `m`: `m` and `M` would differ only by case. Code refuses `m`.
-- `M` and `Y` are calendar units of varying length; code adds them as calendar offsets.
-  Whole numbers only.
-- Lowercase `h`, `d`, `w`, `y` are accepted and written back as `H`, `D`, `W`, `Y`.
-- An event anchor names a modelled variable; `check()` reports one that is not.
+- Fixed durations accept `W`, `D`, `H`, `min`, `s`, `ms`, `us`, `ns`, `ps`, `fs`
+  and `as`. Subsecond labels run from milliseconds through attoseconds.
+- `M` and `Y` denote whole calendar months and years in the planned examples.
+  They have no universal conversion to seconds.
+- Lowercase `h`, `d` and `w` are accepted for hours, days and weeks. Calendar
+  labels, including lowercase `y`, await calendar support.
+- Every reference must resolve to a variable marked `is_anchor: true`.
 
-Availability is anchored on named time variables, not on one fixed timestamp. `t` is shorthand
-for the item set's reference time, which the model names on the item set (`time: valid_time`);
-any other time variable of the same item can be an anchor too (`issue_time`, `issue_time+6H`).
+`t` is shorthand for the item set's reference time (`time: valid_time`).
+Other time variables of the same item can be anchors too (`issue_time`, `issue_time+6H`).
 Comparing anchors on two different time variables (a forecast's issue time against its valid
 time) needs either the data or a declared lag between them; which is Open.
 
-`available` never hides data. Hindsight variables stay in the tables for labels, splits and
-plots; the model's `features(at='t')` simply leaves them out of the inputs. `at` can also
-carry an offset (`at='t+1D'` for an analysis allowed a one-day lag). A value is usable at
-`at` when it is `static`, or `t`-anchored with an offset no later than `at`. Event anchors
-are never usable as inputs. An undeclared `available` is treated as not safe.
+`available` never hides data. Hindsight variables stay in the tables for labels,
+splits and plots. `available_at` uses timing alone. The planned feature-selection
+step will check the experiment's requested inputs against the decision point.
+`at` can also carry an offset (`at='t+1D'` for an analysis allowed a one-day lag).
+A feature passes the availability check if it is `always_known` or available
+by the decision point on a comparable coordinate. The experiment decides
+whether using a known event timestamp is legitimate for the task.
+Undetermined timing cannot establish input eligibility. A missing
+observation has its own policy (Q8).
 
-Code uses the **effective** `available`: the spec's answer shifted by the variable's
-time support (section 5.3). Answer Q7 for the time stamp; the support does the rest.
+**Declared timing today.** Supply the earliest time at which the stored
+value can be computed. For a one-hour sum labelled at the start, the
+last observation arrives at `t+1H` if observation delay is zero. Declare
+`t+1H`. The catalogue uses that declaration directly.
 
-**Declared or derived.** Whether you write `available` or let code work it out depends on
-the variable:
+**Planned effective timing.** A future operation may derive a lower bound
+from its input delays and window (§5.3). Count the window once. The example
+above must remain `t+1H` after checking its support. A separately reported
+publication delay can further restrict operational use (P7). Automatic
+timing across inputs is deferred. Provenance alone supplies no timing (Q9).
 
-- **Declared** when it is a fact about how the value came to exist: a measurement, a revision,
-  a publication delay.
-- **Derived** when the value is computed from others: the latest of `available(input)` plus the
-  footprint, over its inputs. Every operation (section 6.2) derives it this way.
-- **Both** may be given. A declared value may be later than the derived one (a product released
-  late), never earlier. (This rule was decided on 2026-12-11; the check that enforced it was
-  struck from the guarantees on 2026-12-15, so whether `check()` reports a violation is to be
-  confirmed.)
+A **footprint** records the earliest and latest offsets an operation reads
+relative to its output timestamp. Both bounds are `Offset` objects. For one
+input with a fixed delay, the last sample arrives at the upper bound plus
+that delay.
 
-A **footprint** is the time window a value reads, relative to its stamp. A centred difference
-over plus and minus 6 h reads `[-6H, +6H]` and is derived as `t+6H`; a 7-day trailing mean
-stamped at the end reads `[-7D, 0]` and is derived as `t`; a seasonal mean stamped at the
-season's start reads `[0, +3M]` and is derived as `t+3M`. A footprint and a time support are
-one concept: a sum stamped at the start of its hour has the footprint `[0, +1H]`.
+Suppose hourly observations arrive one hour after measurement. The same
+six-hour mean over 09:00–15:00 becomes known at 16:00 with any of these labels.
 
-**Fitted parameters** (standardisation statistics, an SVD basis, a trained encoder) are
-available at the end of the data they were fitted on. Whether that is safe depends on the
-split, so the loader checks it (jrt design 7.5).
+| Label | Output timestamp | Footprint | Known relative to the timestamp |
+|---|---|---|---|
+| Start | 09:00 | `[0, +6H]` | `t+7H` |
+| Centre | 12:00 | `[-3H, +3H]` | `t+4H` |
+| End | 15:00 | `[-6H, 0]` | `t+1H` |
 
-Code converts offsets through `parse_duration` and never hands the written string to pandas
-(pandas 3.1 deprecates `H` and refuses `M` as an offset; checked 2026-12-11).
+```pycon
+>>> from jrt.datamodel.availability import Footprint, Offset, parse_available, shift_available
+>>> window = Footprint(Offset(-3, "H"), Offset(3, "H"))
+>>> observations = parse_available("t+1H")
+>>> print(shift_available(observations, window.hi))
+t+4H
 
-**Q8. What does a missing value mean?** This is `missing`:
+```
+
+Here the researcher chooses the window and shifts one known observation
+delay by the last sample's offset. This calculation reads no samples and
+leaves the catalogue unchanged.
+
+**Fitted parameters** such as an SVD basis cannot be available before the
+last required training observation. The planned loader will check this
+against the split (design §7.5). Leave the timing undeclared when the
+relationship to the training cutoff is unknown.
+
+`parse_available` reads these expressions using the Python standard library.
+
+**Q8. What does a missing value mean?** `Spec` stores a `Missing` member.
+Omitting `missing` or passing Python `None` selects `Missing.NONE`.
+
 - `not_applicable`: the value cannot exist (the discharge date of a patient still in
   hospital, a cell that belongs to no object, the churn date of an active user).
 - `unknown`: it exists but was not recorded (a sensor gap, an unanswered question).
-- `none`: no missing values are expected; the check reports any it finds. Write it explicitly:
-  an omitted `missing` is read as `none` and written back as `none`, so every saved model says
-  it.
+- `none` means no missing values are expected. `to_dict()` always writes
+  this policy, even when you accepted the default.
 
 **Q9. Is it derived from other variables?**
-- `derived_from`: the source variables.
-- `derivation`: how it was made, in words or as the function used (`7-day rolling mean of
-  daily_cases`).
-- A derived variable starts with clean attributes. Copying a source variable's attributes is
-  how wrong units creep in.
-- An operation (section 6.2) fills both fields itself, and derives the new spec's unit,
-  ranges, scale, anchors and `available` from its inputs.
+
+`Spec` records provenance separately from availability. Supply source names
+in calculation order in `derived_from`. The spec copies them into a tuple.
+`derivation` is descriptive text such as `7-day rolling mean of daily_cases`.
+The catalogue never executes it or infers a publication time from the inputs.
+
+Declare the result's unit, ranges and timing independently. For example,
+dividing a distance by a duration changes the unit. Programmatically adding
+a derived variable to a new catalogue is deferred.
 
 **Q10. Names for people and for files?**
 - `long_name`: what a person reads.
@@ -357,20 +658,30 @@ Code converts offsets through `parse_duration` and never hands the written strin
   conventions in the geosciences, a coding system such as ICD or SNOMED in medicine).
   The core stores it; a profile interprets it.
 - `meta`: free text. Never extents (dates, boxes): those come from the data.
-- `references`: a foreign key, `item_set_or_model.variable`. The check verifies every value
-  exists there. This is also how links refer to nodes and monthly rows to users.
+- `references` declares a foreign key such as `stations.station_id`. `Spec`
+  checks the form `item_set_or_model.variable`. Checking the referenced
+  values requires access to the data.
 
-The rules the code enforces, so you do not have to remember them:
-- an ordinal needs `order`;
-- a diverging scale needs `display_anchor`;
-- a cyclic scale needs `period`;
-- a categorical has no `scale` or anchors;
-- only a quantitative has a `period` (wrapping categories such as a season: Open, with the
-  treatment of cyclic variables);
-- `available` follows the grammar above; `static` takes no offset;
-- a variable that wraps (angles, hours) is never processed the ordinary way: without a
-  treatment named in the config, an operation on it is refused (section 6.2);
-- a complex variable has no `scale` or anchors (its real parts do);
+**Putting a variable in the catalogue.** Each call to `to_dict()` creates a
+fresh mapping with plain strings and lists. You can edit it without changing
+the frozen spec. The current `Model` accepts these field mappings. It resolves
+the time references once it knows which variables belong to the item set.
+
+```pycon
+>>> from jrt.datamodel.model import Model
+>>> from jrt.datamodel.spec import Spec
+>>> stamp = Spec("quantitative", "position", tz="UTC", is_anchor=True, available="self")
+>>> rain = Spec(
+...     "quantitative", "attribute", unit="mm", bounds=[0, None],
+...     available="t+60min", missing="unknown",
+... )
+>>> assert rain.available == "t+1H"
+>>> assert Spec(**rain.to_dict()) == rain
+>>> model = Model({"time": stamp.to_dict(), "rain": rain.to_dict()}, reference_time="time")
+>>> assert model.available_at("t") == ["time"]
+>>> assert model.available_at("t+1H") == ["time", "rain"]
+
+```
 
 ## 5. Describing the structure
 
@@ -411,9 +722,9 @@ item is in one group or none (a wave in one class, a cell in one detected object
 `mode: cover` an item can be in several, listed in a table of (item, group) pairs.
 `ordered_by` makes each group a sequence (months within a user, points along a track), and
 `parent` nests groups inside groups. Together these cover Munzner's clusters, sets, lists
-and hierarchies. Declaring a membership tells code which items belong together: splits
-keep a group whole, and models may treat groups as exchangeable while respecting order
-within each one.
+and hierarchies. Membership identifies the groups. A group holdout keeps each group
+whole. A temporal holdout asks a different question and must specify how
+it treats groups spanning the boundary.
 
 `stagger` matters for model output on Arakawa grids (u, v, w on cell faces, scalars at
 centres): stacking u and T as co-located channels misplaces one by half a cell. Regridded
@@ -429,8 +740,8 @@ topology:
                origin: {relx: centre_lon, rely: centre_lat}, metric: spherical}
 ```
 
-A cell's absolute position is origin plus offset, so "to absolute coordinates" is a view that
-needs no choice. Translation then means "the same offset from the object", which is what an
+Computing absolute coordinates from an origin and offsets changes values.
+That calculation is an operation. A View can then arrange the result. Translation then means "the same offset from the object", which is what an
 object-relative convolution relies on. The offsets' unit is whatever the `relx` and `rely`
 specs say (degrees, kilometres, cells).
 
@@ -450,16 +761,18 @@ defined by four answers, none of which is "stored on a grid":
 - `reconstruction`: how values exist between samples: `none`, `nearest`, `linear`,
   `conservative`, `kernel` (SPH) or `basis` (finite elements), with `params`.
 
-Time support shifts `available` (Q7):
+The following planned checks use the input delay for a window to
+derive the earliest possible result (Q7). A stored result already declaring
+that time receives no additional shift.
 
-| Support | Spec `available` | Effective |
+| Support | Input availability | Earliest result |
 |---|---|---|
 | `[sum, 1H]`, label `end` | `t` | `t` |
 | `[mean, 30min]`, label `start` | `t` | `t+30min` |
 | `[mean, 6H]`, label `centre` | `t+1H` | `t+4H` |
 | `[sum, 1M]`, label `start` | `t` | `t+1M` |
-| `[mean, 1M]`, label `centre` | any | refused: a calendar month has no fixed half; declare `available` |
-| any | `static` or an event | unchanged |
+| `[mean, 1M]`, label `centre` | observation time | unresolved without explicit timing and calendar information |
+| any | `always_known` | unchanged when the full schedule is known |
 
 This table is the footprint rule of Q7 applied to a stored value: a window stamped at its
 start has the footprint `[0, +window]`, one stamped at its centre `[-window/2, +window/2]`.
@@ -505,8 +818,12 @@ circular padding.
 
 ## 6. One dataset, many readings; views and operations
 
-The model records *what* the data is; the task decides *why* it is looked at (Munzner's
-What and Why). Monthly activity per user on a trading platform is a table. A column-level
+Following [Munzner (2014)](jrt-v3-design.md#16-sources), the model describes
+*what* the data is and the task explains *why* we use it. Views draw on
+[Bronstein et al. (2021)](jrt-v3-design.md#16-sources) to represent data
+as signals on geometric domains.
+
+Monthly activity per user on a trading platform is a table. A column-level
 review (distributions, outliers, correlations between columns) treats the rows as
 independent and ignores the grouping. Comparing users, or modelling each user's history,
 uses the grouping by `user_id` ordered by `month`. Both are valid on the same table; the
@@ -532,6 +849,14 @@ into a key, and the class's `available` event follows it through both.
 
 ### 6.1 Views
 
+A View can use an attribute as a reference without changing the source spec.
+For example, the operation `observation_time - genesis_time` derives a relative
+time coordinate. The View can then arrange observations along that coordinate.
+The derived coordinate requires both timestamps. Even an earlier observation
+cannot be placed relative to genesis until the genesis time is known. If either
+availability is unknown, the coordinate cannot be treated as a known input.
+This prevents a retrospective alignment from revealing a future event.
+
 A **variable** names a quantity in the dataset. A **channel** is a slot along an axis of
 a tensor chosen for a particular use. The experiment determines channel order. For example,
 temperature stored at index 0 in §3.2 could supply input channel 3 at 850 hPa and input
@@ -552,7 +877,7 @@ view also declares what its output keeps, gains and loses.)
 
 | A view changes | A view keeps |
 |---|---|
-| the order of axes: merged, split or moved | every value, and every spec: unit, kind, role, ranges, period |
+| the order of axes: merged, split or moved | every value, and every source spec including `unit`, `value_type`, `structural_role`, ranges and period |
 | the form (array to table and back) | field support (a cell mean stays a cell mean) |
 | item sets and their keys; the topology (a grid read as points) | `available` (derived, never set by the view) |
 | coordinates may become values (point coordinates), each with a derived spec | provenance, plus the view's settings |
@@ -566,7 +891,7 @@ view also declares what its output keeps, gains and loses.)
   Where such steps belong is open in jrt's design (question 15).
 - A view never sets `available`; the output's is derived from its inputs (Q7). Differencing two class composites keeps every event its inputs wait for.
 - Support must survive a view: an implicit network fitted on cell means as if they were point
-  samples learns a smoothed field. With the support still on the spec, the loader can see it.
+  samples learns a smoothed field. The loader can consult the field's support declaration.
 - The views jrt builds (identity, points, tokenise, patches, frames, channels, flatten) are
   listed, with what each accepts, keeps, gains and loses, in jrt's design, section 7.2. Whether
   graph is a view (its edges come from a neighbourhood rule) is open there (question 16).
@@ -583,8 +908,8 @@ What each operation reads from the spec, and what it does with it:
 
 | Operation | Reads | Does |
 |---|---|---|
-| `select`, `isel`, `where` | `kind`, `period`, `order` | fewer items, same model; a quantitative `[lo, hi]` wraps with `period`, and a range covering a whole period selects everything |
-| `reduce(how, over)`: mean, std, max, min, sum | `period`, support `extensive`, the position `over` | a periodic variable only with the treatment its config names, refused otherwise; sum only for extensive values or counts; the reduced position leaves the key and the grid; time support becomes `[how, span]`; `available` derived from the window (a seasonal mean is hindsight for any `t` inside it) |
+| `select`, `isel`, `where` | `value_type`, `period`, `order` | fewer items, same scientific meaning and a new provenance step. A quantitative `[lo, hi]` wraps with `period`, and a range covering a whole period selects everything |
+| `reduce(how, over)`: mean, std, max, min, sum | `period`, support `extensive`, the position `over` | a periodic variable only with the treatment its config names, refused otherwise; sum only for extensive values or counts; the reduced position leaves the key and the grid; time support records the window where the method is supported (representation of `std` remains open). `available` is derived from the window (a seasonal mean is hindsight for any `t` inside it) |
 | `convert(var, unit)` | `unit` | values, both anchors and all three ranges converted; the factor comes from the unit parser, never by hand |
 | `scale(var, by, unit)` | `unit` | the new unit is required: a bare multiply would leave the spec's unit wrong |
 | `anomaly(var, over=... or mean=...)` | `unit`, `period` | delta unit, `scale: diverging`, both anchors 0; a periodic variable only with its configured treatment |
@@ -601,18 +926,29 @@ quietly.
 
 ## 7. The template: fill in the blanks
 
-Copy this, delete what does not apply, and save it as `<dataset>.yaml`. Only `kind` and
-`part` are required for each variable. Fields left out mean "none" (`role` means feature,
-`form` means table, no `topology` means plain rows). For a single table, `name`, `title`,
-`key` and `specs` are enough.
+The planned file format requires `datamodel: 1`. Use exactly one of
+`key` or `items`. A minimal single table can use a direct key.
 
 ```yaml
-datamodel: 1                  # the format version (section 13)
-name: ___                     # short id other models refer to
-title: ___                    # what a person calls it
+datamodel: 1
+name: stations
+title: Station list
+key: [station_id]
+specs:
+  station_id: {value_type: categorical, structural_role: identifier, dtype: string}
+```
+
+Use the longer form for multiple item sets or an explicit reference time.
+Remove unused fields and keep only the topology keys that apply. Each
+variable requires `value_type` and `structural_role`. Anchors also require
+`available`. Choose experiment inputs and targets separately (Q6).
+
+```yaml
+datamodel: 1
+name: ___
+title: ___
 form: ___                     # table | array
-key: [___, ___]               # shorthand when there is one item set
-items:                        # one block per kind of item
+items:
   ___: {key: [___], variables: [___, ___], time: ___}   # time: the reference time (Q7)
 topology:                     # optional: relations that hold among items
   ___:
@@ -641,20 +977,21 @@ fields:                       # optional: continuous quantities only
       ___: {space: ___, time: [___, ___], label: ___}
 specs:
   ___:                        # one block per variable, in the order of the file
-    kind: ___                 # categorical | ordinal | quantitative            (Q1)
-    part: ___                 # keys | positions | attributes                   (Q2)
-    unit: ___                 # CF spelling (m s-1, kg kg-1), spelled once      (Q3)
-    dtype: ___                # float64, Int64, string, category, bool, complex128 (Q3)
+    value_type: ___           # categorical | ordinal | quantitative            (Q1)
+    structural_role: ___      # identifier | position | attribute               (Q2)
+    unit: ___                 # optional, e.g. m s-1, kg kg-1, "1"             (Q3)
+    dtype: ___                # optional, e.g. float64, Int64, string          (Q3)
     bounds: [___, ___]        # impossible outside; null for an open side       (Q4)
     data_range: [___, ___]    # declared plausible range, for normalisation (Q4)
     display_range: [___, ___] # default colour limits                      (Q4)
-    order: [___, ___]         # allowed values, low to high (ordinal/categorical) (Q4)
+    categories: [___, ___]    # optional allowed labels                         (Q4)
+    order: [___, ___]         # explicit sequence, ascending or descending       (Q4)
     period: ___               # 360 for longitude, 24 for hour of day          (Q4)
     scale: ___                # sequential | diverging | cyclic                 (Q5)
     data_anchor: ___          # the meaningful middle for normalisation         (Q5)
     display_anchor: ___       # the meaningful middle for diverging colours     (Q5)
-    role: ___                 # feature | label | id | provenance               (Q6)
-    available: ___            # static | t | t+6H | t-30min | t+1M | <event>[+2D] (Q7)
+    is_anchor: false          # allow references to this variable when true   (Q7)
+    available: ___            # always_known | self | iteration+5 | t | t+6H | <event>[+2D] (Q7)
     missing: ___              # none | not_applicable | unknown                  (Q8)
     derived_from: [___]       # source variables                               (Q9)
     derivation: ___           # how it was made                                (Q9)
@@ -663,7 +1000,7 @@ specs:
     standard_name: ___        # name in a standard vocabulary, if any          (Q10)
     references: ___           # item_set_or_model.variable (a foreign key)     (Q10)
     tz: ___                   # time zone of a datetime, e.g. UTC
-    calendar: ___             # (open) standard | noleap | 360_day | ...
+    # calendar support is deferred (P9)
     fmt: ___                  # parse format of a datetime stored as text
     meta: ___                 # free text; never extents
 ```
@@ -682,26 +1019,26 @@ title: rain gauges, hourly
 form: table
 key: [station_id, time]
 specs:
-  station_id: {kind: categorical, part: keys, dtype: string, role: id}
-  time:       {kind: quantitative, part: positions, available: t, tz: UTC}
-  lat:        {kind: quantitative, part: positions, unit: degrees_north, dtype: float64,
-               bounds: [-90, 90], scale: diverging, display_anchor: 0, available: static}
-  rain_rate:  {kind: quantitative, part: attributes, unit: mm h-1, dtype: float64,
-               bounds: [0, null], available: t, missing: unknown, long_name: rain rate}
-  gauge_kind: {kind: categorical, part: attributes, dtype: category,
-               order: [tipping, weighing], available: static}
-  flood_time: {kind: quantitative, part: attributes, role: label, available: flood_time,
+  station_id: {value_type: categorical, structural_role: identifier, dtype: string}
+  time:       {value_type: quantitative, structural_role: position, is_anchor: true, available: self, tz: UTC}
+  lat:        {value_type: quantitative, structural_role: position, unit: degrees_north, dtype: float64,
+               bounds: [-90, 90], scale: diverging, display_anchor: 0, available: always_known}
+  rain_rate:  {value_type: quantitative, structural_role: attribute, unit: mm h-1, dtype: float64,
+               bounds: [0, null], available: time, missing: unknown, long_name: rain rate}
+  gauge_kind: {value_type: categorical, structural_role: attribute, dtype: category,
+               categories: [tipping, weighing], available: always_known}
+  flood_time: {value_type: quantitative, structural_role: attribute, is_anchor: true, available: self,
                missing: not_applicable, long_name: when the station first flooded}
-  flooded:    {kind: categorical, part: attributes, dtype: bool, role: label,
+  flooded:    {value_type: categorical, structural_role: attribute, dtype: bool,
                available: flood_time, missing: not_applicable}
 ```
 
 What the answers buy:
-- **Inputs:** `features(at='t')` gives `rain_rate` and `gauge_kind`. The location and
-  the time are positions, not inputs unless you ask for them; `flooded` and `flood_time`
-  are labels, never inputs.
-- **Colours:** rain rate is coloured sequentially from 0, and latitude diverges around the
-  equator.
+- **Example experiment.** Predict `flooded` from `rain_rate` and `gauge_kind`
+  at the observation time. Another experiment can include station coordinates
+  without changing the catalogue.
+- **Colours:** rain rate uses a sequential scale. Its lower physical bound does
+  not set the colour floor. Latitude diverges around the equator.
 - **Checks:** a negative rain rate, an unknown gauge kind, a duplicate (station, time) or a
   missing `station_id` fails `check()`.
 - **Structure:** no topology: rows are exchangeable; reading: table.
@@ -711,6 +1048,10 @@ What the answers buy:
 
 ### 8.2 A table with a grouping (a panel)
 
+The `volume` and `pnl` declarations illustrate planned calendar offsets.
+The current parser rejects `t+1M` because the length of a month depends
+on the calendar and start date.
+
 ```yaml
 datamodel: 1
 name: user_months
@@ -718,28 +1059,28 @@ title: monthly account activity per user on a trading platform
 form: table
 items:
   users:       {key: [user_id], variables: [signup_month, country]}
-  user_months: {key: [user_id, month], variables: [volume, pnl, churned_at]}
+  user_months: {key: [user_id, month], time: month, variables: [volume, pnl, churned_at]}
 topology:
   history: {kind: membership, items: user_months, member: user_id, mode: partition,
             sets: users, ordered_by: month}
 specs:
-  user_id:      {kind: categorical, part: keys, dtype: string, role: id}
-  signup_month: {kind: quantitative, part: attributes, dtype: "datetime64[ns]", available: static}
-  country:      {kind: categorical, part: attributes, dtype: string, available: static}
-  month:        {kind: quantitative, part: positions, dtype: "datetime64[ns]", tz: UTC, available: t}
-  volume:       {kind: quantitative, part: attributes, unit: USD, bounds: [0, null], available: t+1M,
+  user_id:      {value_type: categorical, structural_role: identifier, dtype: string}
+  signup_month: {value_type: quantitative, structural_role: attribute, dtype: "datetime64[ns]", available: always_known}
+  country:      {value_type: categorical, structural_role: attribute, dtype: string, available: always_known}
+  month:        {value_type: quantitative, structural_role: position, dtype: "datetime64[ns]", tz: UTC,
+                 is_anchor: true, available: self}
+  volume:       {value_type: quantitative, structural_role: attribute, unit: USD, bounds: [0, null], available: t+1M,
                  long_name: traded volume in the month (stamped at the month's start)}
-  pnl:          {kind: quantitative, part: attributes, unit: USD, scale: diverging, display_anchor: 0,
+  pnl:          {value_type: quantitative, structural_role: attribute, unit: USD, scale: diverging, display_anchor: 0,
                  available: t+1M}
-  churned_at:   {kind: quantitative, part: attributes, dtype: "datetime64[ns]", role: label,
-                 available: churned_at, missing: not_applicable}
+  churned_at:   {value_type: quantitative, structural_role: attribute, dtype: "datetime64[ns]",
+                 is_anchor: true, available: self, missing: not_applicable}
 ```
 
 What the answers buy: the data stays two tables; readings are table, sets and lists.
-`features(at='t')` gives `signup_month` and `country` only, because each month's totals
-exist a month after their stamp; `features(at='t+1M')` adds `volume` and `pnl`. The
-symmetries say users are exchangeable and months are ordered within a user, so a loader
-splits by user or by time, never by random rows.
+An experiment predicting churn can use `signup_month` and `country` at `t`.
+At `t+1M` it can also use that month's `volume` and `pnl`. The experiment can hold out users or future months.
+Random rows can place observations from the same user in both splits.
 
 ### 8.3 A field
 
@@ -749,7 +1090,7 @@ name: era5_sample
 title: reanalysis single levels, hourly, regular 2.5 degree grid
 form: array
 items:
-  cells: {key: [time, lat, lon], variables: [t2m, tp, vo]}
+  cells: {key: [time, lat, lon], time: time, variables: [t2m, tp, vo]}
 topology:
   grid: {kind: grid, items: cells, dims: [time, lat, lon], periodic: {lon: 360},
          spacing: {time: uniform, lat: uniform, lon: uniform}, metric: spherical}
@@ -763,17 +1104,18 @@ fields:
       tp:  {space: cell_mean, time: [sum, 1H], label: end}
       vo:  {space: cell_mean, time: instant}
 specs:
-  time: {kind: quantitative, part: positions, dtype: "datetime64[ns]", tz: UTC, available: t}
-  lat:  {kind: quantitative, part: positions, unit: degrees_north, bounds: [-90, 90],
-         scale: diverging, display_anchor: 0, available: static}
-  lon:  {kind: quantitative, part: positions, unit: degrees_east, period: 360,
-         scale: diverging, display_anchor: 0, available: static}
-  t2m:  {kind: quantitative, part: attributes, unit: K, bounds: [0, null],
+  time: {value_type: quantitative, structural_role: position, dtype: "datetime64[ns]", tz: UTC,
+         is_anchor: true, available: self}
+  lat:  {value_type: quantitative, structural_role: position, unit: degrees_north, bounds: [-90, 90],
+         scale: diverging, display_anchor: 0, available: always_known}
+  lon:  {value_type: quantitative, structural_role: position, unit: degrees_east, period: 360,
+         scale: diverging, display_anchor: 0, available: always_known}
+  t2m:  {value_type: quantitative, structural_role: attribute, unit: K, bounds: [0, null],
          data_range: [180, 340], display_range: [228.15, 318.15], scale: diverging,
          display_anchor: 273.15, available: t, long_name: 2 m temperature, symbol: '$T_{2m}$'}
-  tp:   {kind: quantitative, part: attributes, unit: mm, bounds: [0, null], available: t,
+  tp:   {value_type: quantitative, structural_role: attribute, unit: mm, bounds: [0, null], available: t,
          long_name: total precipitation}
-  vo:   {kind: quantitative, part: attributes, unit: s-1, scale: diverging, display_anchor: 0,
+  vo:   {value_type: quantitative, structural_role: attribute, unit: s-1, scale: diverging, display_anchor: 0,
          available: t, long_name: relative vorticity at 700 hPa}
 ```
 
@@ -800,28 +1142,28 @@ name: aew_genealogy
 title: African easterly waves and the splits between them
 form: table
 items:
-  waves:  {key: [wave_id], variables: [genesis_lon, first_time, genesis_time, developed]}
-  splits: {key: [parent, child], variables: [split_time]}
+  waves:  {key: [wave_id], time: first_time, variables: [genesis_lon, first_time, genesis_time, developed]}
+  splits: {key: [parent, child], time: split_time, variables: [split_time]}
 topology:
   genealogy: {kind: graph, nodes: waves, links: splits, source: parent, target: child,
               directed: true, tree: true}
 specs:
-  wave_id:      {kind: categorical, part: keys, dtype: string, role: id}
-  genesis_lon:  {kind: quantitative, part: positions, unit: degrees_east, period: 360,
+  wave_id:      {value_type: categorical, structural_role: identifier, dtype: string}
+  genesis_lon:  {value_type: quantitative, structural_role: position, unit: degrees_east, period: 360,
                  scale: diverging, display_anchor: 0, available: t}
-  first_time:   {kind: quantitative, part: positions, tz: UTC, available: t}
-  genesis_time: {kind: quantitative, part: attributes, tz: UTC, role: label,
-                 available: genesis_time, missing: not_applicable}
-  developed:    {kind: categorical, part: attributes, dtype: bool, role: label,
+  first_time:   {value_type: quantitative, structural_role: position, tz: UTC, is_anchor: true, available: self}
+  genesis_time: {value_type: quantitative, structural_role: attribute, tz: UTC,
+                 is_anchor: true, available: self, missing: not_applicable}
+  developed:    {value_type: categorical, structural_role: attribute, dtype: bool,
                  available: genesis_time+2D}
-  parent:       {kind: categorical, part: keys, dtype: string, role: id, references: waves.wave_id}
-  child:        {kind: categorical, part: keys, dtype: string, role: id, references: waves.wave_id}
-  split_time:   {kind: quantitative, part: attributes, tz: UTC, available: t}
+  parent:       {value_type: categorical, structural_role: identifier, dtype: string, references: waves.wave_id}
+  child:        {value_type: categorical, structural_role: identifier, dtype: string, references: waves.wave_id}
+  split_time:   {value_type: quantitative, structural_role: attribute, tz: UTC, is_anchor: true, available: self}
 ```
 
 What the answers buy: every `parent` and `child` must be a known wave; a wave with two
 parents or a cycle fails the tree check; `developed` waits for the modelled event
-`genesis_time` plus two days, so it can stratify but never be an input. The data is two
+`genesis_time` plus two days, so a forecast made at genesis cannot use it as input. The data is two
 tables, one per item set.
 
 ### 8.5 A decomposition
@@ -840,15 +1182,14 @@ items:
 topology:
   speeds: {kind: membership, items: modes, member: speed, mode: partition}
 specs:
-  mode:      {kind: ordinal, part: keys, dtype: int64, order: [1, 2, 3, 4, 5], role: id}
-  speed:     {kind: categorical, part: attributes, dtype: string, order: [slow, fast],
-              available: static}
-  explained_variance_ratio: {kind: quantitative, part: attributes, unit: '1',
-                             bounds: [0, 1], available: static}
-  channel:   {kind: categorical, part: keys, dtype: string, order: [q, vo], role: id}
-  rely:      {kind: quantitative, part: positions, unit: degrees_north, available: static}
-  relx:      {kind: quantitative, part: positions, unit: degrees_east, available: static}
-  component: {kind: quantitative, part: attributes, unit: '1', available: static,
+  mode:      {value_type: ordinal, structural_role: identifier, dtype: int64, order: [1, 2, 3, 4, 5]}
+  speed:     {value_type: categorical, structural_role: attribute, dtype: string, order: [slow, fast]}
+  explained_variance_ratio: {value_type: quantitative, structural_role: attribute, unit: '1',
+                             bounds: [0, 1]}
+  channel:   {value_type: categorical, structural_role: identifier, dtype: string, order: [q, vo]}
+  rely:      {value_type: quantitative, structural_role: position, unit: degrees_north, available: always_known}
+  relx:      {value_type: quantitative, structural_role: position, unit: degrees_east, available: always_known}
+  component: {value_type: quantitative, structural_role: attribute, unit: '1',
               long_name: mode component (unit vector)}
 provenance:
   step: svd
@@ -857,8 +1198,7 @@ provenance:
 ```
 
 Five modes keep the example short; the fit writes `order` for however many it keeps. The scores
-are a second dataset keyed by `(item, mode)`, one quantitative `score` per row with role
-`feature`.
+are a second dataset keyed by `(item, mode)`, one quantitative `score` per row. An experiment can use these scores as features.
 
 What the answers buy:
 - **Units where they mean something.** Components are unit vectors (unit
@@ -867,13 +1207,16 @@ What the answers buy:
   features: a model downstream needs numbers, not units.
 - **Slow and fast modes** are a partition of the modes (`speed`), so "the fast part" of a
   reconstruction is a selection, not a second code path.
-- **Availability:** a basis fitted on train is available at the end of the train data; the
-  loader checks that against the split (jrt design 7.5).
+- **Availability.** The basis, fitted variance ratios and mode grouping
+  depend on the training data. This example omits their timing because
+  it has no training cutoff anchor. A split fingerprint records which
+  data went into the fit. Input eligibility still requires evidence that
+  the fit was available by the decision point (design §7.5).
 - **Order of modes:** it depends on how the channels were scaled before flattening (Pa against
   hPa reorders them). The flatten view records each channel's unit and normalisation in the
   input's provenance.
 
-## 9. Doing it in practice
+## 9. Planned workflow for a complete dataset
 
 1. **Start with a model.** Read an existing model YAML or draft one from the template.
    A future vocabulary profile (P1) could help draft specs from file attributes and
@@ -885,8 +1228,8 @@ What the answers buy:
    conflicting time supports and use of both `key` and `items`. Check the field rules
    in §5.3, including sampling topology, position variables and reconstruction.
    Review plausible ranges against physical bounds and declared availability against
-   derivations. Inspect `model.feature_table(at='t')` for each variable's item set,
-   effective availability and reason for inclusion or exclusion. Preview any changes
+   derivations. Inspect `model.availability_table(at='t')` for the timing
+   of each variable in the item set. Preview any changes
    in the notebook (§3.1).
 4. **Open the data.** Use the library that suits the source or a jrt store. Pair the
    resulting objects with the model through `Loaded` (§10).
@@ -894,9 +1237,9 @@ What the answers buy:
    - missing source arrays, invalid indices and mismatched coordinate lengths;
    - data whose shape does not match the form;
    - missing or unmodelled variables;
-   - wrong dtype families;
+   - incompatible dtype families where a dtype is declared;
    - a non-unique key in any item set;
-   - values out of bounds or outside `order`;
+   - values out of bounds or outside the declared `categories`;
    - unexpected missing values;
    - broken references;
    - topology problems: non-monotonic or wrongly periodic grid dims, mesh connectivity
@@ -916,20 +1259,23 @@ What the answers buy:
 
 | Need | Where (`jrt/datamodel/`) | What it offers |
 |---|---|---|
-| Read and write a description | `io.py` | `from_yaml`, `from_dict`, `to_yaml` (utf-8), `to_dict` |
-| Fingerprint | `io.py` | `fingerprint()` of the scientific description, excluding physical layout and provenance (§3.2) |
-| A new model from changes | `model.py` | `with_specs(...)`, `evolve(...)` |
-| Check | `loaded.py` | `Loaded.check(names=None)`, every problem at once; on lazy data a sample, said so |
-| Catalogue and inputs | `model.py` | Inspect the specs as a table and check eligibility with `features(at='t')` and `feature_table(at=...)` using the description alone |
-| Availability | `available.py` | `parse_available`, `format_available`, `shift_available`, `is_available_by`, `is_safe`, `Footprint`, `derive` |
-| Structure | `model.py`, `structure.py` | `readings()`, `domain_symmetries()` (name Open), `itemset_of(var)`, `available(var)` |
-| Units | `units.py` | `parse`, `compatible`, `convert`, `delta_unit`, `label` (mathtext) |
-| Operations | `ops/` | section 6.2 |
+| Describe one variable | `spec.py` | `Spec(**fields)` validates a declaration and `spec.to_dict()` exports a fresh mapping |
+| Read and write a complete description (planned) | `io.py` | `from_yaml`, `from_dict`, `to_yaml` (utf-8), `to_dict` |
+| Model fingerprint (planned) | `io.py` | `fingerprint()` of the scientific description, excluding physical layout and provenance (§3.2) |
+| A new model from changes (deferred) | `model.py` | Extend the catalogue with a researcher-supplied spec and provenance (Q9) |
+| Check (planned) | `loaded.py` | `Loaded.check(names=None)`, every problem at once; on lazy data a sample, said so |
+| Catalogue | `model.py` | `available(var)`, `available_at(at)` and `availability_table(at)` query declared timing independently of roles |
+| Input eligibility (planned) | Experiment configuration and data pipeline | Check requested inputs against timing and task constraints |
+| Availability | `availability.py` | `parse_available`, `shift_available`, `is_available_by`, `Footprint` |
+| Anchor declarations | `model.py` | `resolve_anchor_references(specs, reference_time=...)` for one item set |
+| Structure (planned) | `model.py`, `structure.py` | `readings()`, `domain_symmetries()` (name Open), `itemset_of(var)`, `available(var)` |
+| Units (planned) | `units.py` | `parse`, `compatible`, `convert`, `delta_unit`, `label` (mathtext) |
+| Operations (planned) | `ops/` | section 6.2 |
 
 Not in the data model: views, stores and loaders (jrt `data/`), and drafting specs from file
 attributes (a vocabulary profile, P1).
 
-`Loaded` accepts already opened data. A notebook can supply NumPy arrays and their
+The planned `Loaded` interface accepts already opened data. A notebook can supply NumPy arrays and their
 coordinates directly, a Zarr group, an `xarray.Dataset` (including Dask-backed arrays),
 a `pandas.DataFrame` or a mapping of item set names to tables. Read shared keys such as
 `user_id` from each item set's own table. Resolve names through the model's mapping.
@@ -938,31 +1284,36 @@ these paths without constructing a jrt store or converting everything to xarray.
 
 ## 11. Checklist before sharing a dataset
 
+These are publication recommendations. Several require planned tools.
+
 - [ ] The form is stated: table or array.
 - [ ] Logical names resolve to the intended values, including coordinates and packed variables.
-- [ ] Every item set's key is unique, and its variables are the `keys` (and, on grids, the
-      `positions`) that identify an item.
-- [ ] Every number has a unit, spelled the way the files spell it (in the CF spelling).
+- [ ] Each item set declares the variables that together identify an item.
+      Their combined values are unique within the item set.
+- [ ] Declared units and dtypes reflect known properties or explicit requirements.
+      Unknown units and types are left unspecified.
 - [ ] Bounds are the physical domain, not the observed range.
-- [ ] Quantities that will be normalised have a `data_range`; figures that must compare
-      across experiments can rely on a `display_range`.
+- [ ] Min-max normalisation has a usable reference interval. Figures that must
+      compare across experiments can rely on a shared `display_range`.
 - [ ] Everything that wraps has `period` and a treatment in the configs that use it;
       everything with a meaningful middle has its anchors.
-- [ ] Every variable has `available`; every variable computed over a window, over the whole
-      record, or after an event is anchored or offset accordingly (`t+1M`, `t+6H`,
-      `<event>`), and every event it names is a modelled variable.
+- [ ] Every anchor declares `available`. For other variables declare timing
+      when known and identify any gaps. Leave uncertain timing undeclared.
+      Every referenced event is an anchor in the item set.
 - [ ] Every variable says what a missing value means: `none`, `not_applicable` or `unknown`.
-- [ ] Labels and ids carry their `role`, so they can never become inputs.
+- [ ] Experiment inputs and targets are specified separately from the catalogue.
 - [ ] Relations that hold among items (groups, order, links, neighbours) are declared,
       even if the first analysis ignores them; nothing is assumed from the file's dimensions.
 - [ ] Periodic dims and the grid metric are stated.
 - [ ] Every field variable with a time window has its support and label.
 - [ ] Every time position has `tz` or a datetime `dtype`.
-- [ ] Every computed variable either declares `available` or lets it be derived, and no
-      declared value is earlier than the derived one.
-- [ ] Complex variables have a complex `dtype` and no `scale` or anchors.
+- [ ] Check the timing of computed variables against their inputs and windows.
+      The current catalogue cannot perform this check automatically.
+- [ ] Complex variables declare a complex dtype and omit `scale`, `data_anchor`
+      and `display_anchor`. Time permission is separate.
 - [ ] The provenance names the source, version and file hashes, or the step and its inputs.
-- [ ] `check()` passes, and `feature_table()` says what you expect.
+- [ ] Inspect `model.availability_table(at="t")` for an item set with a
+      reference clock. Run `Loaded.check()` when that tool is available.
 
 ## 12. Proposals (not built)
 
@@ -971,7 +1322,7 @@ out of the core and written by someone else: `export`, `apply` (write attributes
 wins), `check` (file metadata against specs), `infer` (draft specs), `read`. A CF profile
 would map `unit`, `long_name`, `standard_name` to attributes, support to `cell_methods`,
 positions to `axis`, store the whole model as one global attribute, and keep fields CF lacks
-under a prefix. CF cannot say `available`, `role`, what a missing value means, the anchors, the
+under a prefix. CF cannot say `available`, what a missing value means, the anchors, the
 ranges beyond `valid_range`, or moving grids; packing (`scale_factor`, `add_offset`,
 `_FillValue`) belongs to a store, never to a spec. A catalogue profile (STAC) would compute
 extents from a `Loaded`, since the model never holds extents.
@@ -979,7 +1330,7 @@ extents from a `Loaded`, since the model never holds extents.
 **P2. Catalogue front end.** Beyond the notebook table in §3.1, a possible front end
 would give each variable a page with units, colour previews
 from `scale`, `display_anchor` and `display_range`, subsetting controls from positions (longitude
-ranges wrapping with `period`, dropdowns from `order`), the feature table, and a lineage view
+ranges wrapping with `period`, dropdowns from `categories` arranged by `order`), the feature table, and a lineage view
 from provenance. A registry of datasets filled from model YAMLs is its start.
 
 **P3. Support over other dimensions.** Composites average over events, ensembles over
@@ -1007,10 +1358,9 @@ together, and is valid only where rotation is a domain symmetry (not on a lat-lo
 kept: a model-level block such as `vectors: {wind: [u, v]}` can be added without changing any
 spec, and a transform can declare that it needs it.
 
-**P9. Calendars (Open).** The `calendar` field of Q3, and calendar-aware offsets for `M` and
-`Y` in `available`. Directions: add the field now, accept the standard calendars only and
-refuse others with a clear message; support other calendars now (cftime dates, calendar-aware
-offsets); or add no field until data in another calendar is used.
+**P9. Calendars (Deferred).** Revisit the `calendar` field of Q3 and arithmetic
+with `M` and `Y` after discrete steps and fixed physical durations. The monthly
+examples describe the intended behaviour when calendar support is added.
 
 ## 13. The format version
 
@@ -1023,7 +1373,7 @@ precursors' data model wrote `schema_version: 1` (with `grid` and `known_at`) an
 current. A file carrying `schema_version` is refused with a message naming the table that maps
 it (`jrt-v3-design.md`, section 12).
 
-## Appendix A. What the code guarantees
+## Appendix A. Acceptance criteria by module
 
 The table names the tests to write in `tests/datamodel/` for each guarantee. The
 [build map](build-map.md) tracks progress. The December 16 prototype reported two exceptions.
@@ -1033,7 +1383,7 @@ See [design §14](jrt-v3-design.md#14-known-issues) for the earlier checks.
 | # | Guarantee | Test | Leaf |
 |---|---|---|---|
 | 1 | A model is frozen all the way down: the dicts inside topologies, fields and provenance cannot be changed after construction | `test_model_deep_frozen` | `structure.py`, `model.py` |
-| 2 | Numbers are stored as floats, so `period: 360` and `360.0` give the same fingerprint | `test_fingerprint_number_types` | `spec.py` |
+| 2 | Physical ranges, numerical anchors and periods are stored as floats, so `period: 360` and `360.0` give the same fingerprint | `test_fingerprint_number_types` | `spec.py` |
 | 3 | Every model round-trips through YAML with the same fingerprint, falsy values included (`fill_value: 0`) | `test_roundtrip_fingerprint`, over every example in section 8 | `io.py`, `structure.py` |
 | 4 | YAML is read with `yaml.safe_load` only, and read and written as utf-8 | `test_yaml_safe_utf8` | `io.py` |
 | 5 | `check()` on lazy data reads a sample and says so; a full check is one argument away | `test_check_lazy_sampled` | `loaded.py` |
@@ -1042,12 +1392,12 @@ See [design §14](jrt-v3-design.md#14-known-issues) for the earlier checks.
 | 8 | `key` and `items` given together are refused | `test_key_items_conflict` | `io.py` |
 | 9 | Every reference to an item set, topology or variable is checked at construction, in one place | `test_construction_references` | `model.py` |
 | 10 | Translation is reported for any uniform longitude, global or regional; periodicity adds `periodic(dim)` | `test_domain_symmetries_regional` | `structure.py` |
-| 11 | An offset that combines a calendar and a fixed duration either works or fails naming the variable | `test_compound_offsets` | `available.py` |
+| 11 | An offset that combines a calendar and a fixed duration either works or fails naming the variable | `test_compound_offsets` | `availability.py` |
 | 12 | `check()` reports a support whose availability cannot be derived (a centre label on a calendar window with no declared `available`) | `test_support_available_checked` | `structure.py` |
 | 13 | A variable takes its time support from one field only | `test_single_support` | `model.py` |
 | 14 | Complex arrays are checked: a `complex` dtype family, ranges on the modulus | `test_complex_family` | `spec.py`, `loaded.py` |
 | 15 | A periodic variable is never reduced the ordinary way: without a treatment named in the config, the reduction is refused | `test_reduce_periodic` | `ops/reduce.py` |
 | 16 | A quantitative range covering a whole period selects every item | `test_select_full_circle` | `ops/select.py` |
 | 17 | A difference keeps every event its inputs wait for | `test_difference_events` | `ops/arith.py` |
-| 18 | Every unit spelled in section 8 parses, converts and gives a delta unit | `test_units_cf_spelling` | `units.py` |
+| 18 | Every supported physical unit in §8 parses, converts and gives a delta unit. Nonphysical units such as USD await the scope decision in design question 1. | `test_units_cf_spelling` | `units.py` |
 | 19 | Changes to provenance or physical layout alone preserve the model fingerprint | `test_fingerprint_ignores_provenance`, `test_fingerprint_ignores_layout` | `io.py` |

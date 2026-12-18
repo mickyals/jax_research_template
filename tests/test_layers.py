@@ -1,68 +1,20 @@
-"""Check the import rules for jrt modules without executing their code."""
+"""Check the import rules for JRT modules without executing their code."""
 
-import ast
-from importlib.util import resolve_name
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
-
-# ---------------------------------------------------------------------------
-# Layer membership
-# ---------------------------------------------------------------------------
-
-# Locate src/ from this test file so pytest can run from any working directory.
-SRC_ROOT = Path(__file__).resolve().parents[1] / "src"
-
-# List each leaf relative to src/ so a deleted file still has a test.
-LAYER_ZERO = {
-    "jrt/utils/registry.py",
-    "jrt/utils/schema.py",
-}
-
-
-# ---------------------------------------------------------------------------
-# Helpers for reading imports
-# ---------------------------------------------------------------------------
-
-def package_from_path(path: Path, root: Path) -> str:
-    """Return the dotted package containing a Python file under root."""
-    return ".".join(path.parent.relative_to(root).parts)
-
-
-def extract_imports(source: str, package: str | None = None) -> set[str]:
-    """Collect import statements at any depth and resolve relative names."""
-    tree = ast.parse(source)
-    imports = set()
-
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                imports.add(alias.name)
-
-        elif isinstance(node, ast.ImportFrom):
-            # In "from . import hashing", the AST stores the dot and no module.
-            name = "." * node.level + (node.module or "")
-            imports.add(resolve_name(name, package))
-
-    return imports
-
-
-# ---------------------------------------------------------------------------
-# Layer 0 helpers
-# ---------------------------------------------------------------------------
-
-def layer_zero_violations(imports: set[str]) -> set[str]:
-    """Return imports of jrt itself or any of its submodules."""
-    return {name for name in imports if name.split(".")[0] == "jrt"}
-
-
-def check_layer_zero_file(path: Path, root: Path) -> set[str]:
-    """Check one source file using its location to resolve relative imports."""
-    package = package_from_path(path, root)
-    source = path.read_text(encoding="utf-8")
-    imports = extract_imports(source, package)
-    return layer_zero_violations(imports)
+from .architecture import (
+    boundary_violations,
+    check_repository,
+    dependency_depths,
+    extract_imports,
+    package_from_path,
+    read_graph,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -144,64 +96,106 @@ def test_package_from_path(relative_path, expected):
 
 
 # ---------------------------------------------------------------------------
-# Layer 0 tests using sample code
+# Dependency graph and architectural boundaries
 # ---------------------------------------------------------------------------
 
-# Reject jrt and its submodules while allowing unrelated names like jrt_extra.
-def test_layer_zero_rejects_internal_imports():
-    # Arrange
-    source = """
-import inspect
-import jrt_extra
-import jrt
-from .hashing import fingerprint
-from jrt.datamodel import Model
-"""
-    imports = extract_imports(source, package="jrt.utils")
-    expected = {"jrt", "jrt.utils.hashing", "jrt.datamodel"}
+def test_foundations_can_have_different_depths_in_one_layer(tmp_path):
+    """Discover modules, follow relative imports and distinguish imported symbols."""
+    root = tmp_path / "src"
+    sources = {
+        "utils/hashing.py": "import hashlib, jrt_extra",
+        "maths/stats.py": "from ..utils import hashing as h",
+        "datamodel/__init__.py": "from .model import Model",
+        "datamodel/availability.py": "import fractions",
+        "datamodel/spec.py": "from . import availability\nfrom jrt.maths.stats import mean",
+        "datamodel/model.py": "from .spec import Spec\nfrom jrt.utils import hashing",
+    }
+    for relative, source in sources.items():
+        path = root / "jrt" / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(source, encoding="utf-8")
 
-    # Act
-    actual = layer_zero_violations(imports)
+    graph = read_graph(root)
+    assert graph["jrt.datamodel.spec"] == {"jrt.datamodel.availability", "jrt.maths.stats"}
+    assert graph["jrt.datamodel.model"] == {"jrt.datamodel.spec", "jrt.utils.hashing"}
+    assert not boundary_violations(graph)
+    assert dependency_depths(graph) == {
+        "jrt.utils.hashing": 0,
+        "jrt.datamodel.availability": 0,
+        "jrt.maths.stats": 1,
+        "jrt.datamodel.spec": 2,
+        "jrt.datamodel.model": 3,
+        "jrt.datamodel": 4,
+    }
 
-    # Assert
-    assert actual == expected
+
+def test_cycle_reports_the_imports_in_reading_order():
+    """Each module imports the next one, including the edge back to the start."""
+    graph = {"model": {"spec"}, "spec": {"units"}, "units": {"model"}}
+    with pytest.raises(ValueError, match="model -> spec -> units -> model"):
+        dependency_depths(graph)
 
 
-# Check both an allowed file and one that imports a sibling module.
 @pytest.mark.parametrize(
-    "source, expected",
+    "source, target",
     [
-        ("import inspect\n", set()),
-        ("import inspect\nfrom .hashing import fingerprint\n", {"jrt.utils.hashing"}),
+        ("jrt.utils.registry", "jrt.utils.schema"),  # Protected leaf, even within utils.
+        ("jrt.utils.hashing", "jrt.utils.schema"),
+        ("jrt.data.pipeline", "jrt.plotting.frame"),
+        ("jrt.ml.model", "jrt.datamodel.spec"),     # Only evaluation sees specs.
+        ("jrt.utils.helper", "jrt.maths.stats"),     # Reversed foundation dependency.
+        ("jrt.maths.stats", "jrt.datamodel.spec"),  # Same layer, wrong direction.
+        ("jrt.datamodel.spec", "jrt.ml.model"),     # Upward dependency.
+        ("jrt.ml.model", "jrt.data.pipeline"),      # Separate application packages.
+        ("jrt.data.pipeline", "jrt.ml.model"),
     ],
 )
-def test_layer_zero_checks_python_file(tmp_path, source, expected):
-    # Arrange
-    root = tmp_path / "src"
-    path = root / "jrt" / "utils" / "registry.py"
-    path.parent.mkdir(parents=True)
-    path.write_text(source, encoding="utf-8")
-
-    # Act
-    violations = check_layer_zero_file(path, root)
-
-    # Assert
-    assert violations == expected
+def test_an_acyclic_import_can_still_cross_a_boundary(source, target):
+    graph = {source: {target}, target: set()}
+    assert boundary_violations(graph) == [f"{source} -> {target}"]
 
 
 # ---------------------------------------------------------------------------
-# Repository checks for Layer 0
+# Cross-package permissions and test selection
 # ---------------------------------------------------------------------------
 
-# Each declared file must exist and contain no imports from jrt.
-@pytest.mark.parametrize("relative_path", sorted(LAYER_ZERO))
-def test_layer_zero_module_has_no_internal_imports(relative_path):
-    # Arrange
-    path = SRC_ROOT / relative_path
-    assert path.is_file(), f"Missing Layer 0 module: src/{relative_path}"
+def test_evaluation_can_import_the_data_model():
+    graph = {"jrt.ml.evaluation.metrics": {"jrt.datamodel.spec"}, "jrt.datamodel.spec": set()}
+    assert boundary_violations(graph) == []
 
-    # Act
-    violations = check_layer_zero_file(path, SRC_ROOT)
 
-    # Assert
-    assert not violations, f"src/{relative_path} imports {sorted(violations)}"
+def test_library_cannot_depend_on_local_experiments(tmp_path):
+    source = tmp_path / "jrt" / "utils" / "helper.py"
+    source.parent.mkdir(parents=True)
+    source.write_text("def train():\n    from experiments.weather import loss\n")
+    assert boundary_violations(read_graph(tmp_path)) == [
+        "jrt.utils.helper -> experiments.weather (experiment code)"
+    ]
+
+
+def test_layer_selection_skips_other_layers_before_import(tmp_path):
+    """Exercise real pytest discovery without adding a real higher-layer dependency."""
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    for name in ("__init__.py", "conftest.py", "architecture.py"):
+        shutil.copy(Path(__file__).with_name(name), tests)
+    for package in ("utils", "plotting"):
+        (tests / package).mkdir()
+    (tests / "utils/test_ok.py").write_text("def test_ok(): pass\n")
+    (tests / "plotting/test_plot.py").write_text("raise AssertionError('Imported plotting')\n")
+    command = [sys.executable, "-B", "-m", "pytest", "-q", "--layer", "0"]
+    result = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+    # Explicit paths bypass pytest's normal ignore hook.
+    (tmp_path / "test_extra.py").write_text("def test_extra(): pass\n")
+    result = subprocess.run(
+        [*command, "tests/utils", "test_extra.py"], cwd=tmp_path, capture_output=True, text=True
+    )
+    assert result.returncode == pytest.ExitCode.USAGE_ERROR
+    assert "outside JRT Layer 0" in result.stderr
+
+
+def test_jrt_imports_respect_the_architecture():
+    """Include every source module, even if it has no dedicated tests yet."""
+    check_repository()

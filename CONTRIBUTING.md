@@ -14,9 +14,10 @@ to your research.
 **Required** — When a configuration selects a component through `_target_`,
 register it under a unique name and follow the
 [registry's contract](docs/guides/registry.md#separate-the-experiment-settings-from-the-data).
-Declare configurable parameters explicitly. If the registry has a module
+In a function registry, put runtime inputs first in contract order so
+positional calls preserve their meaning. Declare configurable parameters explicitly. If the registry has a module
 allowlist, the module calling `register()` or `replace()` must be on it.
-Keep dependencies flowing down the [package layers](docs/jrt-v3-design.md#3-layers-and-the-tree).
+Follow the [package import directions](docs/jrt-v3-design.md#3-layers-and-the-tree).
 Shared library code must remain independent of individual experiments.
 
 **Recommended** — Start a new idea alongside the experiment that motivates
@@ -64,6 +65,9 @@ scope that covers the behaviour you changed.
 | Scope | Command |
 |---|---|
 | One file | `python -m pytest tests/utils/test_schema.py -q` |
+| Inspect package layers and module depths | `python tests/architecture.py` |
+| List Layer 0 tests without running them | `python -m pytest --layer 0 --collect-only -q` |
+| Alias and replacement checks | `python -m pytest --layer 0 -k "alias or replace" -v` |
 | Documentation examples | `python -m pytest tests/test_documentation.py -q` |
 | Layer 0, including its import checks and examples | `python -m pytest --layer 0 -rs` |
 | All layers | `python -m pytest -rs` |
@@ -73,15 +77,29 @@ code without rerunning the lower layers' tests. When a shared interface
 changes, also check the layers that use it. The full suite remains available
 for integration checks.
 
-Only Layer 0 exists today. [The layer map](tests/conftest.py) assigns each
-top-level test directory or standalone test file to its layer. Pytest skips
-unrelated paths before importing their test modules. An unknown layer or
-a test file explicitly requested from another layer raises a usage error.
+Layer 0 contains `utils`, `maths` and `datamodel`. Within it, `maths` can
+import `utils` and `datamodel` can import both. A module's depth follows
+its imports. The [design example](docs/jrt-v3-design.md#3-layers-and-the-tree)
+shows how two Layer 0 modules can have different depths.
 
-When adding a layer, give it its own test paths and add them to `LAYER_PATHS`.
-Keep its fixtures, optional imports, documentation examples and boundary
-checks with that layer. A test that exercises several layers belongs with
-the highest layer it needs. Keep shared test setup independent of JRT.
+The [graph check](tests/architecture.py) discovers Python files under
+`src/jrt`. Add a new package to `LAYER_PACKAGES` and declare any permitted
+same-layer dependencies in `SAME_LAYER_IMPORTS`. Add a module to
+`INDEPENDENT_LEAVES` only when it must remain free of JRT imports. The
+[repository test](tests/test_layers.py) also checks package initialisers,
+protected leaves and explicit imports of experiment code. Dynamic imports
+and third-party dependencies need separate review.
+
+Place tests under `tests/<package>/`. [Pytest](tests/conftest.py) uses the
+same package map and enables a layer once it has tests. Assign standalone
+test files in `STANDALONE`. An unassigned file can run in the full suite
+and disappear from every layer run. Pytest uses `importlib` mode so files
+in two different packages can share a basename. It skips other layers
+before importing their test modules.
+An unknown layer or an explicit test path outside the selected layer raises
+a usage error. Pytest may load the `conftest.py` of an explicitly named
+path before this check, so import optional libraries inside fixtures.
+A test spanning several layers belongs with the highest layer it needs.
 
 ## Write the public API documentation
 
@@ -109,6 +127,50 @@ Leave a blank line before the closing fence. Each page starts fresh.
 Examples on the same page share a session. Add new guides and modules
 to the test lists when you want their examples checked.
 
+### Make objects easy to inspect
+
+Choose the displays that help someone work with the object. Keep the
+generated dataclass representation when it already shows the useful state.
+
+| Method | What the reader needs |
+|---|---|
+| `__repr__()` | Enough state to identify the object while debugging |
+| `__str__()` | A readable summary for `print()` or a terminal message |
+| `_repr_html_()` | A notebook view when rows and columns make comparisons easier |
+
+Read only the state already in memory. Displaying an object must leave it
+unchanged and avoid I/O, lazy imports and calls to registered targets or
+validators. Escape dynamic text with `html.escape` before inserting it into
+HTML. See the [registry](docs/guides/registry.md#inspect-a-registry) and
+[schema](docs/guides/schema.md#inspect-a-schema) examples.
+
+### Connect invariants to tests
+
+Apply [engineering principle E13](docs/engineering.md#maintaining-the-test-suite)
+to each proposed case. What defect would it catch that the current suite
+would miss? For example, registering a string as a function can raise
+`TypeError` during registration or later during signature inspection.
+In `test_register_rejects_non_callable`, matching `must be callable` checks
+that the caller receives the right diagnosis. More invalid inputs that
+only check the exception type would miss that distinction.
+
+For a class that stores state, describe its **representation invariants** in
+`Notes`. These are the conditions that hold after construction and whenever
+a public operation returns or raises. Explain which data the class owns and
+which objects callers can still change.
+
+For example, each alias in [Registry](src/jrt/utils/registry.py) must point
+back to the entry that lists it. Test both a successful change and a rejected
+one. In [the registry tests](tests/utils/test_registry.py),
+`test_replace_updates_fields_and_releases_old_aliases` checks a successful
+swap. `test_failed_replacements_keep_the_original_entry_and_index` checks
+that the old names still work after a failure.
+
+For each operation, describe what the caller must supply, what success
+guarantees and what a failure leaves unchanged. For a stateless function,
+test the relationship between inputs and outputs directly. For example,
+reordering dictionary keys should preserve a configuration fingerprint.
+
 ## Record decisions once
 
 | What changed? | Where it belongs |
@@ -128,3 +190,53 @@ keeps notebook reruns from silently changing a registered loss.
 Before committing, check `git status --short`, review the files in
 `git diff --cached` after staging, and include new source, examples and tests
 together. Keep local reference material in the ignored `old-dir/`.
+
+## Verify a handoff
+
+Apply [E14](docs/engineering.md#handing-work-to-another-developer) from a
+clean checkout. Follow the [installation instructions](README.md#install-from-this-checkout),
+include the [test extra](#test-one-layer-at-a-time) and run these commands
+from the repository root.
+
+```bash
+git status --short --branch
+python tests/architecture.py
+python -m pytest --layer 0 -rs
+python -m pytest -rs
+```
+
+Check the [current handoff](docs/build-map.md#current-handoff). A new
+contributor should be able to identify the first unfinished behaviour,
+its test location, the decisions that constrain it and the checks still
+pending. Record failures, skips and expected failures with their scope in
+the build map. Keep the instructions usable without local files or chat history.
+
+### Check the wheel
+
+Source tests add `src` to Python's search path. A missing `__init__.py` can
+therefore go unnoticed until a subpackage disappears from the wheel.
+For this pure Python package, run the suite directly against a fresh wheel.
+The following Bash commands use the build backend pinned in
+[`pyproject.toml`](pyproject.toml), already installed in the test environment.
+
+```bash
+wheel_dir=$(mktemp -d)
+python -m pip wheel --no-cache-dir --no-deps --no-build-isolation --no-index -w "$wheel_dir" .
+python -I - "$wheel_dir"/*.whl <<'PY'
+import sys
+from pathlib import Path
+import pytest
+
+wheel = Path(sys.argv[1])
+sys.path.insert(0, str(wheel))
+import jrt
+
+assert wheel in Path(jrt.__file__).parents, jrt.__file__
+print(jrt.__file__)
+raise SystemExit(pytest.main(["-o", "pythonpath=", "-rs"]))
+PY
+```
+
+Check that the printed path goes through the new wheel. This exercises the
+packaged library while the tests and architecture check still come from the
+checkout. Dependency installation in an empty environment is a separate check.

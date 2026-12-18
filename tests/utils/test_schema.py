@@ -1,59 +1,102 @@
 """Test field validation and how Schema reports configuration errors."""
 
+from copy import deepcopy
+from dataclasses import FrozenInstanceError
+
 import pytest
 
 from jrt.utils.schema import Field, Schema, ValidationError
 
 
 # ---------------------------------------------------------------------------
-# Successful validation through both public interfaces
+# Notebook inspection
 # ---------------------------------------------------------------------------
 
-def test_valid_configuration_returns_none():
-    """A valid configuration needs no changes or return value."""
-    # Arrange
+def test_schema_table_distinguishes_presence_from_nullability():
+    """Show one level in declaration order, including required sections."""
     schema = Schema({
-        "epochs": int,
-        "learning_rate": float,
+        "training": Schema({"epochs": int}),
+        "seed<1": Field(int, required=False, nullable=True),
+        "notes": Field(str, required=True, nullable=True),
     })
 
-    config = {
-        "epochs": 100,
-        "learning_rate": 0.001,
-    }
-
-    # Act
-    result = schema.validate(config)
-
-    # Assert
-    assert result is None
+    table = schema._repr_html_()
+    assert "epochs" not in table
+    assert table.index("training") < table.index("seed&lt;1") < table.index("notes")
+    assert "<td>section</td><td>yes</td><td>no</td>" in table
+    assert "<td>int</td><td>no</td><td>yes</td>" in table
+    assert "<td>str</td><td>yes</td><td>yes</td>" in table
 
 
-def test_schema_is_callable():
-    """Calling the schema directly also returns None on success."""
-    schema = Schema({"epochs": int})
+# ---------------------------------------------------------------------------
+# Representation invariants and ownership of rules
+# ---------------------------------------------------------------------------
 
-    assert schema({"epochs": 100}) is None
+def test_schema_copies_rule_bindings_and_preserves_declared_rules():
+    """Only bare types need conversion. Explicit fields and children are shared."""
+    seed = Field(int, required=False)
+    training = Schema({"epochs": int})
+    rules = {"name": str, "seed": seed, "training": training}
+    schema = Schema(rules)
+    rules.clear()
+
+    assert list(schema.rules) == ["name", "seed", "training"]
+    assert schema.rules["name"] == Field(str)
+    assert schema.rules["seed"] is seed
+    assert schema.rules["training"] is training
+
+
+def test_schema_rules_are_read_only_at_every_level():
+    """Sharing a child schema cannot give callers a way to rewrite its rules."""
+    child = Schema({"epochs": int})
+    experiment = Schema({"training": child})
+
+    with pytest.raises(TypeError):
+        experiment.rules["seed"] = int
+    with pytest.raises(TypeError):
+        del experiment.rules["training"]
+    with pytest.raises(TypeError):
+        experiment.rules["training"].rules["epochs"] = Field(str)
+
+    assert experiment({"training": {"epochs": 3}}) is None
+    with pytest.raises(ValidationError, match="training.epochs"):
+        experiment({"training": {"epochs": "three"}})
+
+
+def test_schema_rules_cannot_be_rebound_or_deleted():
+    """Protect the attribute as well as the individual rule bindings."""
+    schema = Schema({"seed": int})
+    with pytest.raises(AttributeError):
+        schema.rules = {}
+    with pytest.raises(AttributeError):
+        del schema.rules
+
+    assert schema({"seed": 1}) is None
+
+
+def test_field_settings_are_frozen():
+    """A shared field keeps the settings it was constructed with."""
+    field = Field(int, minimum=1)
+
+    with pytest.raises(FrozenInstanceError):
+        field.minimum = 0
+
+
+def test_field_snapshots_the_supplied_choices():
+    """Editing the original choice list cannot change an existing schema."""
+    choices = ["lower", "higher"]
+    schema = Schema({"better": Field(str, choices=choices)})
+    choices.append("sideways")
+
+    assert schema.rules["better"].choices == ("lower", "higher")
+    assert schema({"better": "lower"}) is None
+    with pytest.raises(ValidationError, match="better"):
+        schema({"better": "sideways"})
 
 
 # ---------------------------------------------------------------------------
 # Field names
 # ---------------------------------------------------------------------------
-
-def test_schema_rejects_unknown_field():
-    """Keep the required field present so only the extra key can cause failure."""
-    # Arrange
-    schema = Schema({"epochs": int})
-
-    config = {
-        "epochs": 100,
-        "epohcs": 50,
-    }
-
-    # Act and Assert
-    with pytest.raises(ValidationError, match="epohcs"):
-        schema.validate(config)
-
 
 def test_schema_reports_all_unknown_fields():
     """A single error identifies all extra keys in a stable order."""
@@ -347,7 +390,10 @@ def test_nested_schema_accepts_a_valid_experiment(experiment_schema):
         "seed": 42,
     }
 
+    original = deepcopy(config)
+
     assert experiment_schema(config) is None
+    assert config == original
 
 
 def test_nested_errors_include_paths_and_validation_resumes_at_each_parent(experiment_schema):
@@ -357,9 +403,12 @@ def test_nested_errors_include_paths_and_validation_resumes_at_each_parent(exper
         "seed": True,
     }
 
+    original = deepcopy(config)
+
     with pytest.raises(ValidationError) as exc_info:
         experiment_schema.validate(config)
 
+    assert config == original
     assert exc_info.value.errors == (
         "Field 'training.optimizer.learning_rate' must be greater than 0.",
         "Field 'training.epochs' must be at least 1.",
@@ -407,6 +456,16 @@ def test_plain_dictionary_field_is_a_leaf():
 # ---------------------------------------------------------------------------
 # Reporting all field errors in one validation pass
 # ---------------------------------------------------------------------------
+
+def test_validation_error_snapshots_messages_in_order():
+    """Reusing the caller's list cannot change an earlier error report."""
+    messages = ["first", "second"]
+    error = ValidationError(messages)
+    messages.clear()
+
+    assert error.errors == ("first", "second")
+    assert str(error) == "first\nsecond"
+
 
 def test_schema_reports_unknown_missing_and_mistyped_fields_together():
     """One bad key must not hide missing fields or type errors elsewhere."""

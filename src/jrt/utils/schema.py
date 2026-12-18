@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from html import escape
+from types import MappingProxyType
 from typing import Any
 
 
@@ -24,16 +26,26 @@ class Field:
         Inclusive lower and upper bounds.
     greater_than, less_than : int or float, optional
         Exclusive lower and upper bounds.
-    choices : tuple, optional
-        Permitted values. All other supplied constraints still apply.
+    choices : sequence, optional
+        Permitted values, stored as a tuple. All other constraints still apply.
     validator : callable, optional
         Predicate called only after a non-null value passes the built-in
-        checks. Return a bool. Exceptions propagate to the caller.
+        checks. It receives the original value, so treat it as read-only.
+        Return a bool. Exceptions propagate to the caller.
 
     Raises
     ------
     TypeError
         If a supplied validator is not callable.
+
+    Notes
+    -----
+    Representation invariants
+
+    - Field settings are frozen after construction. Supplied choices
+      are stored in a tuple, so editing the original list cannot change
+      membership. Individual choice objects remain shared.
+    - The validator is either ``None`` or callable.
 
     Examples
     --------
@@ -51,12 +63,15 @@ class Field:
     maximum: int | float | None = None
     greater_than: int | float | None = None
     less_than: int | float | None = None
-    choices: tuple[object, ...] | None = None
+    choices: Sequence[object] | None = None
     validator: Callable[[Any], bool] | None = None
 
     def __post_init__(self):
         if self.validator is not None and not callable(self.validator):
             raise TypeError("Field validator must be callable.")
+        # A frozen field must not retain a caller's mutable list of choices.
+        if self.choices is not None:
+            object.__setattr__(self, "choices", tuple(self.choices))
 
     def accepts(self, value: object) -> bool:
         """Check one supplied value independently of key presence.
@@ -140,7 +155,15 @@ class ValidationError(ValueError):
     Attributes
     ----------
     errors : tuple of str
-        Individual messages. Printing the exception puts each on its own line.
+        Messages collected during one validation call.
+
+    Notes
+    -----
+    Representation invariants
+
+    - Construction snapshots the messages in reporting order as a tuple.
+      Reusing or clearing the caller's list leaves the report unchanged.
+    - The text representation preserves that order with one message per line.
     """
 
     def __init__(self, errors: Iterable[str]):
@@ -161,6 +184,23 @@ class Schema:
         field. A nested schema requires a mapping and checks its contents.
         Use ``dict`` to check only that a supplied value is a dictionary.
 
+    Notes
+    -----
+    Representation invariants
+
+    - The schema owns a read-only rule mapping in declaration order. Each value
+      is a ``Field`` or a child ``Schema``. Construction wraps bare types
+      and shares explicitly supplied fields and child schemas.
+    - Paths and errors belong to one validation call. The schema stores
+      no results from previous configurations.
+
+    Create a new schema to change the rules, for example
+    ``Schema({**schema.rules, "seed": int})``. The original schema and any
+    parent that uses it keep their existing rules.
+
+    Terminal and notebook displays show one level in declaration order.
+    Inspect a child through ``schema.rules`` to see its own fields.
+
     Examples
     --------
     >>> training = Schema({"epochs": Field(int, minimum=1)})
@@ -174,10 +214,51 @@ class Schema:
 
     def __init__(self, rules: Mapping[str, type | Field | Schema]):
         # Keep child schemas intact. Only bare types need a Field wrapper.
-        self.rules = {
+        self._rules = MappingProxyType({
             name: rule if isinstance(rule, (Field, Schema)) else Field(rule)
             for name, rule in rules.items()
-        }
+        })
+
+    @property
+    def rules(self) -> Mapping[str, Field | Schema]:
+        """Read the normalised rules without replacing or editing the mapping."""
+        return self._rules
+
+    def __repr__(self) -> str:
+        """List the field names at this level for debugging."""
+        return f"Schema(fields={list(self.rules)!r})"
+
+    def __str__(self) -> str:
+        """Count each nested section as one required key."""
+        total = len(self.rules)
+        optional = sum(
+            isinstance(rule, Field) and not rule.required for rule in self.rules.values()
+        )
+        return (
+            f"{total} {'field' if total == 1 else 'fields'} "
+            f"({total - optional} required, {optional} optional)"
+        )
+
+    def _repr_html_(self) -> str:
+        """Show field types, key presence and nullability in a notebook."""
+        rows = []
+        for name, rule in self.rules.items():
+            if isinstance(rule, Schema):
+                kind, required, nullable = "section", True, False
+            else:
+                kind = rule.expected_type.__name__
+                required, nullable = rule.required, rule.nullable
+            rows.append(
+                f'<tr><th scope="row">{escape(name)}</th><td>{escape(kind)}</td>'
+                f"<td>{'yes' if required else 'no'}</td>"
+                f"<td>{'yes' if nullable else 'no'}</td></tr>"
+            )
+        return (
+            f"<table><caption>{escape(str(self))}</caption>"
+            "<thead><tr><th>Field</th><th>Type</th>"
+            "<th>Required</th><th>Nullable</th></tr></thead>"
+            f"<tbody>{''.join(rows)}</tbody></table>"
+        )
 
     def validate(self, data: Mapping[str, object]) -> None:
         """Check every reachable section and report field errors together.
@@ -199,6 +280,12 @@ class Schema:
             keys are reported first, followed by fields in declaration order.
         TypeError
             If a custom field validator returns a non-boolean result.
+
+        Notes
+        -----
+        Validation leaves the supplied mapping intact on success and on
+        failure. Custom validators receive the original values and are
+        responsible for preserving them.
         """
         errors = self._errors_for(data, path="")
         if errors:
@@ -241,4 +328,3 @@ class Schema:
     def __call__(self, data: Mapping[str, object]) -> None:
         """Allow schema(data) as shorthand for schema.validate(data)."""
         return self.validate(data)
-

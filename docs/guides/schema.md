@@ -34,6 +34,48 @@ The `None` returned by `validate()` signals success. The `None` stored in
 `config["seed"]` is a value the user supplied. Validation leaves both the
 supplied seed and the missing weight exactly as they were.
 
+## Inspect a schema
+
+The terminal shows field names in declaration order. Printing the schema
+counts required and optional keys at this level.
+
+```pycon
+>>> experiment
+Schema(fields=['loss', 'seed'])
+>>> print(experiment)
+2 fields (1 required, 1 optional)
+
+```
+
+In a notebook, evaluate `experiment` to see the type, required status and
+nullability of each field. The nested `loss` section counts as one required
+key. Evaluate `experiment.rules["loss"]` to inspect its own fields.
+
+## Extend a schema
+
+The `rules` mapping is read-only at every level. To add a field for one
+experiment, build a new schema from the existing rules.
+
+```pycon
+>>> extended = Schema({**experiment.rules, "epochs": int})
+>>> extended({**config, "epochs": 10})
+>>> "epochs" in experiment.rules
+False
+
+```
+
+Both schemas share the original fields and child schemas. A field stores
+its choices as a tuple, so editing the original list cannot add choices.
+The individual choice values and custom validators are still shared.
+For example, editing a list used as one choice changes what will pass.
+Prefer immutable values and validators that leave their inputs unchanged.
+
+Schema authors supply the rules in Python. Use a type such as `int`,
+boolean flags such as `nullable=False` and a sequence like
+`choices=("red",)`. A bare string such as `"red"` supplies three individual
+characters. Construction does not check every rule for consistency. Test
+the rule with both an accepted and a rejected value.
+
 ## Required, optional and nullable fields
 
 Ask two separate questions. **Must the key be present?** If it is present,

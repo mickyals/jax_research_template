@@ -26,5 +26,5 @@ namespaces = false
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
-addopts = "--ignore=old-dir"
+addopts = "--ignore=old-dir --import-mode=importlib"
 filterwarnings = ["error"]

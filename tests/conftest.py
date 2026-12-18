@@ -4,13 +4,19 @@ from pathlib import Path
 
 import pytest
 
+from .architecture import LAYER_PACKAGES
+
 
 TEST_ROOT = Path(__file__).resolve().parent
 
-# Each layer owns its test directories and any standalone checks under tests/.
-LAYER_PATHS = {
-    "0": ("utils", "test_layers.py", "test_documentation.py"),
-}
+# Activate a layer when its first package gets tests. Keep the standalone
+# checks with the layer that owns them, even before a package directory exists.
+STANDALONE = {0: ("test_layers.py", "test_documentation.py")}
+LAYER_PATHS = {}
+for level, packages in LAYER_PACKAGES.items():
+    paths = packages + STANDALONE.get(level, ())
+    if any((TEST_ROOT / path).exists() for path in paths):
+        LAYER_PATHS[str(level)] = paths
 
 
 def pytest_addoption(parser):
@@ -22,8 +28,10 @@ def pytest_addoption(parser):
 
 
 def _outside_layer(path, layer):
-    if TEST_ROOT not in path.parents:
+    if path == TEST_ROOT or path in TEST_ROOT.parents:
         return False
+    if TEST_ROOT not in path.parents:
+        return True
     return path.relative_to(TEST_ROOT).parts[0] not in LAYER_PATHS[layer]
 
 

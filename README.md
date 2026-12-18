@@ -10,10 +10,12 @@ what temperature means, its units and where to find it. Each study can choose
 different model inputs. JRT's design keeps those common facts in one dataset
 description and the choices for each study in its experiment configuration.
 
-**v3 is under development.** You can already validate nested configuration
-dictionaries and choose functions or classes by name. The data catalogue,
-JAX training pipeline and experiment runner are planned. See the
-[build map](docs/build-map.md) for implementation status.
+**v3 is under development.** You can already validate nested configurations,
+choose functions or classes by name, fingerprint settings and files, and
+[query declared availability](docs/datamodel-guide.md#31-reading-the-model-as-a-catalogue-entry)
+for one item set. Whole-model YAML I/O, array checks, the JAX training pipeline
+and experiment runner are planned. To pick up development, start with the
+[current handoff](docs/build-map.md#current-handoff).
 
 | What you want to do | Where to work |
 |---|---|
@@ -37,6 +39,29 @@ Changes under `src/` will be available during development.
 ```bash
 python -m pip install -e .
 ```
+
+## Describe a variable without opening a dataset
+
+A frozen `Spec` describes one variable. The current `Model` accepts field
+mappings and resolves timing references within one item set.
+
+```pycon
+>>> from jrt.datamodel.spec import Spec
+>>> from jrt.datamodel.model import Model
+>>> clock = Spec("quantitative", "position", is_anchor=True, available="self")
+>>> rain = Spec("quantitative", "attribute", unit="mm", available="t+60min")
+>>> model = Model({"time": clock.to_dict(), "rain": rain.to_dict()}, reference_time="time")
+>>> model.available_at("t")
+['time']
+>>> model.available_at("t+1H")
+['time', 'rain']
+
+```
+
+In this example the measurement becomes known an hour after its timestamp.
+The experiment decides which known variables to use. See the
+[variable guide](docs/datamodel-guide.md#4-describing-one-variable-ten-questions)
+for ranges, labels and timing.
 
 ## Try a custom loss
 
@@ -65,6 +90,20 @@ The `_target_` key selects a registered name or alias. Here `se` selects
 Try omitting `weight` from `config` and rebuilding. The function's default
 weight of 1.0 gives 4.0.
 
+## Compare inputs across runs
+
+Use `fingerprint(config)` to compare JSON-compatible settings. Reordering
+dictionary keys preserves the digest. Reordering model layers can change it.
+Use `sha256_file(path)` to record the exact bytes of a source file. Even
+changing whitespace in a JSON file can change its file digest.
+
+```pycon
+>>> from jrt.utils.hashing import fingerprint
+>>> fingerprint({"layers": [128, 64]}) == fingerprint({"layers": [64, 128]})
+False
+
+```
+
 ## Use the template
 
 | I want to… | Start here |
@@ -72,20 +111,20 @@ weight of 1.0 gives 4.0.
 | Compare loss variants, inspect defaults or build nested components | [Registry guide](docs/guides/registry.md) |
 | Check configuration values and understand errors | [Schema guide](docs/guides/schema.md) |
 | Organise a study and record what changed between runs | [Experiment guide](experiments/README.md) |
-| Understand the planned data catalogue and the role of variables | [Data model design](docs/datamodel-guide.md) |
+| Check which variables are known at a given time | [Data model guide](docs/datamodel-guide.md#31-reading-the-model-as-a-catalogue-entry) |
 | Extend JRT and test a change | [Contributing](CONTRIBUTING.md) |
 
 ## Run the tests
 
-Install the test extra once. To work on the registry and schema, run Layer 0.
+Install the test extra once. Run Layer 0 for the foundations in `utils`, `maths` and `datamodel`.
 
 ```bash
 python -m pip install -e ".[test]"
 python -m pytest --layer 0 -rs
 ```
 
-Layer 0 is the first implemented layer. As other layers arrive, the command
-above will keep running only Layer 0. Use `python -m pytest -rs` for all layers.
+Run `python tests/architecture.py` to see modules in dependency order with
+their architectural layer and depth. Use `python -m pytest -rs` for all layers.
 See [testing by layer](CONTRIBUTING.md#test-one-layer-at-a-time) for details.
 
 The [design](docs/jrt-v3-design.md) records decisions and open questions.

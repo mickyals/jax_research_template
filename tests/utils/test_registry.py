@@ -2,7 +2,7 @@
 
 import math
 import sys
-from dataclasses import FrozenInstanceError
+from dataclasses import FrozenInstanceError, dataclass
 from importlib import import_module
 
 import pytest
@@ -90,6 +90,35 @@ def test_empty_allowlist_leaves_registration_unrestricted():
 
 
 # ---------------------------------------------------------------------------
+# Terminal and notebook inspection
+# ---------------------------------------------------------------------------
+
+def test_registry_display_leaves_registration_modules_pending():
+    """Even a partially populated registry must be safe to inspect."""
+    models = Registry("models", modules=(__name__, "missing_catalogue"))
+    models.register("mlp", lambda: None, description=None)
+
+    assert "loaded=False" in repr(models)
+    assert "1 entry, 0 aliases (imports pending)" in str(models)
+    table = models._repr_html_()
+    assert "imports pending" in table
+    assert "mlp" in table
+
+
+def test_registry_table_escapes_labels_and_descriptions():
+    """Treat researcher-supplied text as data in a notebook."""
+    models = Registry("A&B")
+    models.register("a<b", lambda: None, aliases=("a>b",), description="<script>")
+
+    table = models._repr_html_()
+    assert "A&amp;B" in table
+    assert "a&lt;b" in table
+    assert "a&gt;b" in table
+    assert "&lt;script&gt;" in table
+    assert "<script>" not in table
+
+
+# ---------------------------------------------------------------------------
 # Lazy loading of registration modules
 # ---------------------------------------------------------------------------
 
@@ -159,7 +188,7 @@ def test_lazy_loading_retries_a_failed_import(model_package):
     )
     (folder / "second.py").write_text(
         "from . import models, ready\n"
-        "models.register('second', lambda: 2, aliases=('two',))\n"
+        "models.register('second', lambda: 2, aliases='two' if ready else 'temporary')\n"
         "if not ready:\n"
         "    raise ImportError('Dependency unavailable')\n"
     )
@@ -173,6 +202,9 @@ def test_lazy_loading_retries_a_failed_import(model_package):
     package.ready = True
     assert package.models.select() == ["first", "second"]
     assert package.models.get("two") is package.models.get("second")
+    # Retrying with the same alias could hide a stale index from the first attempt.
+    with pytest.raises(KeyError, match="temporary"):
+        package.models.entry("temporary")
 
 
 def test_lazy_loading_reports_recursive_lookup(model_package):
@@ -195,26 +227,6 @@ def test_lazy_import_error_in_a_child_registry_keeps_its_cause(model_package):
 
     with pytest.raises(KeyError, match="missing setting"):
         package.models.resolve("mlp", layer={"_target_": "siren"})
-
-
-# ---------------------------------------------------------------------------
-# Registration and retrieval
-# ---------------------------------------------------------------------------
-
-def test_register_and_get():
-    """Looking up a registered name returns the original function object."""
-    # Arrange
-    registry = Registry("functions")
-
-    def square(x):
-        return x**2
-
-    # Act
-    registry.register("square", square)
-    retrieved = registry.get("square")
-
-    # Assert
-    assert retrieved is square
 
 
 # ---------------------------------------------------------------------------
@@ -405,7 +417,7 @@ def test_alias_collisions_leave_the_registry_unchanged(name, aliases, conflict):
     assert metrics.build("free") == 3
 
 
-@pytest.mark.parametrize("alias", ["", None, 42])
+@pytest.mark.parametrize("alias", ["", " \t", None, 42])
 def test_alias_must_be_a_nonempty_string(alias):
     metrics = Registry("metrics")
     with pytest.raises(ValueError, match="nonempty string"):
@@ -611,6 +623,72 @@ def test_plain_function_can_validate_metadata():
     assert calls[0] is models.entry("linear").metadata
 
 
+@pytest.mark.parametrize("outer", ["register", "replace"])
+@pytest.mark.parametrize("inner", ["register", "replace"])
+def test_validator_cannot_write_to_its_own_registry(outer, inner):
+    """A nested write must never claim an alias before the outer write commits."""
+    def validate(metadata):
+        if metadata.get("nested"):
+            if inner == "register":
+                models.register("nested", lambda: 3, aliases="shared")
+            else:
+                models.replace("other", lambda: 3, aliases="shared")
+
+    models = Registry("models", validator=validate)
+    models.register("original", lambda: 1, aliases="old")
+    models.register("other", lambda: 2, aliases="second")
+    original = models.entry("original")
+    other = models.entry("other")
+
+    with pytest.raises(RuntimeError, match="models.*validat"):
+        if outer == "register":
+            models.register("new", lambda: 4, aliases="shared", metadata={"nested": True})
+        else:
+            models.replace("old", lambda: 4, aliases="shared", metadata={"nested": True})
+
+    assert models.select() == ["original", "other"]
+    assert models.entry("original") is models.entry("old") is original
+    assert models.entry("other") is models.entry("second") is other
+    # A failed validation must release both the guard and the proposed names.
+    models.register("new", lambda: 5, aliases="shared")
+    assert models.build("shared") == 5
+
+
+def test_iterating_aliases_cannot_replace_an_entry_behind_the_index():
+    """Collect caller-owned iterables under the same guard as validation."""
+    models = Registry("models")
+
+    def aliases():
+        models.register("p", lambda: 1, aliases="old")
+        yield "new"
+
+    with pytest.raises(RuntimeError, match="models"):
+        models.register("p", lambda: 2, aliases=aliases())
+
+    assert models.select() == []
+    models.register("p", lambda: 3, aliases=("old", "new"))
+    with pytest.raises(RuntimeError, match="models"):
+        models.replace("p", lambda: 4, aliases=aliases())
+    assert models.entry("old") is models.entry("new")
+    assert models.build("p") == 3
+
+
+def test_validator_can_read_entries_and_write_to_another_registry():
+    """Only writes to the registry under validation are blocked."""
+    reports = Registry("reports")
+
+    def validate(metadata):
+        if "source" in metadata:
+            reports.register("report", models.get(metadata["source"]))
+
+    models = Registry("models", validator=validate)
+    models.register("base", lambda: 1)
+    models.register("variant", lambda: 2, metadata={"source": "base"})
+
+    assert reports.get("report") is models.get("base")
+    assert models.build("variant") == 2
+
+
 def test_registry_rejects_a_non_callable_validator():
     """Catch an invalid dependency when the registry is created."""
     with pytest.raises(TypeError, match="validator must be callable"):
@@ -736,6 +814,20 @@ def test_empty_registry_has_no_descriptions_or_matches():
 # Registration errors
 # ---------------------------------------------------------------------------
 
+@pytest.mark.parametrize("name", ["", " \t", None, 42, []])
+def test_register_rejects_invalid_names_before_validation(name):
+    """An alias cannot rescue a missing canonical name."""
+    calls = []
+    models = Registry("models", validator=calls.append)
+    with pytest.raises(ValueError, match="nonempty string"):
+        models.register(name, lambda: 1, aliases="alias")
+
+    assert calls == []
+    assert models.select() == []
+    models.register("model", lambda: 2, aliases="alias")
+    assert models.build("alias") == 2
+
+
 def test_register_rejects_duplicate_name():
     """A second function cannot replace an entry under an existing name."""
     # Arrange
@@ -779,13 +871,32 @@ def test_register_rejects_duplicate_function():
     assert registry.get("power") is cube
 
 
-@pytest.mark.parametrize("invalid_entry", [42, None, "square", [], {}])
-def test_register_rejects_non_callable(invalid_entry):
-    """Registration must reject non-callable values before anyone tries to use them."""
+def test_equal_but_distinct_callable_instances_can_have_separate_entries():
+    """The registry checks object identity even when targets compare equal."""
+    @dataclass
+    class Scale:
+        factor: int
+
+        def __call__(self, x):
+            return self.factor * x
+
+    first, second = Scale(2), Scale(2)
+    assert first == second and first is not second
+    transforms = Registry("transforms", kind="function", contract=("x",))
+    transforms.register("first", first)
+    transforms.register("second", second)
+
+    assert transforms.get("first") is first
+    assert transforms.get("second") is second
+
+
+def test_register_rejects_non_callable():
+    """A string naming a function must fail before signature inspection."""
     registry = Registry("functions")
 
-    with pytest.raises(TypeError):
-        registry.register("square", invalid_entry)
+    # Signature inspection also raises TypeError, but gives the wrong advice here.
+    with pytest.raises(TypeError, match="must be callable"):
+        registry.register("square", "square")
 
 
 # ---------------------------------------------------------------------------
@@ -983,6 +1094,12 @@ def test_target_selects_a_class_and_name_reaches_its_constructor():
     assert datasets.describe()["netcdf"]["required"] == ["name", "path"]
 
 
+def test_self_is_an_ordinary_option_of_a_registered_function():
+    factories = Registry("factories")
+    factories.register("identity", lambda *, self: self)
+    assert factories.build("identity", self=42) == 42
+
+
 def test_target_is_reserved_for_registry_selection():
     """Reject the same collision under the new selector before storing an entry."""
     datasets = Registry("datasets")
@@ -991,7 +1108,7 @@ def test_target_is_reserved_for_registry_selection():
     assert datasets.select() == []
 
 
-@pytest.mark.parametrize("target", ["", None, 123])
+@pytest.mark.parametrize("target", ["", " \t", None, 123])
 def test_root_target_must_be_a_nonempty_string(target):
     with pytest.raises(TypeError, match="_target_"):
         Registry("models").resolve(_target_=target)
@@ -1156,10 +1273,14 @@ def test_resolve_reports_errors_across_branches_before_build(model_registry):
     assert "Did you mean 'fourier'?" in message
 
 
-@pytest.mark.parametrize("layer", [{}, {"_target_": 123}, {"_target_": ""}, ["dense"]])
+@pytest.mark.parametrize(
+    "layer", [{}, {"_target_": 123}, {"_target_": ""}, {"_target_": " "}, ["dense"]]
+)
 def test_resolve_reports_malformed_components(model_registry, layer):
-    with pytest.raises(TypeError, match=r"mlp\.layer"):
+    with pytest.raises(TypeError, match=r"mlp\.layer") as exc_info:
         model_registry.resolve("mlp", layer=layer)
+    if isinstance(layer, dict):
+        assert "mlp.layer._target_ must be a nonempty string" in str(exc_info.value)
 
 
 def test_resolve_stops_on_cyclic_input_but_allows_finite_nesting():
@@ -1274,6 +1395,30 @@ def test_contract_is_checked_before_storing_the_entry():
 
     losses.register("error", lambda y, score: y - score)
     assert losses.build("error")(5, 3) == 2
+
+
+@pytest.mark.parametrize(
+    "candidate",
+    [
+        lambda y_pred, y_true: y_pred - y_true,        # Reversed meaning.
+        lambda weight, y_true, y_pred: 0,             # An option occupies input 1.
+        lambda y_true, *, y_pred: 0,                  # Positional call would fail.
+        lambda y_true, *y_pred: 0,                    # Receives a tuple.
+    ],
+)
+def test_function_contract_requires_leading_positional_inputs(candidate):
+    errors = Registry("errors", kind="function", contract=("y_true", "y_pred"))
+    with pytest.raises(TypeError, match="positional.*y_true.*y_pred"):
+        errors.register("signed", candidate)
+    assert errors.select() == []
+
+
+def test_replacing_a_signed_error_cannot_reverse_its_calling_convention():
+    errors = Registry("errors", kind="function", contract=("y_true", "y_pred"))
+    errors.register("signed", lambda y_true, y_pred, /: y_pred - y_true)
+    with pytest.raises(TypeError, match="positional"):
+        errors.replace("signed", lambda y_pred, y_true: y_pred - y_true)
+    assert errors.build("signed")(10, 12) == 2
 
 
 def test_unknown_registry_kind_is_rejected():

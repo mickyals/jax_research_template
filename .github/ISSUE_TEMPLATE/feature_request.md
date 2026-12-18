@@ -13,6 +13,10 @@ A clear and concise description of what the problem is. Ex. I'm always frustrate
 **Describe the solution you'd like**
 A clear and concise description of what you want to happen.
 
+**Example and expected behaviour**
+What should a researcher be able to do? Include a small input and the result
+you expect. Mention any rule that must also hold in other experiments.
+
 **Describe alternatives you've considered**
 A clear and concise description of any alternative solutions or features you've considered.
 

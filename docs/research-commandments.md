@@ -1,7 +1,8 @@
 # Research commandments (the user's, 2026-11-14, updated 2026-12-16; for every project)
 
-Written to carry over unchanged to any project; a project's own CLAUDE.md says how each applies
-there (its *Here* lines). Adapted, in our own words, from the research commandments of Zimmer,
+These principles apply across projects.
+[Design §2.1](jrt-v3-design.md#21-the-commandments-and-engineering-principles-in-jrt)
+describes how JRT applies them. Adapted, in our own words, from the research commandments of Zimmer,
 Pelleriti, Roux & Pokutta (2026), *The Agentic Researcher: A Practical Guide to AI-Assisted
 Research in Mathematics and Machine Learning*, arXiv:2603.15914 [cs.LG],
 https://arxiv.org/abs/2603.15914 (checked against arXiv 2026-11-14):

@@ -9,7 +9,11 @@ session after [installing JRT](../../README.md#install-from-this-checkout).
 
 The loss takes two values at evaluation time. The experiment sets the
 weight once. A function registry's `contract` names the inputs to leave
-unbound until the loss is called.
+unbound until the loss is called. Declare them first, in contract order.
+They may be positional-only or accept both positional and keyword calls.
+A keyword-only argument or a variadic parameter cannot fill a runtime slot.
+Put configurable options after these inputs. A factory's contract checks
+parameter names because `build()` supplies its configuration by keyword.
 
 ```pycon
 >>> from jrt.utils.registry import Registry
@@ -31,8 +35,46 @@ True
 ```
 
 The canonical name is `squared_error`. Its alias `se` points to the same
-entry. Each registry has its own names, so a meteorology diagnostic and a
-machine learning loss can both use `mse` in separate registries.
+entry. Every entry needs a canonical name, even when it has aliases.
+Names and aliases must be strings containing at least one non-whitespace
+character. Each registry has its own names, so a meteorology diagnostic
+and a machine learning loss can both use `mse` in separate registries.
+
+Squared error hides an argument swap. Signed error exposes it immediately.
+With the convention below, a prediction two units too low must give −2.
+
+```pycon
+>>> errors = Registry("errors", kind="function", contract=("y_true", "y_pred"))
+>>> def signed_error(y_true, y_pred, /):
+...     return y_pred - y_true
+...
+>>> errors.register("signed", signed_error)
+>>> errors.build("signed")(5, 3)
+-2
+
+```
+
+Reversing the parameters in the definition would raise `TypeError` at
+registration. The registry can check the signature. The example checks
+the sign of the calculation.
+
+## Inspect a registry
+
+In a Python terminal, evaluating the registry shows its debugging summary.
+Use `print` for a short count of entries and aliases.
+
+```pycon
+>>> losses
+Registry(name='losses', kind='function', entries=1, aliases=1)
+>>> print(losses)
+losses (function) — 1 entry, 1 alias
+
+```
+
+In a notebook, put `losses` on the last line of a cell to see a table of
+names, aliases and descriptions. All three displays use only the entries
+already registered. If imports are pending, the counts can still change.
+Call `losses.describe()` to load the catalogue and inspect its options.
 
 ## Check a configuration before running it
 
@@ -72,6 +114,13 @@ an alias.
 {'_target_': 'squared_error', 'weight': 0.5}
 
 ```
+
+A function registry returns a `functools.partial`. Calling
+`score(5, 3, weight=2)` overrides the bound weight for that call.
+Record any overrides with the experiment. Resolution creates a new outer
+dictionary, but ordinary mappings and mutable defaults can still be shared.
+Treat them as read-only and save a snapshot of the serialisable settings
+when you record the run.
 
 ## Give a dataset its own name
 
@@ -191,6 +240,11 @@ value. Child registries stay live even though the entry itself is frozen.
 - **Backend settings.** Registered targets must declare their options.
   Give the wrapper a parameter such as `backend_options` and unpack it
   inside the wrapper. See [how to validate the outer mapping](schema.md#leave-backend-options-to-the-backend).
+- **Nested writes.** Calling `register()` or `replace()` on the same registry
+  while it prepares an entry raises `RuntimeError`. This includes collecting
+  aliases from a generator and validating metadata. Finish the first change
+  before starting the next so two entries cannot claim the same alias.
+  You can still inspect loaded entries.
 - **Unexpected import.** The first lookup or catalogue request loads all
   modules listed in `modules`. For example, `modules=("experiments.models.catalogue",)`
   imports one registration module, while `"experiments.models.*"` also

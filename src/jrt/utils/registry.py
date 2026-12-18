@@ -3,15 +3,23 @@
 import inspect
 import sys
 from collections.abc import Callable, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from difflib import get_close_matches
 from functools import partial
+from html import escape
 from importlib import import_module
 from pkgutil import walk_packages
 from types import MappingProxyType
 
 
 _TARGET = "_target_"
+_NAME_RULE = "must be a nonempty string with at least one non-whitespace character."
+
+
+def _valid_name(value: object) -> bool:
+    """Reject blank names without changing the spelling used for lookup."""
+    return isinstance(value, str) and bool(value.strip())
 
 
 def _matches(module: str, pattern: str) -> bool:
@@ -49,9 +57,12 @@ class Entry:
 
     Notes
     -----
-    The record is frozen. Its mappings are shallow, read-only copies.
-    Nested values and child registries remain shared, so later registrations
-    in a child are visible through this record.
+    Representation invariants
+
+    - The record is frozen and its aliases are stored as a tuple.
+    - Metadata and component mappings are shallow, read-only copies.
+      Nested values and child registries remain shared, so later
+      registrations in a child are visible through this record.
     """
 
     name: str
@@ -82,10 +93,14 @@ class Registry:
         time and waits for the caller to supply its inputs.
     contract : iterable of str, optional
         Parameter names every target must declare. In a function registry
-        these are runtime inputs and cannot be set in the configuration.
+        the leading parameters must accept positional arguments in this
+        order. They are runtime inputs and cannot be set in the configuration.
+        A factory contract checks names only.
     validator : callable, optional
         Receives the entry's metadata on registration and replacement.
         Return None on success and raise an exception on failure.
+        Calling ``register`` or ``replace`` on this registry inside the
+        validator raises ``RuntimeError``. Other registries remain independent.
     modules : str or iterable of str, optional
         Modules permitted to register or replace entries. The first lookup
         imports all listed modules. A trailing ``.*`` includes the package
@@ -98,6 +113,28 @@ class Registry:
         If the registry kind is unknown.
     TypeError
         If the supplied validator is not callable.
+
+    Notes
+    -----
+    Representation invariants
+
+    - Names and aliases are strings with at least one non-whitespace character.
+      Each canonical name is the key of one entry with that same name.
+    - Canonical names and aliases are disjoint within this registry.
+    - Each alias points to exactly one existing entry. The aliases listed
+      by an entry are exactly the aliases that point back to it.
+    - Each callable object belongs to at most one entry in this registry.
+      Distinct objects may compare equal.
+
+    A function's leading positional parameters match its contract in order.
+    The registry blocks nested writes while collecting and checking a candidate,
+    including iteration over aliases. A rejected candidate leaves both mappings
+    intact. Pending discovery runs before preparing a replacement.
+    The validator can inspect already loaded entries. The registry does
+    not synchronise writes across threads.
+
+    Terminal and notebook displays show only current registrations. They
+    flag pending imports and leave module loading to the first lookup.
 
     Examples
     --------
@@ -129,9 +166,43 @@ class Registry:
         self.modules = (modules,) if isinstance(modules, str) else tuple(modules)
         self._entries: dict[str, Entry] = {}
         self._aliases: dict[str, str] = {}  # Alias -> canonical entry name.
+        self._writing = False
         self._loaded = not self.modules
         # During loading, remember which module registered each new name.
         self._loading: dict[str, str] | None = None
+
+    def __repr__(self) -> str:
+        """Summarise the registry's current state for debugging."""
+        pending = "" if self._loaded else ", loaded=False"
+        return (
+            f"Registry(name={self.name!r}, kind={self.kind!r}, "
+            f"entries={len(self._entries)}, aliases={len(self._aliases)}{pending})"
+        )
+
+    def __str__(self) -> str:
+        """Count registered entries and their alternative names separately."""
+        entries, aliases = len(self._entries), len(self._aliases)
+        pending = "" if self._loaded else " (imports pending)"
+        return (
+            f"{self.name} ({self.kind}) — "
+            f"{entries} {'entry' if entries == 1 else 'entries'}, "
+            f"{aliases} {'alias' if aliases == 1 else 'aliases'}{pending}"
+        )
+
+    def _repr_html_(self) -> str:
+        """Show current entries in a notebook without triggering discovery."""
+        # Public lookup methods import pending modules. Read the records directly.
+        rows = "".join(
+            f'<tr><th scope="row">{escape(entry.name)}</th>'
+            f"<td>{escape(', '.join(entry.aliases))}</td>"
+            f"<td>{escape(str(entry.description or ''))}</td></tr>"
+            for entry in self._entries.values()
+        )
+        return (
+            f"<table><caption>{escape(str(self))}</caption>"
+            "<thead><tr><th>Name</th><th>Aliases</th><th>Description</th></tr></thead>"
+            f"<tbody>{rows}</tbody></table>"
+        )
 
     def _load(self):
         """Import registration modules once, on the first lookup."""
@@ -200,6 +271,22 @@ class Registry:
                 f"Entry {record.name!r} in {self.name!r} must accept {', '.join(missing)}."
             )
 
+        if self.kind == "function" and self.contract:
+            # A partial binds options by keyword. An option before a runtime
+            # input would also receive the caller's positional argument.
+            leading = tuple(parameters.values())[:len(self.contract)]
+            positional = (
+                inspect.Parameter.POSITIONAL_ONLY,
+                inspect.Parameter.POSITIONAL_OR_KEYWORD,
+            )
+            if tuple(p.name for p in leading) != self.contract or any(
+                p.kind not in positional for p in leading
+            ):
+                raise TypeError(
+                    f"Entry {record.name!r} in {self.name!r} must start with positional "
+                    f"inputs in contract order: {', '.join(self.contract)}."
+                )
+
         for key, registry in record.components.items():
             if key not in parameters or not self._is_option(parameters[key]):
                 raise ValueError(
@@ -208,8 +295,12 @@ class Registry:
             if not isinstance(registry, Registry):
                 raise TypeError(f"Component {key!r} must reference a Registry.")
 
-    def _check_caller(self, name):
-        """Check the module calling register() or replace() against the allowlist."""
+    def _check_write(self, name):
+        """Reject nested writes before lookup, then check the caller's module."""
+        if self._writing:
+            raise RuntimeError(
+                f"Cannot modify registry {self.name!r} during entry preparation or validation."
+            )
         if not self.modules:
             return None
 
@@ -222,6 +313,15 @@ class Registry:
             )
         return caller
 
+    @contextmanager
+    def _write_guard(self):
+        """Cover caller code in iterables and signature checks as well as validators."""
+        self._writing = True
+        try:
+            yield
+        finally:
+            self._writing = False
+
     def register(
         self, name, entry, *, aliases=(), description="", metadata=None, components=None
     ):
@@ -230,7 +330,8 @@ class Registry:
         Parameters
         ----------
         name : str
-            Unique canonical name. Names and aliases share one namespace.
+            Unique canonical name. Names and aliases share one namespace
+            and must contain at least one non-whitespace character.
         entry : callable
             Function, class or callable instance with an inspectable signature.
             Declare each option explicitly. The registry reserves ``_target_``
@@ -248,37 +349,42 @@ class Registry:
         Raises
         ------
         ValueError
-            For a disallowed caller, duplicate target, name collision,
-            invalid alias, reserved option or invalid component link.
+            For a disallowed caller, duplicate target, invalid or conflicting
+            name or alias, reserved option or invalid component link.
         TypeError
-            For an invalid target, missing contract inputs, unrestricted
+            For an invalid target, missing or misordered contract inputs, unrestricted
             keyword arguments or a child that is not a registry.
+        RuntimeError
+            If called while this registry is preparing another write.
 
         Notes
         -----
         Metadata validation errors propagate before the entry is stored.
         Use ``replace`` to update an existing entry.
         """
-        caller = self._check_caller(name)
-        if name in self._entries or name in self._aliases:
-            canonical = self._aliases.get(name, name)
-            raise ValueError(
-                f"Name {name!r} is already registered in {self.name!r}. "
-                f"Use replace({canonical!r}, ...) to update the existing entry "
-                "or choose a new name to keep both versions."
-            )
+        caller = self._check_write(name)
+        with self._write_guard():
+            if not _valid_name(name):
+                raise ValueError(f"Entry name {name!r} {_NAME_RULE}")
+            if name in self._entries or name in self._aliases:
+                canonical = self._aliases.get(name, name)
+                raise ValueError(
+                    f"Name {name!r} is already registered in {self.name!r}. "
+                    f"Use replace({canonical!r}, ...) to update the existing entry "
+                    "or choose a new name to keep both versions."
+                )
 
-        record = Entry(
-            name=name,
-            target=entry,
-            aliases=aliases,
-            description=description,
-            metadata={} if metadata is None else metadata,
-            components={} if components is None else components,
-        )
-        self._store(record)
-        if caller and self._loading is not None:
-            self._loading[name] = caller
+            record = Entry(
+                name=name,
+                target=entry,
+                aliases=aliases,
+                description=description,
+                metadata={} if metadata is None else metadata,
+                components={} if components is None else components,
+            )
+            self._store(record)
+            if caller and self._loading is not None:
+                self._loading[name] = caller
 
     def replace(
         self,
@@ -311,6 +417,8 @@ class Registry:
             If the name is unknown.
         TypeError, ValueError
             If the candidate fails the same checks as a new registration.
+        RuntimeError
+            If called while this registry is preparing another write.
 
         Notes
         -----
@@ -318,17 +426,20 @@ class Registry:
         leaves the original entry and aliases intact. Previously built
         functions and objects keep their original bindings.
         """
-        self._check_caller(name)
-        previous = self.entry(name)
-        record = Entry(
-            name=previous.name,
-            target=entry,
-            aliases=previous.aliases if aliases is None else aliases,
-            description=previous.description if description is None else description,
-            metadata=previous.metadata if metadata is None else metadata,
-            components=previous.components if components is None else components,
-        )
-        self._store(record, previous=previous)
+        self._check_write(name)
+        # Discovery may legitimately register the entry we are replacing.
+        self._load()
+        with self._write_guard():
+            previous = self._lookup(name)
+            record = Entry(
+                name=previous.name,
+                target=entry,
+                aliases=previous.aliases if aliases is None else aliases,
+                description=previous.description if description is None else description,
+                metadata=previous.metadata if metadata is None else metadata,
+                components=previous.components if components is None else components,
+            )
+            self._store(record, previous=previous)
 
     def _store(self, record, *, previous=None):
         """Validate the candidate before changing either lookup dictionary."""
@@ -345,8 +456,8 @@ class Registry:
         # Build the index locally until the whole registration has passed.
         new_aliases = {}
         for alias in record.aliases:
-            if not isinstance(alias, str) or not alias:
-                raise ValueError(f"Alias {alias!r} must be a nonempty string.")
+            if not _valid_name(alias):
+                raise ValueError(f"Alias {alias!r} {_NAME_RULE}")
             if alias == name or alias in new_aliases:
                 raise ValueError(f"Duplicate alias {alias!r} for {name!r}.")
             owner = self._aliases.get(alias)
@@ -356,7 +467,6 @@ class Registry:
 
         self._validate_signature(record)
 
-        # Validate the same read-only mapping that the entry will expose.
         if self.validator is not None:
             result = self.validator(record.metadata)
             if result is not None:
@@ -490,7 +600,7 @@ class Registry:
             }
         return descriptions
 
-    def resolve(self, _target_, **options):
+    def resolve(self, /, _target_, **options):
         """Resolve a configuration tree without calling any registered target.
 
         Parameters
@@ -507,7 +617,8 @@ class Registry:
         dict
             Options with defaults filled in. Each child's ``_target_`` uses
             its canonical name. The root selector is omitted. Ordinary
-            mappings pass through unchanged.
+            mappings pass through unchanged. Mutable defaults remain shared
+            with the original callable. Treat them as read-only.
 
         Raises
         ------
@@ -517,8 +628,8 @@ class Registry:
             For configuration errors, including unknown child names. Messages
             include paths from the root so multiple problems can be fixed at once.
         """
-        if not isinstance(_target_, str) or not _target_:
-            raise TypeError(f"{_TARGET} must be a nonempty string.")
+        if not _valid_name(_target_):
+            raise TypeError(f"{_TARGET} {_NAME_RULE}")
         errors = []
         record = self.entry(_target_)
         resolved = self._resolve_tree(record, options, _target_, errors, ())
@@ -548,8 +659,8 @@ class Registry:
 
             child_options = dict(config)
             child_name = child_options.pop(_TARGET, None)
-            if not isinstance(child_name, str) or not child_name:
-                errors.append(f"{child_path}.{_TARGET} must be a nonempty string.")
+            if not _valid_name(child_name):
+                errors.append(f"{child_path}.{_TARGET} {_NAME_RULE}")
                 continue
             # Only a missing entry is a config error. Let import errors propagate.
             registry._load()
@@ -617,7 +728,7 @@ class Registry:
         bound.apply_defaults()
         return bound.arguments
 
-    def build(self, _target_, **options):
+    def build(self, /, _target_, **options):
         """Validate the entire configuration before running any factory.
 
         Parameters
@@ -632,6 +743,7 @@ class Registry:
         -------
         object or functools.partial
             A factory's result or a function with its options bound.
+            A partial allows call-time overrides of bound keyword options.
             Each child registry applies its own build policy.
 
         Raises

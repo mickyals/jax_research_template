@@ -92,6 +92,12 @@ fingerprints, code revision, environment, metrics, artifacts and any errors.
 Keep these records manually until the planned v3 runner can capture them.
 See the [run record design](../docs/jrt-v3-design.md#11-run-records).
 
+Record the exact revision used. If a run uses uncommitted code, preserve
+the reviewed changes and any new source files with the run, including
+notebook definitions that replaced registry entries. Keep credentials out
+of the record. Link to a durable copy of the evidence accessible to the
+research team. Local `runs/` directories are ignored by Git.
+
 Record failed runs as well as successful ones. Tier 1 uses synthetic inputs
 to check behaviour. Tier 2 uses a small real subset to check the workflow.
 Reserve research conclusions for tier 3. See the

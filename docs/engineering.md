@@ -1,7 +1,7 @@
-# Engineering principles (the user's, 2026-11-16, updated 2026-12-16; for every project)
+# Engineering principles (the user's, 2026-11-16, updated 2026-12-18, for every project)
 
-They sit beside the research commandments (research-commandments.md) and never override them;
-a project's own CLAUDE.md says how they apply there. The items below are adapted, in our own
+They sit beside the research commandments (research-commandments.md) and never override them.
+[Design §2.1](jrt-v3-design.md#21-the-commandments-and-engineering-principles-in-jrt) maps them to JRT. Principles 1–12 are adapted, in our own
 words, from the engineering parts of a set of agent instruction files published as a GitHub
 gist by acidgreenservers (https://gist.github.com/acidgreenservers/001185d63e5cd65f9fbe6f7a1c70a200,
 revision 055be88, read 2026-11-16). What was not taken, and why, is listed at the end.
@@ -43,7 +43,24 @@ revision 055be88, read 2026-11-16). What was not taken, and why, is listed at th
 12. **When a request is hard to read, ask the user to think aloud** (their raw reasoning,
     anywhere in the reply) rather than guessing.
 
-**Not taken from the gist**
+## Maintaining the test suite
+
+13. **Every test should catch a specific defect.** Before adding a test or a parameter
+    case, ask “What defect would this catch that the existing suite would miss?”
+    Strengthen an existing check when it already exercises the behaviour. Keep separate
+    cases for distinct failure modes. When in doubt, introduce the defect in a temporary
+    copy and verify that the test fails for the intended reason.
+
+## Handing work to another developer
+
+14. **Development must survive the loss of conversation history.** A developer
+    with only the checkout and its documented environment can reproduce the
+    last verified behaviour, identify the next unfinished behaviour, find the
+    decision that governs it and see what remains open. Keep the handoff in
+    the [existing project records](../CONTRIBUTING.md#record-decisions-once).
+    Check it from a clean checkout before calling a milestone reproducible.
+
+## Not taken from the gist
 - Declaring a solution immutable above a confidence threshold and then checking only syntax:
   it contradicts commandments 7 and 10.
 - Filling gaps in the user's intent with settings or features they did not ask for: it
