@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+
+[project]
+name = "jrt"
+version = "3.0.0.dev0"
+description = "A modular JAX research template for reproducible machine learning experiments, structured data handling and differentiable computing"
+readme = "README.md"
+requires-python = ">=3.12"
+
+dependencies = [
+    "PyYAML==6.0.5",
+]
+
+[project.optional-dependencies]
+test = [
+    "pytest==9.2.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = false
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "--ignore=old-dir"
+filterwarnings = ["error"]

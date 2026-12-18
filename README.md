@@ -1,195 +1,92 @@
-# jax_research_template
+# JRT — JAX Research Template
 
-A research template for building JAX/Flax deep learning experiments in geoscience. It provides reusable building blocks for models, data pipelines, and training so you can focus on the experiment rather than the scaffolding.
+JRT pairs an installable Python library with a project template for machine
+learning research. Its goal is to make datasets straightforward to describe,
+give researchers a shared home for reusable code, and make the rules for
+extending that code clear.
 
-**Stack:** Python 3.12 · JAX 0.10+ · Flax 0.12+ · Optax 0.2+ · Orbax · Optuna
+For example, two studies might use the same weather dataset. Both need to know
+what temperature means, its units and where to find it. Each study can choose
+different model inputs. JRT's design keeps those common facts in one dataset
+description and the choices for each study in its experiment configuration.
 
----
+**v3 is under development.** You can already validate nested configuration
+dictionaries and choose functions or classes by name. The data catalogue,
+JAX training pipeline and experiment runner are planned. See the
+[build map](docs/build-map.md) for implementation status.
 
-## What this template provides
+| What you want to do | Where to work |
+|---|---|
+| Use JRT in an existing project | Install the library and import the utilities you need from `jrt`. |
+| Start a study with the template | Adapt the [suggested experiment layout](experiments/README.md) to your research. |
+| Add an implementation | Start with the study that needs it. You decide when to [share it across experiments](CONTRIBUTING.md#extend-the-template). |
 
-| Layer | What it gives you |
-|-------|-------------------|
-| `jrt/core/` | Registry-based attention, embeddings, norms, activations, initializers, pooling, and assembled nets (MLP, CNN, Transformer, ViT, Swin) |
-| `jrt/datasets/` | Generic `.npz` dataset loader, batching utilities, and a `DataModule` ABC that any experiment can subclass |
-| `jrt/training/` | Single-device `Trainer` with early stopping, checkpointing, and logging; loss library; optimizer/scheduler registry; Optuna `Tuner` |
-| `jrt/utils/` | Geoscience helpers (Haversine, Vincenty, met conversions), JAX utilities, coordinate sampling, and plotting |
-| `jrt/experiments/` | Self-contained experiment directories that wire together the above components |
+## Install from this checkout
 
----
-
-## Repository layout
-
-```
-jax_research_template/
-├── jrt/
-│   ├── core/               Model building blocks and registered nets
-│   ├── datasets/           Generic data loading and batching
-│   ├── training/           Trainer, losses, optimizers, logger, tuner
-│   ├── utils/              Geoscience, JAX helpers, plotting, sampling
-│   └── experiments/        One directory per experiment
-│       └── tc_perceiver_io/   Tropical cyclone classifier (reference impl)
-├── tests/                  Pytest suite mirroring jrt/ structure
-├── environment.yaml        Conda environment (name: jrt)
-└── pytest.ini
-```
-
----
-
-## Quickstart
-
-### 1. Create the environment
+Use Python 3.12 or newer. If you need a fresh Conda environment, create and
+activate one first.
 
 ```bash
-conda env create -f environment.yaml   # creates the 'jrt' environment
+conda create -n jrt python=3.12 pip
 conda activate jrt
 ```
 
-For GPU/TPU support, follow the [JAX install guide](https://jax.readthedocs.io/en/latest/installation.html) after activating the environment:
+From the repository root, install an editable copy in your active environment.
+Changes under `src/` will be available during development.
 
 ```bash
-pip install --upgrade "jax[cuda12]"   # CUDA 12.x
+python -m pip install -e .
 ```
 
-### 2. Run the reference experiment
+## Try a custom loss
+
+In a Python session, register a scalar squared error. The experiment chooses
+the weight. The caller supplies the observation and prediction later.
+The example uses only the standard library and JRT.
+
+```pycon
+>>> from jrt.utils.registry import Registry
+>>> losses = Registry("losses", kind="function", contract=("y_true", "y_pred"))
+>>> def squared_error(y_true, y_pred, *, weight=1.0):
+...     return weight * (y_true - y_pred) ** 2
+...
+>>> losses.register("squared_error", squared_error, aliases=("se",))
+>>> config = {"_target_": "se", "weight": 0.5}
+>>> losses.resolve(**config)
+{'weight': 0.5}
+>>> loss = losses.build(**config)
+>>> loss(5, 3)
+2.0
+
+```
+
+The `_target_` key selects a registered name or alias. Here `se` selects
+`squared_error`. The difference is 2. Squaring it and multiplying by 0.5 gives 2.0.
+Try omitting `weight` from `config` and rebuilding. The function's default
+weight of 1.0 gives 4.0.
+
+## Use the template
+
+| I want to… | Start here |
+|---|---|
+| Compare loss variants, inspect defaults or build nested components | [Registry guide](docs/guides/registry.md) |
+| Check configuration values and understand errors | [Schema guide](docs/guides/schema.md) |
+| Organise a study and record what changed between runs | [Experiment guide](experiments/README.md) |
+| Understand the planned data catalogue and the role of variables | [Data model design](docs/datamodel-guide.md) |
+| Extend JRT and test a change | [Contributing](CONTRIBUTING.md) |
+
+## Run the tests
+
+Install the test extra once. To work on the registry and schema, run Layer 0.
 
 ```bash
-# Edit data paths in the config
-jrt/experiments/tc_perceiver_io/configs/tc_classifier.yaml
-
-# Put jrt/ on the Python path once (packages are rooted there):
-#   export PYTHONPATH=jrt        (bash)   |   $env:PYTHONPATH="jrt"   (PowerShell)
-
-# Train
-python -m experiments.tc_perceiver_io.train.train \
-    jrt/experiments/tc_perceiver_io/configs/tc_classifier.yaml
-
-# Resume interrupted training
-python -m experiments.tc_perceiver_io.train.train \
-    jrt/experiments/tc_perceiver_io/configs/tc_classifier.yaml \
-    --resume
-
-# Evaluate (config path is positional)
-python -m experiments.tc_perceiver_io.train.evaluate \
-    jrt/experiments/tc_perceiver_io/configs/tc_classifier.yaml \
-    --checkpoint_dir runs/tc_classifier/run_01/checkpoints \
-    --output_dir runs/tc_classifier/run_01/eval
-
-# Hyperparameter search
-python -m experiments.tc_perceiver_io.train.tune \
-    jrt/experiments/tc_perceiver_io/configs/tc_tune.yaml \
-    --n_trials 25 \
-    --storage sqlite:///runs/tc_classifier/hp_search/study.db
+python -m pip install -e ".[test]"
+python -m pytest --layer 0 -rs
 ```
 
-### 3. Run tests
+Layer 0 is the first implemented layer. As other layers arrive, the command
+above will keep running only Layer 0. Use `python -m pytest -rs` for all layers.
+See [testing by layer](CONTRIBUTING.md#test-one-layer-at-a-time) for details.
 
-```bash
-conda activate jrt
-pytest tests/
-```
-
----
-
-## Starting a new experiment
-
-Each experiment lives in its own directory under `jrt/experiments/`. The reference experiment `tc_perceiver_io/` is the canonical example of how to structure one.
-
-**Minimum files:**
-
-```
-jrt/experiments/my_experiment/
-├── dataset.py       Subclass NpzDataset or write a custom loader
-├── datamodule.py    Subclass BaseDataModule; expose train/val/test loaders
-├── model.py         Flax nn.Module; __call__(X, train: bool) -> predictions
-├── metrics.py       Dict of scalar loss/metric functions
-├── train.py         Load config → build model + datamodule → Trainer.fit()
-├── evaluate.py      Load checkpoint → run predictions → figures
-└── configs/
-    └── my_config.yaml
-```
-
-**Wiring the Trainer:**
-
-```python
-from training.trainer import Trainer
-
-metrics_fns = {"mse": mse, "mae": mae}   # first key is the training loss
-trainer     = Trainer(model, metrics_fns, config["trainer"])
-best_state  = trainer.fit(dm.train_loader(), dm.val_loader())
-test_metrics = trainer.test(dm.test_loader())
-```
-
-The Trainer expects loaders that yield `{"X": array_or_dict, "y": array}` dicts. For models with structured inputs (like attention-based models that take dicts), `batch["X"]` can itself be a dict — the Trainer handles both transparently.
-
-**Run directory layout** (set `trainer.run_dir` in config):
-
-```
-runs/my_experiment/run_01/
-├── checkpoints/
-│   ├── best/       Best validation checkpoint (orbax pytree)
-│   └── latest/     End-of-epoch checkpoint for resume
-└── logs/
-    ├── hparams.json
-    ├── figures/    Saved figures (NullLogger) or WandB local cache
-    └── wandb/      (when log_backend: wandb)
-```
-
----
-
-## Using core components
-
-All registries follow the same `get_X` / `list_Xs` pattern and are string-addressable from YAML configs.
-
-```python
-from core import get_activation, get_initializer
-from core.norms import get_norm
-from core.pooling import get_pooling
-from core.embeddings import get_embedding
-from core.nets.transformers import get_transformer
-
-# Retrieve by name (case-insensitive)
-act   = get_activation("gelu")
-norm  = get_norm("layernorm")
-model = get_transformer("VIT", patch_size=16, embed_dim=256, num_heads=8, num_layers=6)
-```
-
-See [`jrt/core/README.md`](jrt/core/README.md) for the full registry listing.
-
----
-
-## Logging backends
-
-Set `trainer.log_backend` in the YAML config:
-
-| Backend | Config value | Notes |
-|---------|-------------|-------|
-| No-op (default) | `null` | Saves figures as PNG to `logs/figures/` |
-| Weights & Biases | `wandb` | Set `WANDB_API_KEY` env var; pass `project`/`name` in `log_kwargs` |
-| TensorBoard | `tensorboard` | Cluster-friendly; no account needed |
-
-All three backends expose the same interface: `log_metrics`, `log_hyperparams`, `log_figure`, `log_image`, `log_histogram`.
-
----
-
-## Hyperparameter tuning
-
-The `Tuner` in `jrt/training/tuner.py` wraps Optuna around the existing `Trainer`. Experiments provide a `tune.py` entry point with a `SEARCH_SPACE` dict and a `suggest_fn` that maps trial samples into the config.
-
-```bash
-python -m experiments.my_experiment.tune configs/my_tune.yaml \
-    --n_trials 50 \
-    --storage sqlite:///runs/hp_search.db \
-    --study_name my_experiment_v1
-```
-
-See [`jrt/training/README.md`](jrt/training/README.md) for the full Tuner API.
-
----
-
-## Acknowledgements
-
-Much of the modeling and experimentation code in this package is adapted from the
-[UvA Deep Learning Tutorials](https://uvadlc-notebooks.readthedocs.io/en/latest/)
-by Phillip Lippe (University of Amsterdam). The JAX+Flax tutorial notebooks were
-especially helpful as a foundation.
+The [design](docs/jrt-v3-design.md) records decisions and open questions.
+The [build map](docs/build-map.md) tracks which parts are ready to try.

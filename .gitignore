@@ -1,3 +1,6 @@
+# Local snapshots used for reference during the v3 rebuild
+/old-dir/
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]
