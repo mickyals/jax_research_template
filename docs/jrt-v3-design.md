@@ -36,21 +36,26 @@ December 16 refer to the prototype. The design decisions and open questions carr
 
 | Change | Status |
 |---|---|
+| [Structural declarations](#structural-declarations) use a public abstract `Structure`. Each concrete child validates its named references against read-only mappings. `Graph` defaults to undirected. `Tree` specialises `Graph`. Endpoint and weight declarations are open (question 19). | Decided 2026-12-19 |
+| Source models describe intrinsic relationships. Record generated connectivity on the derived model. Experiments choose geometric priors. Reporting symmetries and assigning the edge-building step remain open (questions 5 and 16). | Decided 2026-12-19 |
+| [Item sets](datamodel-guide.md#51-item-sets) hold names. `Model` owns the spec and optional item-set mappings. Whenever item sets are declared, their union must cover exactly the catalogue ([tests](../tests/datamodel/test_model.py)). | Decided 2026-12-19 |
+| [Variable declarations](datamodel-guide.md#4-describing-one-variable-ten-questions) separate value type from item identity and geometry. Remove `StructuralRole`. Only `value_type` may be positional, so an old role cannot silently become a unit ([tests](../tests/datamodel/test_spec.py)). | Decided 2026-12-19 |
+| [Timing expressions](#catalogue-ownership) name their anchors directly. Remove `reference_time` and treat `t` as an ordinary name in declarations and queries. Keep `self` and `always_known`. | Decided 2026-12-19 |
+| [Catalogue ownership](#catalogue-ownership) keeps one frozen `Spec` per logical name. Accept complete field mappings and existing specs. Timing-only callers use `resolve_anchor_references()` ([tests](../tests/datamodel/test_model.py)). | Decided 2026-12-19 |
 | [E14](engineering.md#handing-work-to-another-developer) makes a clean checkout the handoff. The [build map](build-map.md#current-handoff) records the next observable behaviour, outstanding decisions and verification limits. | Decided 2026-12-18 |
 | Function contracts define the positional input order. Checking names alone can reverse a signed error. Reject mismatches before registration or replacement. Protect the whole write while collecting aliases and validating entries ([tests](../tests/utils/test_registry.py)). | Decided 2026-12-18 |
 | [Variable identity](datamodel-guide.md#4-describing-one-variable-ten-questions) distinguishes label types across specs and rejects labels that collide in one vocabulary. Normalise signed numerical zero in specs. Generic configuration hashing retains the supplied encoding ([tests](../tests/datamodel/test_spec.py)). | Decided 2026-12-18 |
-| Preserve a non-anchor named `t`. An anchor named `t` must be the explicit reference clock so querying a resolved time cannot switch clocks. Check reference clocks on construction ([tests](../tests/datamodel/test_model.py)). | Decided 2026-12-18 |
+| The December 18 rule requiring an explicit reference clock for `t` was replaced by direct anchor lookup. | Superseded 2026-12-19 |
 | [`Spec`](datamodel-guide.md#4-describing-one-variable-ten-questions) validates one variable, stores canonical timing and keeps provenance descriptive. Numerical anchors govern normalisation and colour. `is_anchor` grants permission for time references. `to_dict()` exports a fresh mapping for the current catalogue. | Decided 2026-12-18 |
 | A quantitative variable can declare a positive finite [`period`](datamodel-guide.md#4-describing-one-variable-ten-questions) in its own unit. The period is independent of the sampled extent. Cyclic categories remain open (question 9). | Decided 2026-12-18 |
 | [Category membership and ordering](datamodel-guide.md#4-describing-one-variable-ten-questions) are separate. An explicit order supplies the permitted categories. A sorting direction can use declared or later observed labels. Experiments select subsets. | Decided 2026-12-18 |
 | Physical `bounds` constrain every declared endpoint of `data_range` and `display_range` independently (guide Q4). Min-max normalisation can use two distinct finite physical limits when `data_range` is absent. | Decided 2026-12-18 |
 | `Spec.unit` and `Spec.dtype` are independent optional strings. Omission means unspecified. The catalogue preserves declarations and leaves unit interpretation and precision enforcement to downstream code. | Decided 2026-12-18 |
-| A frozen [`Spec`](../src/jrt/datamodel/spec.py) accepts strings and enum members interchangeably for its two required fields. It stores both as enum members. | Decided 2026-12-18 |
-| [`ValueType` and `StructuralRole`](datamodel-guide.md#4-describing-one-variable-ten-questions) describe a variable's values and place in the dataset. Roles are `identifier`, `position` and `attribute`. Item sets declare key membership. Storage uses `dtype` and cyclicity uses `period`. | Decided 2026-12-18 |
+| The December 18 two-field constructor required both `ValueType` and `StructuralRole`. See the [migration table](#migrating-names-from-the-original-design) for current declarations. | Superseded 2026-12-19 |
 | Keep experimental roles out of variable specs. A [View](#72-views) can expose a position as a channel while the source catalogue still describes it as a position. | Decided 2026-12-18 |
 | Programmatically adding a derived variable means extending the catalogue with a spec and its provenance (guide Q9). Keep this separate from calculating availability across inputs (Q7). | Deferred 2026-12-18 |
 | [Catalogue availability](datamodel-guide.md#31-reading-the-model-as-a-catalogue-entry) answers what is known at a chosen point independently of ML roles. Preserve undetermined comparisons in the table. Feature eligibility is a separate question. | Decided 2026-12-18 |
-| [Availability anchors](datamodel-guide.md#4-describing-one-variable-ten-questions) require `is_anchor: true` and an explicit `available`. Reference permission is independent of position, role and timing. `self` names the owning variable and `t` names the item set's reference time. | Decided 2026-12-18 |
+| [Availability anchors](datamodel-guide.md#4-describing-one-variable-ten-questions) require `is_anchor: true` and an explicit `available`. Reference permission is independent of position and timing. `self` names the owning variable. | Decided 2026-12-18 |
 | [Object displays](../CONTRIBUTING.md#make-objects-easy-to-inspect) use current state only. Inspecting a registry leaves pending imports alone. A schema shows one level at a time. | Decided 2026-12-18 |
 | A valid zero availability offset reduces to the bare anchor for equality and serialization (guide Q7). The coordinate specification carries its unit. | Decided 2026-12-18 |
 | Reserve `always_known` for values known at every decision point (guide Q7). Values can vary over time. The keyword takes no offset and cannot be inferred from missing availability. | Decided 2026-12-18 |
@@ -66,7 +71,7 @@ December 16 refer to the prototype. The design decisions and open questions carr
 | Keep experimental variants under separate names. Use `replace()` to update one entry explicitly, inheriting omitted fields (section 10). This supersedes automatic re-registration by qualified name. | Decided 2026-12-17 |
 | Use `_target_` for registry selection at every level. Keep `name` available as a normal parameter of a registered callable (section 10). | Decided 2026-12-17 |
 | A model is a catalogue entry. Read, validate and display its description as a notebook table without NumPy or dataset access. Preview the effect of config edits before opening a store (guide §3.1). | Decided 2026-12-17 |
-| The model document can describe where to find each logical variable, including keys and coordinates. Physical layout contributes to store identity and stays outside the model fingerprint. Coordinate values live in the data (guide §3.2). | Decided 2026-12-17 |
+| The model document can describe where to find each logical variable, including identifiers and coordinates. Physical layout contributes to store identity and stays outside the model fingerprint. Coordinate values live in the data (guide §3.2). | Decided 2026-12-17 |
 | `Loaded` pairs the model with data the researcher has opened, including plain NumPy arrays. The experiment chooses tensor channels independently of stored variable order (guide §§6.1 and 10). | Decided 2026-12-17 |
 | How to express physical mappings and bind them to objects supplied in memory (question 18). | Open 2026-12-17 |
 | The December 15 package grouping was superseded by the [layer and depth rules](#3-layers-and-the-tree). | Superseded 2026-12-18 |
@@ -309,8 +314,10 @@ src/jrt/
 ├── geoscience/               layer 1: physics on plain arrays
 ├── datamodel/                layer 0: the guide, in code
 │   ├── availability.py       when a value can first be computed
-│   ├── spec.py               Spec, value_type, structural_role, dtype families (+ complex)
-│   ├── structure.py          ItemSet, topologies, Support, Reconstruction, Field
+│   ├── spec.py               Spec, value_type, dtype families (+ complex)
+│   ├── itemset.py            ItemSet, keys and variable membership
+│   ├── structure.py          Structure and its concrete implementations
+│   ├── (field.py)            proposed: sampling, support and reconstruction
 │   ├── model.py              Model: readings, domain symmetries, availability table
 │   ├── loaded.py             Loaded, check
 │   ├── units.py              the CF unit parser behind one interface
@@ -475,14 +482,88 @@ model YAML  ->  Model  ->  catalogue table  ->  experiment input checks
                   +  already opened data  ->  Loaded  ->  checks on values
 ```
 
-`datamodel-guide.md` is its specification; its appendix A lists the guarantees the code must
-meet, each with its test. The Test column below refers to those guarantees as A1 to A19.
+#### Catalogue ownership
+
+Copying only the outer dictionaries let a caller change a variable's bounds
+after construction. Requiring callers to build every `Spec` first would also
+solve this, but researchers working in Python would need to convert their
+field dictionaries by hand. Instead, `Model` accepts either form for each
+variable and delegates field validation to `Spec`. File parsing belongs to
+`io.py`.
+
+`Model` owns the read-only mapping in declaration order. Names distinguish
+variables even when they share a frozen spec. The [catalogue](datamodel-guide.md#31-reading-the-model-as-a-catalogue-entry)
+resolves timing in context, so an anchor named `observation_time` can retain
+`self+1H` while a query returns `observation_time+1H`. A timing-only mapping lacks
+the information needed to describe a variable. The standalone resolver can
+check it without inventing a value type.
+
+Named anchors keep a declaration's meaning stable when a researcher adds
+another clock. A query at `t+1H` requires an anchor literally named `t`.
+For a clock called `time`, use `time+1H`. The resolver checks names and
+permissions across the catalogue. Question 20 covers how to relate an
+anchor in one item set to an observation in another.
+
+#### Structural declarations
+
+In a vertical profile, height can identify a sample. In a station list,
+height can describe a station. The same frozen `Spec` works in both.
+[`ItemSet`](../src/jrt/datamodel/itemset.py) records the ordered, nonempty
+key and the ordered additional names as disjoint tuples. Its derived
+`membership` is their frozen union. The view chooses channel order.
+
+`Model` exposes read-only snapshots of the specs and any item sets. With
+`items=None`, a researcher can inspect a catalogue before describing its
+structure. With a mapping, even an empty one, every name must have a spec
+and every spec must occur in at least one item set. A name can occur in
+multiple sets. The physical layout and the correspondence between rows
+need their own descriptions.
+
+One item set can participate in several relations. For example, stations
+can have both coordinates and network connections. The [abstract
+parent](../src/jrt/datamodel/structure.py) lets researchers add new kinds
+without putting a branch for every kind in `Model`. The intended flow is
+
+```text
+construct child             -> check local declaration
+Model checks specs + items  -> child.validate(specs, items)
+Loaded checks values        -> verify actual links and other data constraints
+```
+
+Only the first two steps can run without data. Today the caller invokes
+`validate` directly. The planned `Model` integration will own the named
+structures and invoke each validator. A child keeps logical names and
+uses the supplied mappings during validation. Constraints spanning
+several declarations belong with the model.
+
+The first planned child, `Graph`, describes stored links between nodes.
+Its `directed` flag defaults to `False`. A link key can be a single
+`split_id` even when two other columns identify the endpoints. Validate
+the names against the link item set before opening data. Whether every
+endpoint value identifies an actual node needs data. `Tree(Graph)` adds
+the stronger tree constraints without complicating every graph. See
+[question 19](#15-open-questions) before choosing endpoint syntax.
+
+Keep the source description stable when someone builds a four- or
+eight-neighbour graph from an image. Record the choice and resulting
+connectivity in the derived description with provenance. A field describes samples
+on a domain. Its support and reconstruction are separate from connectivity.
+Domain geometry can suggest priors, including approximate ones. Experiments
+choose which to impose and test how well they describe the process
+([guide §5.4](datamodel-guide.md#54-readings-and-symmetries)).
+
+#### Data model leaves
+
+[Appendix A of the guide](datamodel-guide.md#appendix-a-acceptance-criteria-by-module)
+lists the guarantees and their tests. The Test column refers to them as A1 to A19.
 
 | Leaf | Responsibility | Write | Test | From |
 |---|---|---|---|---|
 | `availability.py` | Parse `available` and manipulate compatible offsets independently of any dataset | `parse_available`, `str(availability)`, `shift_available`, `is_available_by`, `Footprint(lo, hi)` (guide Q7) | Preserve the anchor and step count, compare equivalent durations, and keep steps separate from elapsed time. A11 follows with calendar support. | `datamodel.py` 43-143 |
-| `spec.py` | one variable | Frozen `Spec` with value type, structural role, unit, dtype family, ranges, categories, order, period, colour scale, numerical anchors, availability, missingness and descriptive metadata (guide §4). `to_dict()` exports plain fields. Calendar support is deferred. | A2, A14 dtype family. `Loaded` checks the modulus. | `datamodel.py` `Spec` |
-| `structure.py` | item sets and relations | `ItemSet` with its reference time; `Topology` and its five kinds (grid `origin` is proposed); `Support`, `Reconstruction`, `Field`; deep-frozen; `to_dict` that keeps `0` | A1, A3, A10, A12 | `datamodel.py` |
+| `spec.py` | one variable | Frozen `Spec` with value type, unit, dtype family, ranges, categories, order, period, colour scale, numerical anchors, availability, missingness and descriptive metadata (guide §4). `to_dict()` exports plain fields. Calendar support is deferred. | A2, A14 dtype family. `Loaded` checks the modulus. | `datamodel.py` `Spec` |
+| `itemset.py` | item identity and membership | Frozen `ItemSet` with ordered keys and additional variables, and their combined membership | A1 | `datamodel.py` |
+| `structure.py` | relations among items | Abstract `Structure`. Planned children are `Graph` with subclass `Tree`, `Grid`, `Mesh`, `Geometry` and `Membership`. Grid `origin` is proposed. Preserve `0` on export. | A1, A3, A9, A10 | `datamodel.py` |
+| `field.py` (proposed) | sampled quantities | `Support`, `Reconstruction` and `Field` over a declared sampling topology | A1, A3, A12, A13 with `Model` | `datamodel.py` |
 | `model.py` | the frozen catalogue entry and its checks | `Model`, `readings()`, `domain_symmetries()`, `available(var)`, `available_at(at)`, `availability_table(at)`, `with_specs`, `evolve` | A1, A7, A9, A13 and the fixed-duration preview in guide §3.1. The monthly preview awaits calendar support. | `datamodel.py` |
 | `loaded.py` | pair the model with open data and resolve logical names | `Loaded`, `has`, `values`, `names`, `n_items`, `check(full=False)` with sampling for lazy data | A5, A6, A14 and the packed and named arrays of guide §3.2 | `datamodel.py` |
 | `units.py` | the one home of units | `parse`, `compatible`, `convert`, `delta_unit`, `label` (mathtext); hides the parser choice (Open 1) | A18 | `facet_grid.py` |
@@ -682,7 +763,7 @@ result = run(cfg)                                          # steps 3 to 8; confi
 
 In the notebook, the settings table shows what the researcher changed. The catalogue
 table shows what that change means for the dataset. For example, moving the decision
-time from `t` to `t+1M` makes monthly totals eligible (guide §3.1). Recompute the preview
+time from `month` to `month+1M` makes monthly totals available once calendar support lands (guide §3.1). Recompute the preview
 from the current settings and the same model. These steps leave the data unopened.
 
 Inside `run(cfg)`, the data side and the ML side meet only here (sketch):
@@ -1270,6 +1351,21 @@ The earlier plan named `jrt_version_2_drafting`. The porting notes below also re
 | jrt `datasets/` (`splitting.py`, `class_weights.py`) | `data/splits.py`, `data/fitted/class_weights.py`; the DataModule reworked into `data/module.py`; NpzDataset and ArrayLoader removed (Grain replaces them) |
 | `experiments/cyclone_jax`, `tc_perceiver_io` | kept in the tag; their store, `variables.py`, `inputs.py`, `normalise.py` are superseded by `data/`; one config reproduced first (8.7) |
 
+### Migrating names from the original design
+
+Use this table when adapting examples from the December 16 prototype.
+The [variable guide](datamodel-guide.md#4-describing-one-variable-ten-questions)
+uses the names accepted by [`Spec`](../src/jrt/datamodel/spec.py).
+
+| Original spelling | Current spelling | What to change |
+|---|---|---|
+| `kind` on a variable | `value_type` | Keep `categorical`, `ordinal` or `quantitative`. Topologies still use `kind`. |
+| `jrt.datamodel.structure.ItemSet` | `jrt.datamodel.itemset.ItemSet` | Update the import. Keys, additional variables and membership work as before. |
+| `reference_time="time"` and `t+1H` | `time+1H` | Remove the argument and use the actual anchor in declarations and queries. Keep `t` if the anchor is named `t`. |
+| `part: keys`, `part: positions`, `part: attributes` | Omit `part` | Declare each variable's value type. Identify items with their key and describe spatial relationships through the relevant topology. |
+| `structural_role` or the `StructuralRole` enum | Removed | Drop this field from variable mappings. Replace `Spec("quantitative", "position", unit="m")` with `Spec("quantitative", unit="m")`. All arguments after `value_type` are keyword-only. |
+| `key: [station_id, time]` | `key: [station_id, time]` | Keep the [item-set declaration](datamodel-guide.md#51-item-sets) unchanged. The pair uniquely identifies one observation. |
+
 ### Carrying models over from precursors' data model
 
 jrt's data model starts its own version count (`datamodel: 1`, guide section 13), so files
@@ -1283,22 +1379,22 @@ a one-off script kept outside the package:
 | `grid: true` (v1) | `form: array` plus a grid topology. Verify which dimensions actually join across the boundary. A coordinate's period alone does not imply a periodic grid. |
 | `key: [...]` | unchanged for one item set; an `items:` block with a key each for several |
 | `known_at: always` (v1) | `available: always_known` |
-| `known_at: row` (v1) | `available: t` |
-| `known_at: [row, 6h]` (v1) | `available: t+6H` (`30min` becomes `t+30min`, `1d` becomes `t+1D`) |
+| `known_at: row` (v1) | `available: time` for a timestamp named `time` |
+| `known_at: [row, 6h]` (v1) | `available: time+6H` (`30min` becomes `time+30min`, `1d` becomes `time+1D`) |
 | `known_at: <event>` (v1) | `available: <event>`, with the event variable modelled |
 | units in pint's spelling (`m s**-1`) | the CF spelling (`m s-1`) |
 | `bounds` meant as a colour floor or a normalisation range | Reserve `bounds` for physical limits. Use `display_range` for colours and `data_range` for a separate reference interval. |
-| `features(at='row')` (v1) | Query timing with `available_at('t')` and select inputs in the experiment. |
+| `features(at='row')` (v1) | Query timing with `available_at('time')` for that anchor and select inputs in the experiment. |
 | `symmetries()` | `domain_symmetries()` (name Open) |
 | `anchor` | `display_anchor` (its use was the centre of diverging colours); add `data_anchor` where normalisation needs one |
 | `inferred` | not part of `datamodel: 1`: say how a spec was drafted in `derivation` or `meta` |
 | file `units` attributes checked by `check()` (v1) | a vocabulary profile's job (guide P1) |
 
-Review each variable before migration. Map the meaning of `kind` to
-`value_type` and `part` to `structural_role`. Infer neither from storage
-type alone. Move input and target roles into the experiment. Give every
-referenced coordinate or event `is_anchor: true` and explicit timing.
-Identify the reference clock before using `t`. A time-invariant value
+Review each variable using the [name mapping](#migrating-names-from-the-original-design).
+Storage type alone cannot determine `value_type` or item keys.
+Move input and target roles into the experiment. Give every referenced
+coordinate or event `is_anchor: true` and explicit timing.
+Use the declared anchor name in each expression. A time-invariant value
 may still be reported late, so check the meaning of old static flags.
 
 For example, after confirming an observation clock and a six-hour reporting
@@ -1310,12 +1406,10 @@ datamodel: 1
 name: observations
 title: Hourly measurements
 items:
-  observations: {key: [time], time: time, variables: [temperature]}
+  observations: {key: [time], variables: [temperature]}
 specs:
-  time: {value_type: quantitative, structural_role: position, tz: UTC,
-         is_anchor: true, available: self}
-  temperature: {value_type: quantitative, structural_role: attribute,
-                unit: K, available: t+6H}
+  time: {value_type: quantitative, tz: UTC, is_anchor: true, available: self}
+  temperature: {value_type: quantitative, unit: K, available: time+6H}
 ```
 
 ### Dependencies
@@ -1466,7 +1560,8 @@ picking one (the user's note on E4, 2026-12-15):
    always name the choice, or a default exists, is part of the question.
 4. **The statistics pass** (7.5). Always a full pass; a fraction given in the config, recorded
    with its seed; or declared `data_range` wherever possible, so no pass is needed.
-5. **Domain symmetries** (guide 5.4; the user is still thinking).
+5. **Reporting domain symmetries** (guide 5.4). The experiment chooses geometric
+   priors. Where should JRT report structural properties that suggest them?
    - Keep them in the data model as reported facts, used only when a config names them.
    - Move them to a separate module that maps symmetries to architecture options.
    - Leave them out of version 1 and return when an architecture needs them.
@@ -1531,8 +1626,9 @@ picking one (the user's note on E4, 2026-12-15):
     - Code the FFT and similar tools as needed, where an experiment needs them.
     - Rethink decomposition as a whole, so the SVD, the FFT and the like share one place and one
       contract.
-16. **graph** (7.2). Its nodes are `points`; its edges come from a neighbourhood rule, a choice
-    that adds structure no axis carries.
+16. **Generating a graph from a grid** (7.2). The neighbourhood rule and
+    resulting structure belong to the derived model. Where should the
+    construction run? This choice is independent of declaring stored links.
     - Keep it as a view that also builds its edges.
     - Treat it as `points` plus an operation that adds the edges.
 17. **The Flax API** (8.5). jrt's `core/` and the UvA trainer are written in Linen (stateless
@@ -1552,6 +1648,24 @@ picking one (the user's note on E4, 2026-12-15):
     - A notebook could supply a mapping from source names to open arrays, or pass a
       native dataset whose own names resolve those references. The first accommodates
       separate arrays in memory. The second avoids rebuilding an existing collection.
+19. **Graph declarations** ([guide §8.4](datamodel-guide.md#84-a-network)).
+    - Separate `source` and `target` names make direction explicit. A pair
+      such as `endpoints=("parent", "child")` keeps both names together and
+      needs an ordering convention for directed graphs. The link key alone
+      may identify a row without identifying either endpoint.
+    - A named link variable can supply weights. Leaving weights to a later
+      operation keeps the first graph declaration smaller. The representation
+      and default remain open.
+    - `Tree` is a subclass. Its declaration syntax and the choice of rooted
+      directed or undirected constraints remain open. Keep value checks such
+      as cycle detection for loaded data.
+20. **Anchors across item sets.** A station's installation timestamp may
+    occur once per station or be repeated in each observation. Requiring a
+    local anchor simplifies lookup but may force repetition. Allowing a
+    reference through a declared relation needs a way to match rows and
+    handle missing or ambiguous matches. A shared key name alone does not
+    resolve this. Keep observation quality and experiment eligibility
+    separate from the earliest time a value can be known.
 
 Unverified claims in this document (commandment 9; grade them before relying on them):
 

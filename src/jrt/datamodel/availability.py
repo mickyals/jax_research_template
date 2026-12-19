@@ -185,7 +185,7 @@ class Availability:
     anchor : str, default="always_known"
         Coordinate or event name. Start with an ASCII letter or underscore,
         then use ASCII letters, digits or underscores. The model resolves
-        ``self`` and ``t``. The reserved value ``always_known`` means the
+        ``self`` to the owning variable. The reserved value ``always_known`` means the
         value is known at every decision point.
     offset : int, Fraction or Offset, default=0
         Signed displacement from the anchor. A positive value means later.

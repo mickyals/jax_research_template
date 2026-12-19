@@ -1,4 +1,4 @@
-"""Describe the meaning and structural role of a dataset variable."""
+"""Describe the values of a dataset variable."""
 
 import re
 from dataclasses import dataclass, fields
@@ -24,25 +24,6 @@ class ValueType(StrEnum):
     CATEGORICAL = "categorical"
     ORDINAL = "ordinal"
     QUANTITATIVE = "quantitative"
-
-
-class StructuralRole(StrEnum):
-    """Describe how a variable relates to an item in the dataset.
-
-    An identifier names an entity, a position locates it in space or time,
-    and an attribute describes an observed or derived property. The item set
-    declares its key separately. Latitude remains a position even when it
-    helps identify a grid cell.
-
-    Examples
-    --------
-    >>> str(StructuralRole.POSITION)
-    'position'
-    """
-
-    IDENTIFIER = "identifier"
-    POSITION = "position"
-    ATTRIBUTE = "attribute"
 
 
 class Scale(StrEnum):
@@ -282,8 +263,6 @@ class Spec:
     ----------
     value_type : ValueType or str
         How to interpret values, such as ``"quantitative"``.
-    structural_role : StructuralRole or str
-        How the variable relates to an item, such as ``"position"``.
     unit : str or None, default=None
         Declared unit, such as ``"m s-1"``. Use ``"1"`` for a dimensionless ratio.
     dtype : str or None, default=None
@@ -345,8 +324,9 @@ class Spec:
 
     - A spec is frozen. Construction leaves caller-owned lists unchanged and
       stores sequences as tuples. Later edits to the lists cannot affect it.
-    - The two required fields are enum members. A declared unit or dtype is
-      a nonblank string with its original spelling.
+    - The required value type is stored as a ValueType member. All other
+      arguments are keyword-only. A declared unit or dtype is a nonblank
+      string with its original spelling.
     - Ranges are ordered pairs of finite floats with None for an open side.
       Each data and display endpoint respects the declared physical bounds.
     - Numeric zeros have one spelling within a scalar type. Equality and
@@ -369,34 +349,33 @@ class Spec:
 
     Examples
     --------
-    >>> latitude = Spec(value_type="quantitative", structural_role="position")
+    >>> latitude = Spec(value_type="quantitative")
     >>> latitude.value_type is ValueType.QUANTITATIVE
     True
-    >>> latitude == Spec(ValueType.QUANTITATIVE, StructuralRole.POSITION)
+    >>> latitude == Spec(ValueType.QUANTITATIVE)
     True
-    >>> wind = Spec("quantitative", "attribute", unit="m s-1", dtype="float32")
+    >>> wind = Spec("quantitative", unit="m s-1", dtype="float32")
     >>> wind.unit, wind.dtype
     ('m s-1', 'float32')
-    >>> temperature = Spec("quantitative", "attribute", unit="K", bounds=[0, None])
+    >>> temperature = Spec("quantitative", unit="K", bounds=[0, None])
     >>> temperature.bounds
     (0.0, None)
-    >>> severity = Spec("ordinal", "attribute", order=["low", "moderate", "high"])
+    >>> severity = Spec("ordinal", order=["low", "moderate", "high"])
     >>> severity.categories
     ('low', 'moderate', 'high')
-    >>> longitude = Spec("quantitative", "position", unit="degrees_east", period=360)
+    >>> longitude = Spec("quantitative", unit="degrees_east", period=360)
     >>> longitude.period
     360.0
-    >>> report = Spec("quantitative", "attribute", available="t+60min", missing="unknown")
+    >>> report = Spec("quantitative", available="t+60min", missing="unknown")
     >>> report.available
     't+1H'
     >>> report
-    Spec(value_type='quantitative', structural_role='attribute', is_anchor=False, available='t+1H', missing='unknown')
+    Spec(value_type='quantitative', is_anchor=False, available='t+1H', missing='unknown')
     >>> Spec(**report.to_dict()) == report
     True
     """
 
     value_type: ValueType
-    structural_role: StructuralRole
     unit: str | None
     dtype: str | None
     bounds: _Interval | None
@@ -424,7 +403,7 @@ class Spec:
     def __init__(
         self,
         value_type: ValueType | str,
-        structural_role: StructuralRole | str,
+        *,
         unit: str | None = None,
         dtype: str | None = None,
         bounds: _RangeInput | None = None,
@@ -452,11 +431,7 @@ class Spec:
         # StrEnum members are strings, so both input forms follow the same path.
         if not isinstance(value_type, str):
             raise TypeError("value_type must be a ValueType or string.")
-        if not isinstance(structural_role, str):
-            raise TypeError("structural_role must be a StructuralRole or string.")
-
         value_type = ValueType(value_type)
-        structural_role = StructuralRole(structural_role)
 
         text_fields = {
             "unit": unit, "dtype": dtype, "derivation": derivation,
@@ -508,7 +483,6 @@ class Spec:
 
         # Commit the validated snapshot only after all cross-field checks pass.
         object.__setattr__(self, "value_type", value_type)
-        object.__setattr__(self, "structural_role", structural_role)
         for field, value in text_fields.items():
             object.__setattr__(self, field, value)
         object.__setattr__(self, "bounds", bounds)

@@ -6,50 +6,51 @@ Use [the design](jrt-v3-design.md) for contracts and [the guide](datamodel-guide
 
 ## Current handoff
 
-On `v3-layer0`, start with the [runnable catalogue example](../README.md#describe-a-variable-without-opening-a-dataset).
-Follow [Verify a handoff](../CONTRIBUTING.md#verify-a-handoff) to reproduce
-the [verification record](#5-testing-by-kind). The [registry](guides/registry.md),
-[schema](guides/schema.md), [hashing](../README.md#compare-inputs-across-runs)
-and [variable declarations](datamodel-guide.md#4-describing-one-variable-ten-questions)
-work without NumPy or JAX.
+**Resume on `v3-layer0` at review step 7, Layer 0, build step 2.** Next is
+`Graph`, the first concrete [`Structure`](../src/jrt/datamodel/structure.py)
+subclass. The [verification record](#5-testing-by-kind) covers 411 passing
+tests in the working tree. Follow [Verify a handoff](../CONTRIBUTING.md#verify-a-handoff)
+to check another checkout. The new `itemset.py`, `structure.py` and their
+tests were untracked at verification time. Check `git status --short`
+before resuming. Work through one observable behaviour at a time.
 
-**Next (6) — catalogue ownership.** [`Spec`](../src/jrt/datamodel/spec.py)
-is immutable. [`Model`](../src/jrt/datamodel/model.py) currently takes field
-mappings, including timing-only declarations. It copies two mapping levels.
-The following example reproduces the remaining problem.
+**First question.** In the [wave genealogy](datamodel-guide.md#84-a-network),
+`waves` has key `[wave_id]` and `splits` has key `[parent, child]`. Imagine
+that `splits` instead has key `[split_id]` and variables `[parent, child, split_time]`.
+How should the researcher identify the two endpoints when the link key
+alone cannot do it? Compare an ordered `endpoints` pair with separate
+`source` and `target` names ([design §15, question 19](jrt-v3-design.md#15-open-questions)).
+The guide's YAML is illustrative. Weight representation is also open.
 
-```python
-from jrt.datamodel.model import Model
-from jrt.datamodel.spec import Spec
+**Suggested first test.** Once the endpoint interface is settled, sketch a failing
+test in [`tests/datamodel/test_structure.py`](../tests/datamodel/test_structure.py).
+Given named node and link item sets and two endpoint names, omitting
+direction should yield an undirected graph
+(`directed is False`). The wave genealogy itself is directed and will need
+`directed=True`. Keep tree constraints in the later `Tree(Graph)` subclass.
+The [validation contract](jrt-v3-design.md#structural-declarations)
+separates construction, checks against the catalogue, and checks on data.
+After local checks, test a link endpoint missing from the link item set,
+then wire named structures into `Model`. Generated image edges are a
+separate question (16).
 
-rain = Spec("quantitative", "attribute", bounds=[0, None])
-fields = rain.to_dict()
-model = Model({"rain": fields})
-fields["bounds"][0] = -1
-print(model.specs["rain"]["bounds"][0])  # Today this prints -1.
-```
+**Verified through the abstract parent.**
 
-Start in [test_model.py](../tests/datamodel/test_model.py) beside
-`test_queries_use_a_snapshot_of_anchor_permissions_and_declarations`.
-The catalogue should keep the original lower bound of zero, including
-when someone tries to change a nested value through the catalogue itself.
-Work towards accepting immutable specs directly. Decide whether `Model`
-should also accept partial mappings or whether timing-only callers should
-use `resolve_anchor_references()`. Preserve the existing clock rules and
-the distinction between unknown timing and an unknown variable.
-
-**After that (7) — `structure.py`.** Start with item sets, keys and
-reference times. The [acceptance criteria](#layer-0-data-model) identify
-the later checks for references, I/O and arrays. The numbers 6 and 7 here
-refer to the review follow-up. Both belong to build step 2 in section 3.
-
-[Catalogue queries](datamodel-guide.md#31-reading-the-model-as-a-catalogue-entry)
-now compare declared availability for one item set, independently of ML roles.
-[`parse_available`](../src/jrt/datamodel/availability.py) reads expressions.
-[`resolve_anchor_references`](../src/jrt/datamodel/model.py) checks explicit
-anchor permission and resolves `self` and `t` for one item set. Adding a
-derived variable to a catalogue and inferring timing across inputs are
-deferred separately. Physical compatibility and input eligibility remain open.
+- [Step 6](jrt-v3-design.md#catalogue-ownership) gave `Model` support for frozen specs and
+  complete field mappings. [`Spec`](../src/jrt/datamodel/spec.py) requires
+  `value_type`. Remove `structural_role` and use keyword arguments for other
+  fields. Ordinal values require `order` and anchors require `available`.
+- [Step 7](datamodel-guide.md#51-item-sets) moved `ItemSet` to
+  [`itemset.py`](../src/jrt/datamodel/itemset.py). Passing `items=None` leaves
+  structure undeclared. A supplied mapping, including `{}`, must cover
+  all and only the declared names. Item sets may share variables.
+- [Availability queries](datamodel-guide.md#31-reading-the-model-as-a-catalogue-entry)
+  use the whole catalogue. `self` resolves to its owner. `t` is an ordinary
+  name. `reference_time` is gone. Cross-item-set anchor rules remain open
+  (question 20). See the [catalogue tests](../tests/datamodel/test_model.py).
+- `Structure` is public and abstract. Researchers can implement
+  `validate(specs, items)` and call it with the read-only mappings.
+  Concrete classes and automatic validation by `Model` are pending.
 
 CPU BLAS thread control is [deferred](jrt-v3-design.md#42-utils-layer-0)
 until a workload needs it.
@@ -93,6 +94,8 @@ and **built** when the checks in section 2 pass. Record any untested paths expli
   ([E13](engineering.md#maintaining-the-test-suite)). Consolidate duplicates.
 - A working example covers the user-facing behaviour. Run the documentation tests
   and update the relevant guide or README when the workflow changes.
+- For a [public rename](../CONTRIBUTING.md#renaming-a-public-term), check
+  current examples and add the original and current names to the migration table.
 - The leaf's tests from section 4 of the design, passing; the guarantee tests it owns (appendix A
   of the guide), passing or marked `xfail` with the open question that blocks them.
 - Check package import directions, cycles and protected leaves with
@@ -181,8 +184,8 @@ defines the full guarantees. Build step 2 checks them as their owners land.
 
 Keep these cases pending until their prerequisites exist. Symmetry reporting
 (A10) awaits question 5. Calendar offsets and support (A11, A12 and the monthly
-part of A3) await question 2. Then check that moving the preview from `t`
-to `t+1M` in §8.2 adds only `volume` and `pnl` without changing the model or
+part of A3) await question 2. Then check that moving the preview from `month`
+to `month+1M` in §8.2 adds only `volume` and `pnl` without changing the model or
 opening a store. Operations own A15–A17 in step 4. Unit parsing owns A18
 after question 1. The December 16 prototype's expected failure is historical.
 
@@ -190,8 +193,10 @@ after question 1. The December 16 prototype's expected failure is historical.
 |---|---|---|---|
 | `availability.py` | in progress | [Steps, fixed durations, parsing, shifts, comparisons and footprint bounds](../tests/datamodel/test_availability.py) | Cross-coordinate comparisons are open (question 10). Calendar arithmetic and A11 are deferred. |
 | `spec.py` | built | [Frozen declarations, scales, timing, provenance, configuration round trips, A2 and the dtype family portion of A14](../tests/datamodel/test_spec.py) | Modulus checks await `loaded.py`. Calendar support is deferred (question 2). |
-| `structure.py` | later | A1, A3, A10, A12 | Begin with item sets, keys and reference times. Grid `origin` remains proposed. |
-| `model.py` | in progress | [Anchor references and catalogue queries](../tests/datamodel/test_model.py) | [Next, catalogue ownership](#current-handoff) (A1). With structure, check membership, references and single support (A7, A9, A13). |
+| `itemset.py` | built | [Frozen ordered key and additional names, disjointness and derived membership](../tests/datamodel/test_itemset.py) (part of A1) | Key uniqueness in actual rows awaits `Loaded`. |
+| `structure.py` | in progress | [Abstract validation contract](../tests/datamodel/test_structure.py) and [extension example](../src/jrt/datamodel/structure.py) | [Graph first](#current-handoff), then Tree. Other structures and remaining A1, A3, A9, A10 checks follow. |
+| `field.py` (proposed) | later | Sampling, support and reconstruction | A12 awaits calendar support. Check A13 with `Model`. |
+| `model.py` | in progress | [Frozen catalogue and item sets, coverage (A7), member and anchor checks, availability queries](../tests/datamodel/test_model.py) | Integrate named structures, complete references (A9) and check single support (A13). Anchor locality is open (question 20). |
 | `io.py` | later | A3, A4, A8, A19 | preserve mappings on round trip, vary layout alone and then vary the unit to check fingerprint scope |
 | `loaded.py` | later | A5, A6, A14 | accept NumPy directly and test named arrays and lazy access with approved backends |
 | `units.py` | later | A18 | Select a parser for supported physical units (question 1). |
@@ -242,6 +247,57 @@ Run dependent layers when their shared contracts change. Use
 `python -m pytest -rs` for an integration check across all layers.
 Layers group packages by responsibility. Research tiers describe the strength of
 the evidence and are independent of the test selection.
+
+**2026-12-19 review step 7, through abstract `Structure`.** Verified in the
+working tree on Linux with Python 3.12.16, based on `96ca2e4`. Earlier
+counts below describe earlier stages of the rebuild.
+
+- Three checks first failed on missing `ItemSet.membership`. Three more
+  exposed the special handling of `t`. Four exposed the old role argument.
+  [Item-set tests](../tests/datamodel/test_itemset.py) now cover immutable
+  snapshots, name checks, disjointness and replacement. [Spec tests](../tests/datamodel/test_spec.py)
+  cover the single required value type and reject an old positional role.
+- [`test_orphan_variable`](../tests/datamodel/test_model.py) first failed
+  because `Model` rejected `items`. A separate exhaustive check on four
+  names compared each possible catalogue and two possible memberships
+  with set equality. All 4,096 cases agreed (256 accepted, 3,840 rejected).
+- All 408 cases passed before and after moving `ItemSet`. The new abstract
+  tests first failed to import `structure.py`. With only `ABC`, both
+  instantiation checks failed. Adding `@abstractmethod` fixed them.
+  [The executable example](../src/jrt/datamodel/structure.py) exercises a
+  concrete subclass. A separate frozen subclass accepted a valid catalogue,
+  rejected an incompatible one and remained usable after rejection.
+- `python tests/architecture.py` places `itemset` at depth 0, `spec` at 1
+  and `model` and `structure` at 2, all in Layer 0. Layer 0 and the full
+  suite each passed 411 tests with no failures, skips or expected failures.
+  With site packages disabled, the README (19 examples), guide (70),
+  `itemset` (4) and `structure` (6) passed.
+- A fresh wheel built offline from a temporary copy of the working files
+  passed all 411 tests. Verified imports of `itemset`, `structure` and
+  `model` from the wheel. The copy included the untracked modules and
+  their tests. A clean checkout and fresh environment remain unverified.
+  These are tier 1 checks. No concrete graph, whole-model YAML or loaded
+  data validation was exercised.
+
+**2026-12-19 catalogue ownership (earlier).** The first replacement test failed because
+`Model` rejected a `Spec`. Requiring complete declarations then exposed
+15 model cases and one guide test with incomplete inputs. After updating
+those examples, 373 tests passed. A temporary copy that silently supplied
+the two required fields still passed all 373. The new
+`test_model_rejects_incomplete_variable_declarations` caught that fault.
+The snapshot test and guide also caught discarded bounds in a separate copy.
+
+On Linux with Python 3.12.16, Layer 0 and the full suite each passed 374
+cases with no skips or expected failures. A wheel built from a temporary
+copy of the tracked working files passed the same suite. A clean checkout
+of this change remains unverified. The import graph places `model` at
+depth 2 and `spec` at depth 1 in Layer 0.
+
+With site packages disabled, all 19 README examples and 49 data model
+guide examples passed. A separate check covered all 384 combinations of
+declaration order and input form for four variables. These checks cover
+the variable catalogue. A1 still needs checks for structure and model-level
+provenance when those exist.
 
 **2026-12-18 foundation review.** The working tree started at 348 passing
 cases. New checks first exposed 16 failures in registry, identity and timing

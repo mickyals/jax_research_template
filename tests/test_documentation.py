@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from jrt.datamodel import availability, model, spec
+from jrt.datamodel import availability, itemset, model, spec, structure
 from jrt.utils import hashing, registry, schema
 
 
@@ -16,8 +16,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @pytest.mark.parametrize(
     "module",
-    [availability, model, spec, hashing, registry, schema],
-    ids=["availability", "model", "spec", "hashing", "registry", "schema"],
+    [availability, itemset, model, spec, structure, hashing, registry, schema],
+    ids=["availability", "itemset", "model", "spec", "structure", "hashing", "registry", "schema"],
 )
 def test_public_docstrings(module):
     """Run examples inside the module's public API documentation."""
@@ -54,7 +54,7 @@ def test_guide_variable_declarations():
         for name, fields in document.get("specs", {}).items():
             if document.get("name") == "user_months" and name in {"volume", "pnl"}:
                 # A calendar month has no universal duration in seconds.
-                assert fields["available"] == "t+1M"
+                assert fields["available"] == "month+1M"
                 with pytest.raises(ValueError, match="Unsupported fixed duration unit 'M'"):
                     spec.Spec(**fields)
                 continue

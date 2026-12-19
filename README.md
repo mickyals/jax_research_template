@@ -11,9 +11,10 @@ different model inputs. JRT's design keeps those common facts in one dataset
 description and the choices for each study in its experiment configuration.
 
 **v3 is under development.** You can already validate nested configurations,
-choose functions or classes by name, fingerprint settings and files, and
+choose functions or classes by name, fingerprint settings and files,
+[check item-set membership](docs/datamodel-guide.md#51-item-sets) and
 [query declared availability](docs/datamodel-guide.md#31-reading-the-model-as-a-catalogue-entry)
-for one item set. Whole-model YAML I/O, array checks, the JAX training pipeline
+across a catalogue. Whole-model YAML I/O, array checks, the JAX training pipeline
 and experiment runner are planned. To pick up development, start with the
 [current handoff](docs/build-map.md#current-handoff).
 
@@ -42,18 +43,22 @@ python -m pip install -e .
 
 ## Describe a variable without opening a dataset
 
-A frozen `Spec` describes one variable. The current `Model` accepts field
-mappings and resolves timing references within one item set.
+A frozen `Spec` describes one variable. Give each spec a name in `Model`
+to resolve timing references within the catalogue.
 
 ```pycon
 >>> from jrt.datamodel.spec import Spec
 >>> from jrt.datamodel.model import Model
->>> clock = Spec("quantitative", "position", is_anchor=True, available="self")
->>> rain = Spec("quantitative", "attribute", unit="mm", available="t+60min")
->>> model = Model({"time": clock.to_dict(), "rain": rain.to_dict()}, reference_time="time")
->>> model.available_at("t")
+>>> clock = Spec("quantitative", is_anchor=True, available="self")
+>>> rain = Spec("quantitative", unit="mm", bounds=[0, None], available="time+60min")
+>>> model = Model({"time": clock, "rain": rain})
+>>> model.specs["rain"].unit
+'mm'
+>>> model.specs["rain"].bounds[0]
+0.0
+>>> model.available_at("time")
 ['time']
->>> model.available_at("t+1H")
+>>> model.available_at("time+1H")
 ['time', 'rain']
 
 ```
@@ -61,7 +66,9 @@ mappings and resolves timing references within one item set.
 In this example the measurement becomes known an hour after its timestamp.
 The experiment decides which known variables to use. See the
 [variable guide](docs/datamodel-guide.md#4-describing-one-variable-ten-questions)
-for ranges, labels and timing.
+for ranges, labels and timing. You can also pass a dictionary of fields
+for each variable. Include `value_type` in each one. Ordinal values also
+require `order`, and timing anchors require `available`.
 
 ## Try a custom loss
 

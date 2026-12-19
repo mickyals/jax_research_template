@@ -191,6 +191,16 @@ Before committing, check `git status --short`, review the files in
 `git diff --cached` after staging, and include new source, examples and tests
 together. Keep local reference material in the ignored `old-dir/`.
 
+### Renaming a public term
+
+When a public name changes, add the old spelling, the new spelling and
+what readers should change to the [migration table](docs/jrt-v3-design.md#migrating-names-from-the-original-design).
+Update affected docstrings, diagrams, templates, examples and tests in the
+same change. Search for the old term and check each use in context. For
+example, a variable's `kind` became `value_type`. A topology still uses
+`kind`. Run the [documentation tests](tests/test_documentation.py)
+and check the examples against the current interface.
+
 ## Verify a handoff
 
 Apply [E14](docs/engineering.md#handing-work-to-another-developer) from a
