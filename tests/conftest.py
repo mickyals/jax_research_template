@@ -11,11 +11,11 @@ TEST_ROOT = Path(__file__).resolve().parent
 
 # Activate a layer when its first package gets tests. Keep the standalone
 # checks with the layer that owns them, even before a package directory exists.
-STANDALONE = {0: ("test_layers.py", "test_documentation.py")}
+STANDALONE = {0: ("test_layers.py", "test_documentation.py", "acceptance/test_arc_01.py")}
 LAYER_PATHS = {}
 for level, packages in LAYER_PACKAGES.items():
-    paths = packages + STANDALONE.get(level, ())
-    if any((TEST_ROOT / path).exists() for path in paths):
+    paths = [TEST_ROOT / path for path in packages + STANDALONE.get(level, ())]
+    if any(path.exists() for path in paths):
         LAYER_PATHS[str(level)] = paths
 
 
@@ -28,11 +28,11 @@ def pytest_addoption(parser):
 
 
 def _outside_layer(path, layer):
-    if path == TEST_ROOT or path in TEST_ROOT.parents:
-        return False
-    if TEST_ROOT not in path.parents:
-        return True
-    return path.relative_to(TEST_ROOT).parts[0] not in LAYER_PATHS[layer]
+    # Traverse the parents of a selected file without collecting its siblings.
+    return not any(
+        path.is_relative_to(entry) or entry.is_relative_to(path)
+        for entry in LAYER_PATHS[layer]
+    )
 
 
 def pytest_configure(config):

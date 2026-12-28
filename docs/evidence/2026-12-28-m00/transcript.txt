@@ -1,0 +1,253 @@
+JRT M00    2026-12-28-m00    Linux Mint 22.3 x86-64
+Command excerpts. Pytest progress and machine-specific paths omitted.
+All tests used the repository's pyproject.toml unless noted.
+
+Original checkout, Conda base
+$ git status --short --branch
+## v3-layer0...origin/v3-layer0 [ahead 2]
+$ git rev-parse HEAD
+7c9ca1640ef3dd4d14b629de7110baa47eb9d736
+$ python --version
+Python 3.13.9
+$ python tests/architecture.py
+[13 modules, depths 0 to 5, as in the baseline below]
+$ python -m pytest --layer 0 -rs
+No module named pytest
+$ python -m pytest -rs
+No module named pytest
+
+Pre-change baseline in the existing Conda jrt environment
+The original checkout passed 327 tests per run. Repeated in a clean local
+clone of HEAD using the jrt interpreter, before installing the project.
+$ git status --short --branch
+## v3-layer0...origin/v3-layer0
+$ git rev-parse HEAD
+7c9ca1640ef3dd4d14b629de7110baa47eb9d736
+$ python --version
+Python 3.12.16
+$ python tests/architecture.py
+Layer  Depth  Module
+    -      0  jrt
+    0      0  jrt.datamodel.attribute
+    0      0  jrt.datamodel._display
+    0      0  jrt.utils
+    0      0  jrt.utils.hashing
+    0      0  jrt.utils.registry
+    0      0  jrt.utils.schema
+    0      1  jrt.datamodel.spatial
+    0      1  jrt.datamodel.table
+    0      2  jrt.datamodel.network
+    0      3  jrt.datamodel.access
+    0      4  jrt.datamodel.dataset
+    0      5  jrt.datamodel
+$ python -m pytest --layer 0 -rs
+327 passed in 3.41s
+$ python -m pytest -rs
+327 passed in 2.50s
+
+Pre-change probes in temporary modules with existing targets
+run/host -> ml {'jrt.ml': 0, 'jrt.run.host': 1} violations: []
+ml/evaluation/metrics -> datamodel {'jrt.datamodel': 0, 'jrt.ml.evaluation.metrics': 1} violations: []
+run/host -> utils {'jrt.utils': 0, 'jrt.run.host': 1} violations: []
+evaluation/metrics -> datamodel {'jrt.datamodel': 0, 'jrt.evaluation.metrics': 1} violations: ['Unassigned package for jrt.evaluation.metrics']
+
+First failures during implementation
+$ python -m pytest tests/acceptance/test_arc_01.py -q
+test_host_import_is_forbidden_even_without_a_cycle
+Failed: DID NOT RAISE ValueError
+$ python -m pytest --layer 0 --collect-only -q tests/acceptance/test_arc_01.py
+ERROR: tests/acceptance/test_arc_01.py is outside JRT Layer 0.
+$ python -m pytest tests/acceptance/test_arc_01.py tests/test_layers.py -q
+test_layer_selection_skips_other_layers_before_import
+[One fixture test ran, expected two.]
+1 failed, 28 passed in 0.81s
+
+Approved installation in Conda jrt
+$ python -m pip install --disable-pip-version-check --no-build-isolation --only-binary PyYAML -e ".[test]"
+Successfully installed PyYAML-6.0.5 jrt-3.0.0.dev0
+$ python -m pip check
+No broken requirements found.
+$ python -m pip list --format=freeze
+iniconfig==2.3.1
+jrt==3.0.0.dev0
+packaging==26.3
+pip==26.2.2
+pluggy==1.7.0
+Pygments==2.21.1
+pytest==9.2.0
+PyYAML==6.0.5
+setuptools==84.2.1
+wheel==0.48.0
+
+Handoff from a second clean local clone of HEAD
+$ git status --short --branch
+## v3-layer0...origin/v3-layer0
+$ python -m pip install --no-index --no-build-isolation -e ".[test]"
+Successfully installed jrt-3.0.0.dev0
+$ python -m pip check
+No broken requirements found.
+Verified the editable import path, then restored it to the original working
+checkout with the same offline command. Copied the uncommitted M00 files to
+the clean clone and compared their contents. Pytest uses the clone's src/.
+$ git status --short --branch
+## v3-layer0...origin/v3-layer0
+ M CONTRIBUTING.md
+ M docs/build-map.md
+ M docs/jrt-v3-design.md
+ M tests/architecture.py
+ M tests/conftest.py
+ M tests/test_layers.py
+?? docs/evidence/
+?? tests/acceptance/
+$ git rev-parse HEAD
+7c9ca1640ef3dd4d14b629de7110baa47eb9d736
+$ python --version
+Python 3.12.16
+$ python tests/architecture.py
+Layer  Depth  Module
+    -      0  jrt
+    0      0  jrt.datamodel.attribute
+    0      0  jrt.datamodel._display
+    0      0  jrt.utils
+    0      0  jrt.utils.hashing
+    0      0  jrt.utils.registry
+    0      0  jrt.utils.schema
+    0      1  jrt.datamodel.spatial
+    0      1  jrt.datamodel.table
+    0      2  jrt.datamodel.network
+    0      3  jrt.datamodel.access
+    0      4  jrt.datamodel.dataset
+    0      5  jrt.datamodel
+Direct package imports within JRT: 0 used, 41 permitted
+External projects may import all 12 library packages
+$ python -m pytest --layer 0 -rs
+334 passed in 2.69s
+$ python -m pytest -rs
+334 passed in 1.90s
+$ python -m pytest tests/test_layers.py tests/acceptance/test_arc_01.py -rs
+29 passed in 1.22s
+$ python -m pytest tests/test_documentation.py -rs
+14 passed in 0.16s
+$ python -m pytest tests/datamodel/test_inspection.py -rs
+12 passed in 0.15s
+
+Temporary checks, separate from pytest
+For each ordered pair of distinct library packages, created one source.py
+with the indicated provider and empty package initialisers. Compared the
+resolved target, acyclic depth and boundary decision to design section 3.
+Exact match to design and Phase 1. Library permissions: 41 Study permissions: 12
+Package order: utils maths run datamodel geoscience problem representation plotting evaluation data ml experiment experiments
+'import jrt.{} as m' 41 permitted, 91 denied
+'from jrt import {}' 41 permitted, 91 denied
+'from .. import {} as m' 41 permitted, 91 denied
+'if False:\n    import jrt.{}' 41 permitted, 91 denied
+'from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from jrt import {}' 41 permitted, 91 denied
+13 modules, 20 module edges, 0 direct library package edges used
+
+CLI controls with temporary files. The permitted case imports hashing,
+schema and registry from two modules in run. Its top-level raise never ran.
+exit 1 jrt/run/host.py:2: jrt.run.host -> jrt.ml (forbidden import)
+exit 1 Import cycle: jrt.run.events -> jrt.run.host -> jrt.run.events
+exit 0 Direct package imports within JRT: 1 used, 41 permitted
+exit 1 jrt/run/host.py:1: jrt.run.host -> experiments.weather (experiment code)
+exit 1 jrt/run/host.py:1: jrt.run.host -> jrt.utils.ghost (missing module)
+exit 1 Unassigned package for jrt.experiments
+exit 1 Missing package initializer for jrt.run
+exit 1 Missing independent leaf: jrt.utils.schema
+
+Offline wheel in a separate clone with the M00 tests
+Used the commands in CONTRIBUTING.md, Check the wheel, including python -I
+and pytest -o pythonpath= -rs. Compared all Python members and metadata.
+13 source files identical in wheel
+jrt 3.0.0.dev0 >=3.12 test ['PyYAML==6.0.5', 'pytest==9.2.0; extra == "test"']
+Metadata and installed pins match pyproject.toml
+334 passed in 3.11s
+13 JRT modules imported through the wheel
+
+Tested files before the review correction
+$ sha256sum tests/architecture.py tests/conftest.py tests/test_layers.py tests/acceptance/test_arc_01.py
+2a9822cfa9971d1da6c318ec0d40340ddd2521176015c1c69e5f473adbb50a57  tests/architecture.py
+250ad766cdc55c08bb93093c5885bd5ef1a6bd2f5c8ee49f51db333d136ac888  tests/conftest.py
+9d910ad32104e17b05aec6c93721d9bfddfe6e591140a6e689802934e8c7ff51  tests/test_layers.py
+4b63af5b6f07000456599c7ed89b2757c24061f290f0da168b35a13013c4f2a6  tests/acceptance/test_arc_01.py
+
+M00 review and rerun, 28 December 2026
+Same base revision and Conda jrt environment. No installation changes.
+
+In a temporary copy, Python loaded run/__init__.py and imported jrt.ml.
+The guard initially flagged that import. Adding an empty run.py caused
+the guard to miss it, and all 334 tests passed. Without the initialiser,
+run.py also let a child module pass that Python could not import.
+
+$ python -m pytest tests/test_layers.py -k cannot_mask -q
+[Before repair, __init__.py and host.py each failed with DID NOT RAISE.]
+2 failed, 27 deselected in 0.12s
+[Checking only the direct parent missed jobs/__init__.py.]
+1 failed, 1 passed, 27 deselected in 0.10s
+[Final regression cases cover __init__.py and jobs/__init__.py.]
+2 passed, 27 deselected in 0.05s
+
+Temporary CLI controls and repeat of all 132 ordered pairs per import form
+exit 1 jrt/run/__init__.py:1: jrt.run -> jrt.ml (forbidden import)
+exit 1 Conflicting paths for jrt.run: jrt/run.py and jrt/run/__init__.py
+exit 1 Conflicting paths for jrt.run: jrt/run.py and jrt/run/host.py
+exit 1 Conflicting paths for jrt.run: jrt/run.py and jrt/run/jobs/__init__.py
+exit 1 Missing package initializer for jrt.run
+exit 0 Direct package imports within JRT: 0 used, 41 permitted
+exit 0 Direct package imports within JRT: 1 used, 41 permitted
+exit 1 Conflicting paths for jrt.run.jobs: jrt/run/jobs.py and jrt/run/jobs/sub/child.py
+'import jrt.{} as m' 41 permitted, 91 denied
+'from jrt import {}' 41 permitted, 91 denied
+'from .. import {} as m' 41 permitted, 91 denied
+'if False:\n    import jrt.{}' 41 permitted, 91 denied
+'from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from jrt import {}' 41 permitted, 91 denied
+
+The exact comparison with design section 3 is a separate audit. In a
+temporary copy before the correction, adding run -> data and removing
+evaluation -> problem preserved the count of 53 and passed all 334 tests.
+The actual working tree matched every design row in the repeated audit.
+
+Working checkout after correction
+$ python tests/architecture.py
+Direct package imports within JRT: 0 used, 41 permitted
+External projects may import all 12 library packages
+$ python -m pytest tests/test_layers.py tests/acceptance/test_arc_01.py -rs
+31 passed in 1.37s
+$ python -m pytest tests/test_documentation.py -rs
+14 passed in 0.21s
+$ python -m pytest tests/datamodel/test_inspection.py -rs
+12 passed in 0.16s
+$ python -m pytest --layer 0 -rs
+336 passed in 2.30s
+$ python -m pytest -rs
+336 passed in 2.10s
+Layer 0 and full collection matched. All 327 baseline IDs were present.
+
+Fresh local clone of 7c9ca16 with the uncommitted M00 changes copied in
+$ python tests/architecture.py
+Direct package imports within JRT: 0 used, 41 permitted
+External projects may import all 12 library packages
+$ python -m pytest tests/test_layers.py tests/acceptance/test_arc_01.py -rs
+31 passed in 1.30s
+$ python -m pytest tests/test_documentation.py -rs
+14 passed in 0.20s
+$ python -m pytest tests/datamodel/test_inspection.py -rs
+12 passed in 0.18s
+$ python -m pytest --layer 0 -rs
+336 passed in 2.53s
+$ python -m pytest -rs
+336 passed in 2.58s
+A separate full run checked that all 13 modules loaded from the clone's src/.
+
+Offline wheel from the clone, following CONTRIBUTING.md as above
+13 source files identical in wheel
+Metadata and installed pins match pyproject.toml
+336 passed in 2.31s
+13 JRT modules imported through the wheel
+
+Tested files after the review correction
+$ sha256sum tests/architecture.py tests/conftest.py tests/test_layers.py tests/acceptance/test_arc_01.py
+719825016b8eb3a193bda843e0542ccb640610c01a3954e3d71c3f7aaf73c35e  tests/architecture.py
+250ad766cdc55c08bb93093c5885bd5ef1a6bd2f5c8ee49f51db333d136ac888  tests/conftest.py
+25ddcca11b7ea7021c8464a90f983504d057b1efd75d107d50212aab13e5bddf  tests/test_layers.py
+4b63af5b6f07000456599c7ed89b2757c24061f290f0da168b35a13013c4f2a6  tests/acceptance/test_arc_01.py

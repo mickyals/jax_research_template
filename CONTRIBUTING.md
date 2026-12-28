@@ -83,16 +83,25 @@ its imports. The [design example](docs/jrt-v3-design.md#3-layers-and-the-tree)
 shows how two Layer 0 modules can have different depths.
 
 The [graph check](tests/architecture.py) discovers Python files under
-`src/jrt`. Add a new package to `LAYER_PACKAGES` and declare any permitted
-same-layer dependencies in `SAME_LAYER_IMPORTS`. Add a module to
-`INDEPENDENT_LEAVES` only when it must remain free of JRT imports. The
-[repository test](tests/test_layers.py) also checks package initialisers,
-protected leaves and explicit imports of experiment code. Dynamic imports
-and third-party dependencies need separate review.
+`src/jrt`. For an agreed library package, add its layer to `LAYER_PACKAGES`
+and its permitted direct dependencies to `ALLOWED_IMPORTS`, including those
+in lower layers. The check counts distinct package edges separately from
+permissions. For example, `jrt.run` can import `jrt.utils`. An import of
+`jrt.ml` fails even when the modules have a valid dependency order.
+See the [two independent ARC-01 checks](tests/acceptance/test_arc_01.py).
+
+When converting a module such as `run.py` into a package, remove the old
+module as part of the move. The guard reports both paths if `run/` contains
+Python source alongside `run.py`. A directory containing only data is fine.
+Add a module to `INDEPENDENT_LEAVES` only when it must remain free of JRT
+imports. The [repository test](tests/test_layers.py) also checks package
+initialisers, protected leaves and explicit imports of experiment code.
+Dynamic imports and third-party dependencies need separate review.
 
 Place tests under `tests/<package>/`. [Pytest](tests/conftest.py) uses the
 same package map and enables a layer once it has tests. Assign standalone
-test files in `STANDALONE`. An unassigned file can run in the full suite
+files individually in `STANDALONE` using paths relative to `tests/`, such
+as `acceptance/test_arc_01.py`. An unassigned file can run in the full suite
 and disappear from every layer run. Pytest uses `importlib` mode so files
 in two different packages can share a basename. It skips other layers
 before importing their test modules.

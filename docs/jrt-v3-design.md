@@ -237,11 +237,11 @@ local, conditional, type-checking and initialiser imports. Protect
 even from imports within their own package. Library code cannot import a
 research project. Trusted study code registers extensions at the outer edge.
 
-**Transition.** The [existing guard](../tests/architecture.py) still permits
-`run → ml` and a special `ml.evaluation → datamodel` edge. The target gives
-the latter responsibility to `evaluation`. M00 must document the old
-permissions and change the guard and [tests](../tests/test_layers.py) together.
-A legal acyclic order alone cannot establish the new policy.
+**Enforcement.** The [guard](../tests/architecture.py) uses the table above.
+It removes the earlier `run → ml` permission. The [package tests](../tests/test_layers.py)
+allow `evaluation → datamodel` and reject the former exception for
+`ml.evaluation`. [ARC-01](../tests/acceptance/test_arc_01.py) checks the
+host restriction and a cycle inside one package independently.
 
 **Runtime boundaries.** Keep catalogue, problem and mapping declarations
 independent of JAX and NNX. Outside ML, permit JAX only in the main process

@@ -2,7 +2,7 @@
 
 ## Current handoff
 
-**28 December 2026 · `v3-layer0` · Foundations in place · M00 open**
+**28 December 2026 · `v3-layer0` · M00 passed and reviewed · M01 next**
 
 A researcher can describe a dataset offline, bind available observations,
 check them and retrieve items by key. The [walkthrough](guides/datamodel.md)
@@ -12,22 +12,21 @@ The remaining Layer 0 package, `maths`, awaits its first numerical consumer.
 
 | Start here | Current state |
 |---|---|
-| [Latest evidence](#review-on-2026-12-28) | Reviewed `29ea834`. Architecture inspection and 222 documentation examples passed. Both pytest commands stopped before collection in the fresh environment. |
-| [First numbered work](#m00-baseline-and-import-rules) | Reproduce the baseline, then test the agreed host boundary. The current guard still permits `run → ml`. |
+| [Latest evidence](#m00-verification-on-2026-12-28) | M00 retained all 327 baseline test IDs. Layer 0, the full suite and the wheel check each passed 336 tests. |
+| [M00](#m00-baseline-and-import-rules) | ARC-01 passed. The guard rejects an acyclic `run → ml` import and a separate cycle inside `run`. |
 | [Independent first consumer](#independent-digit-check) | Recover all 784 named pixels, split, source key and label from the existing tutorial. Detect an undeclared transpose. |
-| [Programme](#3-the-order-layer-by-layer) | M00–M15 open. All 64 required implementation cases and all 15 CFG-02 mutations remain unrun here. The eight RUN cases count within the 64. |
+| [Programme](#3-the-order-layer-by-layer) | M01–M15 open. One of 64 implementation cases passed. The other 63, including eight RUN cases, and all 15 CFG-02 mutations remain unrun. |
 | [First complete workflows](#first-fit-and-original-m1) | M04 delivers a reloaded QR fit. The original M1 extends through ridge equivalence and a fresh rerun from its record. |
 | [External use](jrt-v3-design.md#87-external-reproduction) | The researcher will reproduce existing results in the Precursors repository. JRT acceptance is independent of that work. |
 
 ### Next behaviour
 
-A contributor picking up the implementation should be able to show **which
-import is forbidden and why**, independently of a cycle. Begin with M00
-when implementation is delegated. The host boundary is settled. The
-[numbered decisions](jrt-v3-design.md#15-open-questions) on sampling,
-generated edges and scientific policies can wait for their consumers.
-The digit consumer can be delegated on its own. It advances no numbered
-milestone.
+When delegated,
+[M01](jrt-v3/Specifications/JRT-v3-phase-4-implementation-plan.md#m01--network-identity-and-binding)
+starts under `tests/datamodel/`. Check distinct endpoint fields at catalogue
+validation, preserve legal self-loops and recover independent event keys
+across layouts.
+The digit consumer is independent and advances no numbered milestone.
 
 Keep [architectural decisions](jrt-v3-design.md#what-changed-since-design-v2-2026-12-11)
 and [open choices](jrt-v3-design.md#15-open-questions) in the design. Use the
@@ -104,11 +103,14 @@ M00 --> M01, M02, M03 --> M04 --> M05 --> M06 --> M07
 
 ### M00 baseline and import rules
 
+**Passed.** See the [before and after evidence](#m00-verification-on-2026-12-28)
+and the [ARC-01 tests](../tests/acceptance/test_arc_01.py).
+
 Read the [agreed import policy](jrt-v3-design.md#3-layers-and-the-tree)
 and [M00 work order](jrt-v3/Specifications/JRT-v3-phase-4-implementation-plan.md#m00--baseline-and-import-rules).
 Check the actual working tree and approved Python 3.12+ environment before
 editing. Preserve local work. Record pre-existing changes and failures
-separately. The last review lacked pytest. Check the test extra against
+separately. Check the test extra against
 the [setup instructions](../CONTRIBUTING.md#test-one-layer-at-a-time).
 M00 needs no numerical backend or datasets. A clean checkout is still
 required to verify the handoff.
@@ -140,7 +142,7 @@ Keep higher-layer imports out of Layer 0 collection.
 
 Each row identifies a necessary observation. Use the referenced catalogue
 for **all** assertions and the milestone YAML for real selector deadlines.
-The table records no passes.
+See the [current handoff](#current-handoff) for results.
 
 | Milestone | Requires | Primary cases | Evidence needed to close |
 |---|---|---|---|
@@ -343,6 +345,66 @@ its own evidence. None is an extra prerequisite for M00.
 | Layer 5 research | The researcher owns project-specific evidence. The [external reproduction](jrt-v3-design.md#87-external-reproduction) has its own scope outside the 64 cases. |
 
 ## 5. Testing, by kind
+
+### M00 verification on 2026-12-28
+
+**Tier 1 · Run `2026-12-28-m00`.** Started on clean `v3-layer0` at
+`7c9ca1640ef3dd4d14b629de7110baa47eb9d736`, two commits ahead of the
+local tracking ref. Compared with `ce7c1cf`, the source, tests, notebooks
+and project metadata were unchanged. The [transcript](evidence/2026-12-28-m00/transcript.txt)
+records the baseline separately from acceptance.
+
+Linux Mint 22.3 x86-64. Both pytest commands in the default Conda base
+(Python 3.13.9) stopped before collection with `No module named pytest`.
+The existing `jrt` environment had Python 3.12.16, pytest 9.2.0 and
+setuptools 84.2.1. Source tests passed there before installation. Installed
+the editable checkout with its test extra in `jrt`, adding only JRT and
+PyYAML 6.0.5. `python -m pip check` passed. The wheel metadata and installed
+pins matched [pyproject.toml](../pyproject.toml).
+
+| Check | Before | With M00 |
+|---|---|---|
+| `python tests/architecture.py` | 13 modules, depths 0–5 | Same modules and depths. 20 module edges, all within packages. 41 library permissions plus 12 for external projects. |
+| `python -m pytest --layer 0 -rs` and `python -m pytest -rs` | 327 passed each | 336 passed each. Both collections contain all 327 original IDs and nine additional checks. |
+| `python -m pytest tests/test_layers.py tests/acceptance/test_arc_01.py -rs` | 22 original layer tests passed alone | 29 layer tests and both ARC-01 checks passed. |
+| [Offline wheel](../CONTRIBUTING.md#check-the-wheel) | Unrun | 336 passed. All 13 Python files matched the source and loaded through the wheel. |
+
+**Failure and repair.** With an existing target and no cycle, the old guard
+accepted `jrt.run.host → jrt.ml`. The first ARC-01 test failed with
+`DID NOT RAISE`. Changing only the provider from `utils` to `ml` now reports
+`jrt/run/host.py:2: jrt.run.host -> jrt.ml (forbidden import)`. The separate
+`events → host → events` example has zero package violations and fails at
+cycle detection. Both fixtures use temporary source files. The guard reads
+syntax without executing those files.
+
+The old guard also accepted `ml.evaluation → datamodel` and treated
+`evaluation` as unassigned. The new guard reverses both results. Compared
+the implementation with [design §3](jrt-v3-design.md#3-layers-and-the-tree)
+and Phase 1, then exercised all 132 directed library pairs in five import
+forms. Each form allowed 41 and rejected 91. The new acceptance file was
+initially absent from Layer 0. Selecting that file individually restored
+coverage while leaving its higher-layer neighbours unimported.
+
+**Review correction.** All 334 initial tests still passed when an empty
+`run.py` hid a forbidden import in `run/__init__.py` from the guard. Python
+loaded the package. Without the initialiser, the same file could also
+mask a missing package above a nested module. Discovery now reports both
+conflicting paths before building the graph. The [regression tests](../tests/test_layers.py)
+cover both layouts and allow a sibling directory containing only data.
+
+**Handoff.** Repeated the baseline from a clean local clone. Checked the
+editable installation from a fresh clone, restored the working checkout as
+the editable source and repeated the guard and both suites with the M00
+changes copied into the clone. No failures, skips or expected failures in
+the final runs. These results cover the uncommitted change on `7c9ca16`.
+A checkout of that commit alone reproduces the baseline. The checks used
+the existing Conda environment. Dynamic imports, device initialisation and
+execution of prepared jobs remain separate from this static check.
+
+| Evidence | Pass | Fail | Blocked | Unrun |
+|---|---:|---:|---:|---:|
+| [Implementation cases](evidence/2026-12-28-m00/acceptance-ledger.csv) | 1 (ARC-01) | 0 | 0 | 63 |
+| [CFG-02 variants](evidence/2026-12-28-m00/configuration-variants.csv) | 0 | 0 | 0 | 15 |
 
 ### Documentation checks on 2026-12-28
 
