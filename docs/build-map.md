@@ -2,33 +2,38 @@
 
 ## Current handoff
 
-**28 December 2026 · `v3-layer0` · M00 and M01 passed and reviewed · M02 next**
+**28 December 2026 · `v3-layer0` · M00–M02 passed · M03 next**
 
 A researcher can describe a dataset offline, bind available observations,
 check them and retrieve items by key. The [walkthrough](guides/datamodel.md)
 and [data model reference](datamodel-guide.md) describe that working surface.
-The implemented packages under `src/jrt/` are `utils` and `datamodel`.
+The [experiment guide](guides/experiment.md) shows how to select a named
+study, inspect its requests and mappings, and check registered components
+before opening observations. The checkout now includes `problem`,
+`representation` and `experiment` alongside `utils` and `datamodel`.
 The remaining Layer 0 package, `maths`, awaits its first numerical consumer.
 
 | Start here | Current state |
 |---|---|
-| [Latest evidence](#m01-verification-on-2026-12-28) | The review corrections retained all 340 M01 test IDs and added a Boolean lookup regression. Layer 0, the full suite and the wheel check each passed 341 tests. |
+| [Latest evidence](#m02-verification-on-2026-12-28) | All 341 Layer 0 IDs retained. Layer 1 passed 1 test and Layer 4 passed 53. Full suite and offline wheel each passed 395. |
+| [M02](#m02-verification-on-2026-12-28) | CFG-01–06 and NEG-01–15 passed. The library supplies `observed_samples`. Test registrations cover components due later. |
 | [M01](#m01-verification-on-2026-12-28) | KEY-01–03 passed. Preserved event keys across layouts, separated field validation from node membership and read validity by key. |
 | [M00](#m00-baseline-and-import-rules) | ARC-01 passed. The guard rejects an acyclic `run → ml` import and a separate cycle inside `run`. |
 | [Independent first consumer](#independent-digit-check) | Recover all 784 named pixels, split, source key and label from the existing tutorial. Detect an undeclared transpose. |
-| [Programme](#3-the-order-layer-by-layer) | M02–M15 open. Four of 64 implementation cases passed. The other 60, including eight RUN cases, and all 15 CFG-02 mutations remain unrun. |
+| [Programme](#3-the-order-layer-by-layer) | M03–M15 open. Ten of 64 implementation cases passed. The other 54, including eight RUN cases, remain unrun. All 15 CFG-02 mutations passed separately. |
 | [First complete workflows](#first-fit-and-original-m1) | M04 delivers a reloaded QR fit. The original M1 extends through ridge equivalence and a fresh rerun from its record. |
 | [External use](jrt-v3-design.md#87-external-reproduction) | The researcher will reproduce existing results in the Precursors repository. JRT acceptance is independent of that work. |
 
 ### Next behaviour
 
 When delegated,
-[M02](jrt-v3/Specifications/JRT-v3-phase-4-implementation-plan.md#m02--declarations-and-static-validation)
-starts under `tests/experiment/`. Select `housing_linear` from the
-[example documents](jrt-v3/Specifications/JRT-v3-phase-2-examples.yaml).
-A duplicate document name must fail at parse time before dataset construction.
-Check the [source and dependency decisions](jrt-v3-design.md#15-open-questions)
-before adding a file locator or a schema validator.
+[M03](jrt-v3/Specifications/JRT-v3-phase-4-implementation-plan.md#m03--independent-host-runner)
+starts under `tests/run/`. Supply a direct job whose iterator and training
+hooks raise if used. Require one solve call. Then run a finite iterative
+job and verify event order and cleanup on failure. ARC-02 also requires
+a fresh-process import check of the actual declarations. The host may
+import only `utils` within JRT. Keep [data locator and scientific choices](jrt-v3-design.md#15-open-questions)
+open until their consumers need them.
 The digit consumer is independent and advances no numbered milestone.
 
 Keep [architectural decisions](jrt-v3-design.md#what-changed-since-design-v2-2026-12-11)
@@ -285,7 +290,7 @@ leaves from JRT imports. Three are utilities. The fourth is `datamodel.attribute
 | Module | Existing checks | Later work |
 |---|---|---|
 | [Registry](../src/jrt/utils/registry.py) | [Registration and replacement](../tests/utils/test_registry.py), [discovery and lookup](../tests/utils/test_registry_discovery.py), [resolution and builds](../tests/utils/test_registry_build.py) | Exercise application registries with their real factories. |
-| [Schema](../src/jrt/utils/schema.py) | [Nested validation, rule ownership and diagnostics](../tests/utils/test_schema.py) | Exercise component validation in M02. |
+| [Schema](../src/jrt/utils/schema.py) | [Nested validation, rule ownership and diagnostics](../tests/utils/test_schema.py) and [component options](../tests/experiment/test_validation.py) | Verify value constraints with each new registration. |
 | [Hashing](../src/jrt/utils/hashing.py) | [Configuration fingerprints and file digests](../tests/utils/test_hashing.py) | Check ordered semantics and separate snapshot, partition and mapping identities in M04–M06. |
 
 Defer `utils/parallel.py` until a CPU workload shows BLAS thread contention.
@@ -348,6 +353,56 @@ its own evidence. None is an extra prerequisite for M00.
 | Layer 5 research | The researcher owns project-specific evidence. The [external reproduction](jrt-v3-design.md#87-external-reproduction) has its own scope outside the 64 cases. |
 
 ## 5. Testing, by kind
+
+### M02 verification on 2026-12-28
+
+**Tier 1 · Run `2026-12-28-m02`.** Started at `7c9ca16` with the uncommitted
+M00 and M01 work. The baseline passed all 341 tests. Installed the
+[approved validator](jrt-v3-design.md#configuration-stages) in Conda
+`jrt`. The [transcript](evidence/2026-12-28-m02/transcript.txt) records
+the environment, failures, checks, controls and file digests.
+
+| Case | Expected and observed |
+|---|---|
+| CFG-01 | All eight [named studies](jrt-v3/Specifications/JRT-v3-phase-2-examples.yaml) passed static validation using [controlled registrations](../tests/experiment/conftest.py). The [reports](evidence/2026-12-28-m02/resolution.json) retain each request key and all 122 selected entries by path. Role, answer, monitor and batch-count controls caught mismatches. |
+| CFG-02 | All 15 [independent edits](evidence/2026-12-28-m02/configuration-variants.csv) failed the Draft 2020-12 schema and returned `CONFIG_SHAPE` at the field or containing rule. Canonicalisation also caught the two-budget trainer alias and the alias missing multiple-model updates. |
+| CFG-03 | [Source selection](../tests/experiment/test_source.py) recovered the housing QR declaration. Duplicate keys and document names, ambiguous selection and an unknown name raised `CONFIG_SOURCE` before construction. |
+| CFG-04 | The registered Adam signature rejected `learning_rae` with `REGISTRY_OPTION` and named `learning_rate`. An independent activation typo was also reported. |
+| CFG-05 | [Compatibility checks](../tests/experiment/test_validation.py) rejected a nonlinear model with QR, an unknown RMSE answer and an energy estimator with ordinary MSE. Each reached `INCOMPATIBLE` after successful registration and shape checks. |
+| CFG-06 | Repeated validation, inspection and the Python declaration agreed. Zero builds, observation opens, draws or logger starts. Nested and root aliases preserved effective options. Binding and actual precision await preparation. |
+
+**Failures and repairs.** Plain safe YAML loading silently overwrote a
+duplicate key. The parser now checks original keys and locations before
+conversion. A later control exposed a missing parent path and a malformed
+integer escaping as a raw exception. Both now give structured source errors.
+The schema alone accepted registry typos and incompatible pairs.
+The resolver now checks declared registry children and list entries.
+A test monitor in an update schedule and an unregistered top-level
+schedule each slipped through earlier versions. Both are now rejected.
+
+The [width edit and registration checks](../tests/experiment/test_validation.py)
+preserved the original after a valid and a rejected edit. Replacing a
+child with identical defaults changed live entry identity. A future
+preparation must revalidate before executing. The [evidence registry](../src/jrt/problem/__init__.py)
+implements `observed_samples`. Without test registrations, all eight
+studies report unavailable components. No data binding, fitting or
+device execution was attempted. Source location rules remain open.
+
+| Verification | Working checkout | Fresh local clone with M00–M02 applied |
+|---|---:|---:|
+| Layers 0, 1 and 4 | 341, 1, 53 | 341, 1, 53 |
+| Full suite | 395 | 395 |
+| [Offline wheel](../CONTRIBUTING.md#check-the-wheel) | Built in clone | 395 |
+
+The three collections partitioned all 395 test IDs. No final failures,
+skips or expected failures. All 20 Python files matched and loaded from
+the wheel. The schema matched the reference byte for byte and worked
+outside the checkout. A fresh dependency installation remains separate.
+
+| Evidence | Pass | Fail | Blocked | Unrun |
+|---|---:|---:|---:|---:|
+| [Implementation cases](evidence/2026-12-28-m02/acceptance-ledger.csv) | 10 including ARC-01 and KEY-01–03 | 0 | 0 | 54 |
+| [CFG-02 variants](evidence/2026-12-28-m02/configuration-variants.csv) | 15 | 0 | 0 | 0 |
 
 ### M01 verification on 2026-12-28
 

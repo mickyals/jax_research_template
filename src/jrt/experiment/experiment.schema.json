@@ -1,0 +1,635 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "JRT v3 · Phase 2 experiment document",
+  "description": "Proposed structural contract for one experiment. Apply to each parsed YAML document independently, then validate registry options, names, semantics and data bindings.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": "3.0-draft.2"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295
+    },
+    "precision": {
+      "enum": [
+        "float32",
+        "float64"
+      ]
+    },
+    "tier": {
+      "enum": [
+        1,
+        2,
+        3
+      ]
+    },
+    "data": {
+      "$ref": "#/$defs/data"
+    },
+    "problem": {
+      "$ref": "#/$defs/problem"
+    },
+    "representation": {
+      "$ref": "#/$defs/representation"
+    },
+    "algorithm": {
+      "$ref": "#/$defs/algorithm"
+    },
+    "evaluation": {
+      "$ref": "#/$defs/evaluation"
+    },
+    "monitor": {
+      "$ref": "#/$defs/monitor"
+    }
+  },
+  "required": [
+    "schema_version",
+    "name",
+    "seed",
+    "precision",
+    "tier",
+    "data",
+    "problem",
+    "representation",
+    "algorithm",
+    "evaluation"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "selector": {
+      "type": "object",
+      "properties": {
+        "_target_": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "_target_"
+      ],
+      "additionalProperties": true,
+      "description": "Options are resolved by the corresponding JRT registry. Only declared component slots recurse."
+    },
+    "data": {
+      "type": "object",
+      "properties": {
+        "dataset": {
+          "$ref": "#/$defs/selector"
+        },
+        "split": {
+          "$ref": "#/$defs/selector"
+        },
+        "batch_size": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "bindings": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          }
+        },
+        "sampler": {
+          "$ref": "#/$defs/selector"
+        }
+      },
+      "required": [
+        "dataset",
+        "split",
+        "batch_size"
+      ],
+      "additionalProperties": false
+    },
+    "request": {
+      "type": "object",
+      "properties": {
+        "quantity": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "key": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "estimand": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "measure": {
+          "$ref": "#/$defs/selector"
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        }
+      },
+      "required": [
+        "quantity",
+        "key",
+        "estimand"
+      ],
+      "additionalProperties": false
+    },
+    "problem": {
+      "type": "object",
+      "properties": {
+        "evidence": {
+          "$ref": "#/$defs/selector"
+        },
+        "requests": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/request"
+          }
+        },
+        "constraints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/selector"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "evidence",
+        "requests"
+      ],
+      "additionalProperties": false
+    },
+    "representation": {
+      "type": "object",
+      "properties": {
+        "inputs": {
+          "$ref": "#/$defs/selector"
+        },
+        "targets": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/selector"
+          }
+        }
+      },
+      "required": [
+        "inputs"
+      ],
+      "additionalProperties": false
+    },
+    "lossCost": {
+      "type": "object",
+      "properties": {
+        "loss": {
+          "$ref": "#/$defs/selector"
+        },
+        "penalties": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/selector"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "loss"
+      ],
+      "additionalProperties": false
+    },
+    "cost": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/selector"
+        },
+        {
+          "$ref": "#/$defs/lossCost"
+        }
+      ]
+    },
+    "checkpoint": {
+      "type": "object",
+      "properties": {
+        "every_steps": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "monitor": {
+          "type": "string",
+          "pattern": "^val/[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "mode": {
+          "enum": [
+            "min",
+            "max"
+          ]
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "minProperties": 1,
+      "dependentRequired": {
+        "mode": [
+          "monitor"
+        ],
+        "monitor": [
+          "mode"
+        ]
+      }
+    },
+    "update": {
+      "type": "object",
+      "properties": {
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            },
+            "filter": {
+              "$ref": "#/$defs/selector"
+            }
+          },
+          "required": [
+            "model"
+          ],
+          "additionalProperties": false
+        },
+        "optimiser": {
+          "$ref": "#/$defs/selector"
+        },
+        "schedule": {
+          "$ref": "#/$defs/selector"
+        }
+      },
+      "required": [
+        "parameters",
+        "optimiser"
+      ],
+      "additionalProperties": false
+    },
+    "trainer": {
+      "type": "object",
+      "properties": {
+        "_target_": {
+          "const": "trainer"
+        },
+        "module": {
+          "$ref": "#/$defs/selector"
+        },
+        "estimator": {
+          "$ref": "#/$defs/selector"
+        },
+        "optimiser": {
+          "$ref": "#/$defs/selector"
+        },
+        "schedule": {
+          "$ref": "#/$defs/selector"
+        },
+        "updates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/update"
+          },
+          "minItems": 1
+        },
+        "max_steps": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "max_epochs": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "validate_every_steps": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "checkpoint": {
+          "$ref": "#/$defs/checkpoint"
+        },
+        "early_stopping": {
+          "$ref": "#/$defs/selector"
+        }
+      },
+      "required": [
+        "_target_",
+        "module"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "max_steps"
+              ]
+            },
+            {
+              "required": [
+                "max_epochs"
+              ]
+            }
+          ]
+        },
+        {
+          "oneOf": [
+            {
+              "required": [
+                "optimiser"
+              ]
+            },
+            {
+              "required": [
+                "updates"
+              ]
+            }
+          ]
+        }
+      ],
+      "dependentRequired": {
+        "schedule": [
+          "optimiser"
+        ]
+      }
+    },
+    "direct": {
+      "type": "object",
+      "properties": {
+        "_target_": {
+          "const": "least_squares"
+        },
+        "solver": {
+          "enum": [
+            "qr",
+            "normal_equations"
+          ]
+        }
+      },
+      "required": [
+        "_target_"
+      ],
+      "additionalProperties": false
+    },
+    "procedure": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/trainer"
+        },
+        {
+          "$ref": "#/$defs/direct"
+        },
+        {
+          "allOf": [
+            {
+              "$ref": "#/$defs/selector"
+            },
+            {
+              "properties": {
+                "_target_": {
+                  "not": {
+                    "enum": [
+                      "trainer",
+                      "least_squares"
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "algorithm": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "$ref": "#/$defs/selector"
+        },
+        "models": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/selector"
+          }
+        },
+        "cost": {
+          "$ref": "#/$defs/cost"
+        },
+        "costs": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/cost"
+          }
+        },
+        "procedure": {
+          "$ref": "#/$defs/procedure"
+        }
+      },
+      "required": [
+        "procedure"
+      ],
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "oneOf": [
+            {
+              "required": [
+                "model"
+              ]
+            },
+            {
+              "required": [
+                "models"
+              ]
+            }
+          ]
+        },
+        {
+          "oneOf": [
+            {
+              "required": [
+                "cost"
+              ]
+            },
+            {
+              "required": [
+                "costs"
+              ]
+            }
+          ]
+        },
+        {
+          "if": {
+            "required": [
+              "models"
+            ],
+            "properties": {
+              "procedure": {
+                "properties": {
+                  "_target_": {
+                    "const": "trainer"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "procedure": {
+                "required": [
+                  "updates"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "procedure": {
+                "properties": {
+                  "_target_": {
+                    "const": "least_squares"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "model",
+              "cost"
+            ]
+          }
+        }
+      ]
+    },
+    "metric": {
+      "type": "object",
+      "properties": {
+        "answer": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+        },
+        "metric": {
+          "$ref": "#/$defs/selector"
+        }
+      },
+      "required": [
+        "answer",
+        "metric"
+      ],
+      "additionalProperties": false
+    },
+    "evaluation": {
+      "type": "object",
+      "properties": {
+        "split": {
+          "enum": [
+            "train",
+            "validation",
+            "test"
+          ]
+        },
+        "metrics": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/metric"
+          }
+        },
+        "draws": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sampler": {
+          "$ref": "#/$defs/selector"
+        }
+      },
+      "required": [
+        "split",
+        "metrics"
+      ],
+      "additionalProperties": false,
+      "dependentRequired": {
+        "sampler": [
+          "draws"
+        ]
+      }
+    },
+    "monitor": {
+      "type": "object",
+      "properties": {
+        "callbacks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/selector"
+          },
+          "minItems": 1
+        },
+        "loggers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/selector"
+          },
+          "minItems": 1
+        },
+        "figures": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/selector"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "minProperties": 1
+    }
+  }
+}

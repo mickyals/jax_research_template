@@ -1,0 +1,265 @@
+{
+  "run": "2026-12-28-m02",
+  "registrations": "tests/experiment/conftest.py and observed_samples from jrt.problem.evidence_registry()",
+  "studies": [
+    {
+      "document": "housing_linear",
+      "request_keys": {
+        "prediction": [
+          "house_id"
+        ]
+      },
+      "resolved": {
+        "/data/dataset": "housing",
+        "/data/split": "random",
+        "/problem/evidence": "paired",
+        "/problem/requests/prediction/measure": "uniform_items",
+        "/representation/inputs": "vector",
+        "/representation/targets/prediction": "identity",
+        "/algorithm/model": "linear",
+        "/algorithm/cost": "empirical_risk",
+        "/algorithm/cost/loss": "mse",
+        "/algorithm/procedure": "least_squares",
+        "/evaluation/metrics/rmse/metric": "rmse",
+        "/evaluation/metrics/mae/metric": "mae"
+      },
+      "deferred": [
+        "/data",
+        "/precision"
+      ],
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "document": "housing_mlp",
+      "request_keys": {
+        "prediction": [
+          "house_id"
+        ]
+      },
+      "resolved": {
+        "/data/dataset": "housing",
+        "/data/split": "random",
+        "/problem/evidence": "paired",
+        "/problem/requests/prediction/measure": "uniform_items",
+        "/representation/inputs": "vector",
+        "/representation/targets/prediction": "standardize",
+        "/algorithm/model": "mlp",
+        "/algorithm/model/activation": "gelu",
+        "/algorithm/cost": "empirical_risk",
+        "/algorithm/cost/loss": "mse",
+        "/algorithm/procedure": "trainer",
+        "/algorithm/procedure/module": "supervised",
+        "/algorithm/procedure/optimiser": "adam",
+        "/evaluation/metrics/rmse/metric": "rmse",
+        "/evaluation/metrics/mae/metric": "mae"
+      },
+      "deferred": [
+        "/data",
+        "/precision"
+      ],
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "document": "digit_probabilities",
+      "request_keys": {
+        "prediction": [
+          "digit_id"
+        ]
+      },
+      "resolved": {
+        "/data/dataset": "digits",
+        "/data/split": "catalogue",
+        "/problem/evidence": "paired",
+        "/problem/requests/prediction/measure": "uniform_items",
+        "/representation/inputs": "grid",
+        "/representation/targets/prediction": "class_index",
+        "/algorithm/model": "cnn",
+        "/algorithm/cost": "empirical_risk",
+        "/algorithm/cost/loss": "cross_entropy_logits",
+        "/algorithm/procedure": "trainer",
+        "/algorithm/procedure/module": "supervised",
+        "/algorithm/procedure/optimiser": "adam",
+        "/evaluation/metrics/accuracy/metric": "accuracy",
+        "/evaluation/metrics/negative_log_likelihood/metric": "negative_log_likelihood"
+      },
+      "deferred": [
+        "/data",
+        "/precision"
+      ],
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "document": "station_forecast",
+      "request_keys": {
+        "prediction": [
+          "station_id",
+          "issue_time",
+          "valid_time"
+        ]
+      },
+      "resolved": {
+        "/data/dataset": "weather_archive",
+        "/data/split": "chronological",
+        "/problem/evidence": "forecast_history",
+        "/problem/requests/prediction/measure": "uniform_station",
+        "/representation/inputs": "station_graph",
+        "/representation/inputs/edges": "nearest_neighbours",
+        "/representation/targets/prediction": "node_scalar",
+        "/algorithm/model": "temporal_gnn",
+        "/algorithm/cost": "empirical_risk",
+        "/algorithm/cost/loss": "mse",
+        "/algorithm/procedure": "trainer",
+        "/algorithm/procedure/module": "supervised",
+        "/algorithm/procedure/optimiser": "adam",
+        "/evaluation/metrics/rmse/metric": "rmse"
+      },
+      "deferred": [
+        "/data",
+        "/precision"
+      ],
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "document": "forward_heat",
+      "request_keys": {
+        "field": [
+          "system_id",
+          "x",
+          "t"
+        ]
+      },
+      "resolved": {
+        "/data/dataset": "unit_heat",
+        "/data/split": "catalogue",
+        "/data/sampler": "stratified",
+        "/problem/evidence": "heat_observations",
+        "/problem/requests/field/measure": "uniform_items",
+        "/problem/constraints/0": "heat_1d",
+        "/representation/inputs": "coordinates",
+        "/representation/targets/field": "identity",
+        "/algorithm/model": "mlp",
+        "/algorithm/model/activation": "tanh",
+        "/algorithm/cost": "constrained_residual",
+        "/algorithm/procedure": "trainer",
+        "/algorithm/procedure/module": "gradient",
+        "/algorithm/procedure/optimiser": "adam",
+        "/algorithm/procedure/estimator": "residual_mean",
+        "/algorithm/procedure/estimator/sampler": "uniform_interior",
+        "/evaluation/metrics/field_rmse/metric": "field_rmse"
+      },
+      "deferred": [
+        "/data",
+        "/precision"
+      ],
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "document": "inverse_heat",
+      "request_keys": {
+        "field": [
+          "system_id",
+          "x",
+          "t"
+        ],
+        "coefficient": [
+          "system_id"
+        ]
+      },
+      "resolved": {
+        "/data/dataset": "unit_heat",
+        "/data/split": "catalogue",
+        "/data/sampler": "stratified",
+        "/problem/evidence": "heat_observations",
+        "/problem/requests/field/measure": "uniform_items",
+        "/problem/constraints/0": "heat_1d",
+        "/representation/inputs": "coordinates",
+        "/representation/targets/field": "identity",
+        "/algorithm/model": "heat_model",
+        "/algorithm/model/field": "mlp",
+        "/algorithm/model/field/activation": "tanh",
+        "/algorithm/model/coefficient": "positive_scalar",
+        "/algorithm/cost": "constrained_residual",
+        "/algorithm/procedure": "trainer",
+        "/algorithm/procedure/module": "gradient",
+        "/algorithm/procedure/optimiser": "adam",
+        "/algorithm/procedure/estimator": "residual_mean",
+        "/algorithm/procedure/estimator/sampler": "uniform_interior",
+        "/evaluation/metrics/field_rmse/metric": "field_rmse",
+        "/evaluation/metrics/coefficient_error/metric": "coefficient_error"
+      },
+      "deferred": [
+        "/data",
+        "/precision"
+      ],
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "document": "digit_generation",
+      "request_keys": {
+        "draw": [
+          "draw_id"
+        ]
+      },
+      "resolved": {
+        "/data/dataset": "digits",
+        "/data/split": "catalogue",
+        "/problem/evidence": "observed_samples",
+        "/representation/inputs": "vector",
+        "/algorithm/models/generator": "mlp_generator",
+        "/algorithm/models/discriminator": "mlp_discriminator",
+        "/algorithm/costs/generator": "non_saturating_generator",
+        "/algorithm/costs/discriminator": "logistic_discriminator",
+        "/algorithm/procedure": "trainer",
+        "/algorithm/procedure/module": "adversarial",
+        "/algorithm/procedure/module/noise": "standard_normal",
+        "/algorithm/procedure/updates/0/optimiser": "adam",
+        "/algorithm/procedure/updates/1/optimiser": "adam",
+        "/evaluation/metrics/mean_pixel_discrepancy/metric": "mean_pixel_discrepancy"
+      },
+      "deferred": [
+        "/data",
+        "/precision"
+      ],
+      "errors": [],
+      "warnings": []
+    },
+    {
+      "document": "point_generation",
+      "request_keys": {
+        "draw": [
+          "draw_id"
+        ]
+      },
+      "resolved": {
+        "/data/dataset": "bounded_points",
+        "/data/split": "catalogue",
+        "/problem/evidence": "observed_samples",
+        "/problem/constraints/0": "bounded_domain",
+        "/representation/inputs": "vector",
+        "/algorithm/model": "energy_mlp",
+        "/algorithm/model/activation": "tanh",
+        "/algorithm/cost": "energy_likelihood",
+        "/algorithm/procedure": "trainer",
+        "/algorithm/procedure/module": "gradient",
+        "/algorithm/procedure/optimiser": "adam",
+        "/algorithm/procedure/estimator": "persistent_negative_phase",
+        "/algorithm/procedure/estimator/sampler": "langevin",
+        "/evaluation/metrics/mean_vector_error/metric": "mean_vector_error",
+        "/evaluation/metrics/covariance_error/metric": "covariance_error",
+        "/evaluation/sampler": "langevin"
+      },
+      "deferred": [
+        "/data",
+        "/precision"
+      ],
+      "errors": [],
+      "warnings": []
+    }
+  ]
+}

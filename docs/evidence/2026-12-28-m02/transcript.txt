@@ -1,0 +1,217 @@
+JRT M02   2026-12-28-m02   Tier 1   Linux x86-64
+Command excerpts and controlled comparisons. Conda jrt, Python 3.12.16,
+PyYAML 6.0.5, pytest 9.2.0, setuptools 84.2.1.
+PYTHONDONTWRITEBYTECODE=1 and PYTEST_ADDOPTS="-p no:cacheprovider".
+No changes to scientific settings, fixture documents or the reference schema.
+
+Starting checkout
+$ git rev-parse HEAD
+7c9ca1640ef3dd4d14b629de7110baa47eb9d736
+v3-layer0, two commits ahead of origin/v3-layer0. No staged changes.
+Pre-existing working files (M00 and reviewed M01), SHA-256:
+d62bcb26eeacf35144da797cf73525b808c3f7d0e52d1eeef40c961f9616e235  CONTRIBUTING.md
+c4d833b2ce7b9fa307edf7197d271f6cf84e898d2d4fe6091eb7a7bd1d5900cf  docs/build-map.md
+fc9187112e9cbb215f94e9059283affd47b957dbce239823dfb4e88a70da4bd7  docs/datamodel-guide.md
+b91eacddcc78d64d52fd9553a5ff4710768700b837840b090d401298c3a0a528  docs/guides/datamodel.md
+ebea468ee2a1f9857f43c065fe445d98ed9932442fd9f998b6953cd498b0b44f  docs/jrt-v3-design.md
+6c767b3109ba0a759a723cf54498d6ada12a39715517cbe98fafa61bedb618b7  src/jrt/datamodel/access.py
+23eeecb5b1e2d5c5664359e96f6d74e316bfad23211dbfa58e7572e718e7c6ca  src/jrt/datamodel/dataset.py
+524cf071b4e88988441a34a95b4691b7c32937d107dee206f13dead640cee037  src/jrt/datamodel/network.py
+719825016b8eb3a193bda843e0542ccb640610c01a3954e3d71c3f7aaf73c35e  tests/architecture.py
+250ad766cdc55c08bb93093c5885bd5ef1a6bd2f5c8ee49f51db333d136ac888  tests/conftest.py
+b325a617dbdc79543db65efa42a18c17bb161fceb6d8dbd9b291c51efcd9f2f7  tests/datamodel/test_access.py
+da0cb6543401d646c1c82ab61abde675205a81e75ec43a74f6fc4559f24e6fcb  tests/datamodel/test_network.py
+25ddcca11b7ea7021c8464a90f983504d057b1efd75d107d50212aab13e5bddf  tests/test_layers.py
+3e35d441c7d1ec7c14cca0efd6ccaa9a5f2d482470c8f764ac906e764de287ff  docs/evidence/2026-12-28-m00/acceptance-ledger.csv
+f24a644b2732c239199b41cdf0ad2422377e709d618e2448a207c2238efac8ff  docs/evidence/2026-12-28-m00/configuration-variants.csv
+204682e21aca8c79c417e12d5224546dee604ba4de0a56f2471719616a6a2d81  docs/evidence/2026-12-28-m00/transcript.txt
+123b3fbcc15e7e49d52f9c1de858f1040aee9fd2705977aae794364dca1dcf80  docs/evidence/2026-12-28-m01/acceptance-ledger.csv
+f24a644b2732c239199b41cdf0ad2422377e709d618e2448a207c2238efac8ff  docs/evidence/2026-12-28-m01/configuration-variants.csv
+615e0603ee31b8b1b07b36be2ccf3618ac8ea10e51d9121d0883c41147dfa2d5  docs/evidence/2026-12-28-m01/transcript.txt
+4b63af5b6f07000456599c7ed89b2757c24061f290f0da168b35a13013c4f2a6  tests/acceptance/test_arc_01.py
+
+$ python -m pip check
+No broken requirements found.
+$ python tests/architecture.py
+Direct package imports within JRT: 0 used, 41 permitted
+$ python -m pytest --layer 0 -q -rs
+341 passed in 2.32s
+$ python -m pytest -q -rs
+341 passed in 2.37s
+
+Dependency decision
+jsonschema absent initially. Owner approved the pin and installation.
+$ python -m pip install --disable-pip-version-check --only-binary=:all: 'jsonschema==4.26.0'
+Successfully installed attrs-26.1.0 jsonschema-4.26.0 jsonschema-specifications-2025.9.1 referencing-0.37.0 rpds-py-2026.12.2 typing-extensions-4.16.0
+Refreshed the existing editable JRT metadata after changing pyproject.toml.
+$ python -m pip install --no-deps --no-index --no-build-isolation -e .
+$ python -m pip check
+No broken requirements found.
+Installed JRT now requires PyYAML==6.0.5, jsonschema==4.26.0 and
+pytest==9.2.0 for the test extra.
+
+First checks and intermediate failures
+Plain yaml.safe_load_all recovered eight names. yaml.safe_load on
+"name: intended\nname: overwritten" returned {'name': 'overwritten'}.
+$ python -m pytest tests/experiment/test_source.py -q -rs
+First collection: ModuleNotFoundError: No module named 'jrt.experiment'
+After selection and snapshot implementation: 8 passed.
+Selected housing_linear with solver qr. Adding another housing_linear
+at the end gave CONFIG_SOURCE /name before dataset construction.
+A missing name, omitted selection and duplicate mapping key failed at
+parse time. The nested duplicate now reports /monitor/loggers/0/token.
+
+$ python -m pytest -q tests/experiment/test_structure.py -x
+The reference bytes matched. NEG-01 initially failed because validate was absent.
+After the shape check, all 24 source and structure tests passed.
+$ python -m pytest tests/experiment/test_validation.py -q --tb=line
+17 failed, 1 passed with structure only. No deferred stage, signature
+diagnostics or compatibility rejection. With registry resolution and
+compatibility enabled, all 42 tests then present in Layer 4 passed.
+
+Additional controls, run via python -m pytest --layer 4 -q -rs --tb=short
+6 failed, 43 passed. First differences:
+- Missing parent segments in duplicate-key diagnostic.
+- Explicit malformed !!int escaped as ValueError.
+- Singular default model and cost roles absent from the report.
+- A test monitor in updates/1/schedule passed validation.
+- Redaction hid the entire request named token_count.
+- Integer penalties escaped as TypeError during iteration.
+After repair: 49 passed. Two further controls failed when the procedure
+had no registry link for schedule and when identical options obscured a
+replaced child entry. Resolved the schema slot explicitly and compared
+live entries independently of options. Layer 4 then passed 52 tests.
+Added the guide test and strengthened checks for registry writes and builds.
+
+Resolution reports and diagnostics
+Used Experiment.from_config on each selected name with the controlled
+Registry objects from tests/experiment/conftest.py. For each example
+compared the snapshot with the safe-loaded fixture and checked each
+source selector against the selected entries in resolution.json.
+Checked the original shape independently with Draft202012Validator.
+Repeated validation and describe agreed. With production entries alone
+the examples reported unavailable selectors, as required at this stage.
+Applied each variant to a fresh document. The structural failures below
+were also checked with the reference validator before JRT validation.
+housing_linear 12 selectors, 0 errors, 2 deferred
+housing_mlp 15 selectors, 0 errors, 2 deferred
+digit_probabilities 14 selectors, 0 errors, 2 deferred
+station_forecast 14 selectors, 0 errors, 2 deferred
+forward_heat 17 selectors, 0 errors, 2 deferred
+inverse_heat 20 selectors, 0 errors, 2 deferred
+digit_generation 14 selectors, 0 errors, 2 deferred
+point_generation 16 selectors, 0 errors, 2 deferred
+canonical names 64 selectors 122
+side effects Counter({'builds': 0, 'opens': 0, 'draws': 0, 'loggers': 0})
+NEG-01 CONFIG_SHAPE /typo Unknown field.
+NEG-02 CONFIG_SHAPE /precision Failed schema rule enum.
+NEG-03 CONFIG_SHAPE /data/batch_size Failed schema rule minimum.
+NEG-04 CONFIG_SHAPE /algorithm Failed schema rule oneOf.
+NEG-05 CONFIG_SHAPE /algorithm/procedure/optimiser Unknown field.
+NEG-06 CONFIG_SHAPE /problem/requests/prediction/key Failed schema rule uniqueItems.
+NEG-07 CONFIG_SHAPE /algorithm/procedure Failed schema rule oneOf.
+NEG-08 CONFIG_SHAPE /algorithm/procedure/max_epochs Failed schema rule minimum.
+NEG-09 CONFIG_SHAPE /algorithm/procedure/module Failed schema rule required.
+NEG-10 CONFIG_SHAPE /algorithm/procedure/checkpoint Failed schema rule dependentRequired.
+NEG-11 CONFIG_SHAPE /algorithm/procedure/checkpoint/monitor Failed schema rule pattern.
+NEG-12 CONFIG_SHAPE /evaluation/metrics Failed schema rule minProperties.
+NEG-13 CONFIG_SHAPE /algorithm Failed schema rule oneOf.
+NEG-14 CONFIG_SHAPE /algorithm/procedure Failed schema rule oneOf.
+NEG-15 CONFIG_SHAPE /evaluation/draws Failed schema rule minimum.
+typo REGISTRY_OPTION /algorithm/procedure/optimiser/learning_rae Valid options are learning_rate
+typo REGISTRY_OPTION /algorithm/procedure/optimiser/learning_rate Valid options are learning_rate
+alias CONFIG_SHAPE /algorithm/procedure Supply exactly one of /algorithm/procedure/max_steps, /algorithm/procedure/max_epochs.
+mlp INCOMPATIBLE /algorithm/model Choose a linear model or a compatible fitting procedure.
+rmse INCOMPATIBLE /evaluation/metrics/rmse/answer Select a declared answer.
+cost INCOMPATIBLE /algorithm/cost Match the estimator to the criterion.
+Counter({'unrun': 54, 'pass': 10}) Counter({'pass': 15})
+
+Independent input checks
+For each of the 627 child positions across eight documents, independently
+substituted each of null, [], {}, false, 0 and the empty string.
+48 source errors and 3,714 reports, including 2,596 shape errors.
+No uncaught exceptions or differences from the Draft 2020-12 structural
+result among parsed documents. This comparison covers shape only.
+
+Working checkout after implementation
+$ python -m pip check
+$ python tests/architecture.py
+$ python -m pytest --layer N --collect-only -q   (N = 0, 1, 4)
+$ python -m pytest --collect-only -q
+No broken requirements found.
+Layer  Depth  Module
+    -      0  jrt
+    0      0  jrt.datamodel.attribute
+    0      0  jrt.datamodel._display
+    4      0  jrt.experiment.config
+    1      0  jrt.representation
+    0      0  jrt.utils.registry
+    0      0  jrt.utils.schema
+    0      0  jrt.utils
+    0      0  jrt.utils.hashing
+    0      1  jrt.datamodel.spatial
+    0      1  jrt.datamodel.table
+    4      1  jrt.experiment.compatibility
+    1      1  jrt.problem
+    0      2  jrt.datamodel.network
+    4      2  jrt.experiment.resolution
+    0      3  jrt.datamodel.access
+    4      3  jrt.experiment.validation
+    0      4  jrt.datamodel.dataset
+    4      4  jrt.experiment
+    0      5  jrt.datamodel
+Direct package imports within JRT: 3 used, 41 permitted
+External projects may import all 12 library packages
+layer 0 341
+layer 1 1
+layer 4 53
+full collection matches union 395
+python -m pytest tests/experiment tests/problem -rs ============================== 54 passed in 4.58s ==============================
+python -m pytest --layer 0 -rs ============================= 341 passed in 2.07s ==============================
+python -m pytest --layer 1 -rs ============================== 1 passed in 0.04s ===============================
+python -m pytest --layer 4 -rs ============================== 53 passed in 5.00s ==============================
+python -m pytest -rs ============================= 395 passed in 8.34s ==============================
+All 341 original IDs retained. The layer sets were disjoint.
+The full and layer runs had no failures, skips or expected failures.
+
+Fresh local clone, clean at HEAD before applying the uncommitted changes
+Repeated the same guard, collection, layer and full checks in Conda jrt.
+python -m pytest tests/experiment tests/problem -rs ============================== 54 passed in 4.68s ==============================
+python -m pytest --layer 0 -rs ============================= 341 passed in 2.81s ==============================
+python -m pytest --layer 1 -rs ============================== 1 passed in 0.07s ===============================
+python -m pytest --layer 4 -rs ============================== 53 passed in 5.67s ==============================
+python -m pytest -rs ============================= 395 passed in 8.56s ==============================
+A separate run verified all 20 modules loaded from the clone (395 passed).
+$ python -m pip wheel --no-cache-dir --no-deps --no-build-isolation --no-index -w "$wheel_dir" .
+Built jrt-3.0.0.dev0-py3-none-any.whl. With python -I and that wheel first
+outside the checkout, a document containing only a name produced the nine
+missing-field issues. The packaged schema matched the reference byte for
+byte. Wheel metadata included the approved pin. Ran pytest against the
+wheel using -o pythonpath= -q -rs, following CONTRIBUTING.md.
+395 passed in 8.97s. All 20 Python files matched and loaded through the wheel.
+This verifies the package in the existing environment, not a clean install.
+
+Limits and next step
+Only observed_samples is due as a real registration. The other 63 names
+use test signatures and metadata. Source bindings, actual precision,
+construction, fitting and execution are unverified. M03 is the next host
+check when delegated. Dataset locators and unresolved study choices stay open.
+
+$ sha256sum pyproject.toml docs/jrt-v3/Specifications/JRT-v3-phase-2{.schema.json,-examples.yaml} src/jrt/{problem,representation}/__init__.py src/jrt/experiment/{*.py,*.schema.json} tests/{experiment,problem}/*.py docs/guides/experiment.md
+bb900f81fe61041b687c48b9bd54ab0945bb158a438089fd5755b40efcb13e14  pyproject.toml
+3c4d19f501fd603f9ae98173f7c8a58654b0b75f8953c88df2835af7288b5ed8  docs/jrt-v3/Specifications/JRT-v3-phase-2.schema.json
+3f0bf761487a275d84c5ff48fe0844ff16976eac3fa6f7cf363d56694b809d47  docs/jrt-v3/Specifications/JRT-v3-phase-2-examples.yaml
+739da6953b173b5b6aa766ad35b0b5450920879cf1ed20867be0b3fa7bb1a642  src/jrt/problem/__init__.py
+4febca8a856fbebbd1144548eaa771bfe40e7f6ce029fcee8d47afc85bf49975  src/jrt/representation/__init__.py
+2bcf667ee5e5d18fbe5247cde47a58807d5de241716b1ebd274f5650d51acfe2  src/jrt/experiment/__init__.py
+d25f869b99c8f0c80370483ba31ac2bab03ea7d032b046d30adc9d01a593878b  src/jrt/experiment/compatibility.py
+a9dfc1d1c2a72c789ae3f2b5499c4f55b1a5ba1da6393eb65c90918f16726aab  src/jrt/experiment/config.py
+7b5952fabeed166a554302179a63514ba09798eb6f3156e048e5d481dab20e53  src/jrt/experiment/resolution.py
+49485e98dcca9211c0f30bc33339638c6937c3215f9979ebe24b8fcffbe9dfad  src/jrt/experiment/validation.py
+3c4d19f501fd603f9ae98173f7c8a58654b0b75f8953c88df2835af7288b5ed8  src/jrt/experiment/experiment.schema.json
+d55a54a3d2d935300144e594eacf5b93f761c147eeed734ddc0c1f7598cd3233  tests/experiment/conftest.py
+656e4cfff06f1f2d95f9292478c350994585a8537b3484301dc98023359b4283  tests/experiment/test_source.py
+0aafe4f1f801842a66ebffccf5b6fa5ea25815f92ee6f22209fd54645665b592  tests/experiment/test_structure.py
+5521b9b9132645b2738b5ff36067f7e4b25f6ff87b18e54aa611acb76bd15c00  tests/experiment/test_validation.py
+3a25bb6e5e92259d4169cc794b349d33583fda7d8d4b8cfd5da6e693dd3d2715  tests/problem/test_evidence.py
+599171d9ba28cd2161d7d2beba21bd7a00ae1cb8a547ed798b59a6e7d9e97b89  docs/guides/experiment.md

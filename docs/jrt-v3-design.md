@@ -5,8 +5,9 @@ let a researcher answer that question by inspecting the observations, eligible
 evidence, requested answers and evaluation, then testing the change.
 
 **Reformulated 28 December 2026.** This is the agreed direction for the JAX
-Research Template. The checkout implements `utils` and `datamodel`. The other
-packages and experiment calls below describe work ahead. See the
+Research Template. The checkout implements `utils`, `datamodel` and static
+declarations in `problem`, `representation` and `experiment`. Preparation
+and execution remain planned. See the
 [current handoff](build-map.md#current-handoff) for acceptance evidence.
 
 - **Starting a study** — [Workflow](#the-research-workflow) · [What counts as an answer](#the-population-to-account-for) · [Configuration](#10-registry-and-configs)
@@ -30,6 +31,7 @@ implementation evidence.
 | Shape alone cannot identify an image or a fitted transform. | Start [representation](#72-views) with a mapping and a recovery test. Carry the fitted state needed for reuse. | Digit check, CLS-03, REG-03 |
 | A fixed seed applied to row numbers can move houses between splits. | Preserve [membership by logical key](#75-splits-and-fitted-statistics). Track occurrence order separately. | Repack the same 640 houses and compare the assigned keys |
 | Resolving selectors again after a notebook edit can change the executed study. | [Replace the immutable declaration](#notebook-experiments-and-explicit-replacement) for each variant. Keep registry replacement separate. | CFG-01–06, nested edits and invalid aliases |
+| Reimplementing the Draft 2020-12 rules in Python could diverge from the Phase 2 document. | Use the approved [JSON Schema validator](#configuration-stages) and package a byte-identical schema resource. Keep option validation with the registry owner. | CFG-02, all 15 mutations and the wheel resource check |
 | One sampler can hide a change in the population or numerical target. | Separate [observation, domain, model and evaluation draws](#76-virtual-points) with explicit laws and state. | HEAT-02–03, EBM-03–04, SAVE-04 |
 | The old normal equations sketch left loss scaling and the intercept ambiguous. | Start with [QR and a matching iterative fit](#83-fitting-and-using). Keep SVD for other numerical uses. | LIN-01–04, RUN-01 |
 | The original TrainerModule combined numerical updates, orchestration and persistence. | Use [NNX first](#84-models) for new numerical work, subject to compatibility checks. Separate a logical transition from the host loop. | STATE-01–02, GAN-01–03, EBM-01–02 |
@@ -399,7 +401,7 @@ or a small callable when a dedicated shared type would create a reverse import.
 
 ## 6. One run, end to end
 
-The planned entry point is `jrt.experiment.Experiment`. A declaration can
+The [declaration entry point](guides/experiment.md) is `jrt.experiment.Experiment`. A declaration can
 come from Python or a named YAML document. Both paths use the same validation
 and preparation. The [example configurations](jrt-v3/Specifications/JRT-v3-phase-2-examples.yaml)
 are design fixtures until their registered components exist.
@@ -879,8 +881,10 @@ record after sanitising sensitive information.
 
 Use the [Phase 2 schema](jrt-v3/Specifications/JRT-v3-phase-2.schema.json)
 as the single structural specification for version `3.0-draft.2`. The current
-Python helpers cover a different job. Validator choice and installation
-require approval. A Python declaration and a file should resolve to the same
+Python helpers cover a different job. On 28 December 2026 the researcher
+approved `jsonschema==4.26.0` and its installation in Conda `jrt`.
+The [resource test](../tests/experiment/test_structure.py) checks that
+the wheel carries exactly the agreed schema. A Python declaration and a file should resolve to the same
 scientific settings when they describe the same study.
 
 | Stage | Contract and discriminating failure |
@@ -1028,7 +1032,7 @@ from a file type would each need separate justification.
 
 Keep catalogue use free of optional data and numerical stacks. The
 [project metadata](../pyproject.toml) specifies Python 3.12+, PyYAML,
-a build backend and an optional test extra. Draft 2020-12 validation,
+jsonschema, a build backend and an optional test extra.
 JAX, Flax, Optax, Grain, plotting and storage backends need their own
 approved dependency choices before use. Preserve the intent to lock
 known-good versions, including transitive dependencies, from a verified

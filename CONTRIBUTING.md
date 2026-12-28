@@ -70,6 +70,8 @@ scope that covers the behaviour you changed.
 | Alias and replacement checks | `python -m pytest --layer 0 -k "alias or replace" -v` |
 | Documentation examples | `python -m pytest tests/test_documentation.py -q` |
 | Layer 0, including its import checks and examples | `python -m pytest --layer 0 -rs` |
+| Layer 1 evidence declarations | `python -m pytest --layer 1 -rs` |
+| Layer 4 experiment declarations and static validation | `python -m pytest --layer 4 -rs` |
 | All layers | `python -m pytest -rs` |
 
 A layer run selects exactly one level. Higher layers can call lower-level
@@ -133,8 +135,9 @@ The [documentation tests](tests/test_documentation.py) use Python's
 `doctest`. Use a `pycon` fence for a guide, with `>>>` for input,
 `...` for continuation lines and the exact expected output below.
 Leave a blank line before the closing fence. Each page starts fresh.
-Examples on the same page share a session. Add new guides and modules
-to the test lists when you want their examples checked.
+Examples on the same page share a session. Test higher-layer examples in
+the package that owns them. The [experiment guide check](tests/experiment/test_structure.py)
+keeps Layer 4 imports out of Layer 0.
 
 ### Make objects easy to inspect
 
@@ -259,3 +262,8 @@ PY
 Check that the printed path goes through the new wheel. This exercises the
 packaged library while the tests and architecture check still come from the
 checkout. Dependency installation in an empty environment is a separate check.
+
+The [Phase 2 schema](docs/jrt-v3/Specifications/JRT-v3-phase-2.schema.json)
+is authoritative. If an approved change revises it, refresh the packaged
+copy at `src/jrt/experiment/experiment.schema.json` from that file.
+The Layer 4 tests compare the bytes and validate the schema itself.

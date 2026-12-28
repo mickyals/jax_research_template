@@ -12,7 +12,8 @@ description and the choices for each study in its experiment configuration.
 
 **v3 is under development.** You can already validate nested configurations,
 choose functions or classes by name, fingerprint settings and files,
-[describe a dataset and read observations by key](docs/guides/datamodel.md).
+[read observations by key](docs/guides/datamodel.md) and
+[check an experiment declaration](docs/guides/experiment.md) before opening data.
 Whole-model YAML I/O, the JAX training pipeline and experiment runner are planned.
 
 | What you want to do | Where to work |
@@ -113,6 +114,7 @@ False
 |---|---|
 | Compare loss variants, inspect defaults or build nested components | [Registry guide](docs/guides/registry.md) |
 | Check configuration values and understand errors | [Schema guide](docs/guides/schema.md) |
+| Select a YAML document, inspect settings and check compatibility | [Study declarations](docs/guides/experiment.md) |
 | Organise a study and record what changed between runs | [Experiment guide](experiments/README.md) |
 | Describe, bind and check data | [Data model guide](docs/guides/datamodel.md) |
 | Extend JRT and test a change | [Contributing](CONTRIBUTING.md) |
