@@ -1,1889 +1,1124 @@
 # JRT v3 design
 
-**Describe a dataset once. Change the experiment through configuration.
-Register new research components where they are needed.**
+**What stays fixed when a researcher changes one part of a study?** JRT should
+let a researcher answer that question by inspecting the observations, eligible
+evidence, requested answers and evaluation, then testing the change.
 
-Start with [the research workflow](#the-research-workflow), the
-[shared vocabulary](datamodel-guide.md#vocabulary) and the
-[current handoff](build-map.md#current-handoff). The decision table
-records what has been settled. [Open questions](#15-open-questions)
-identify choices that examples and implementation sketches leave open.
+**Reformulated 28 December 2026.** This is the agreed direction for the JAX
+Research Template. The checkout implements `utils` and `datamodel`. The other
+packages, experiment calls and acceptance cases below describe work ahead.
+See the [current handoff](build-map.md#current-handoff) for the evidence.
 
-Design v3, 2026-12-15. It replaces `jrt-design.md` (v1 and v2, both 2026-12-11).
-This document describes the planned architecture. Check the [build map](build-map.md)
-for current implementation status and the [quick start](../README.md#try-a-custom-loss)
-for a working example. Code blocks below illustrate design choices.
-
-The [data model guide](datamodel-guide.md) describes the researcher's
-inputs and the guarantees to test. This document explains why they belong
-together and what passes between packages. The [build map](build-map.md)
-owns the implementation sequence, verification record and next behaviour.
-
-Each choice carries a status:
-
-- **Decided**: the user's choice, with the date.
-- **Proposed**: a recommendation, waiting for review.
-- **Open**: needs a decision; listed again in section 15.
-- **Deferred**: wanted later; v3 only keeps room for it.
+- **Starting a study** — [Workflow](#the-research-workflow) · [What counts as an answer](#the-population-to-account-for) · [Configuration](#10-registry-and-configs)
+- **Changing a component** — [Imports](#3-layers-and-the-tree) · [Responsibilities](#4-responsibilities-and-checks) · [Contracts](#5-contracts-between-packages) · [Execution](#6-one-run-end-to-end)
+- **Following an observation** — [Reading and representation](#7-from-observations-to-readings) · [Fitting and evaluation](#8-learning-and-evaluation) · [Plotting](#9-plotting) · [Records](#11-run-records)
+- **Maintaining JRT** — [Migration](#12-repository-plan) · [Build order](#13-build-order) · [Earlier findings](#14-known-issues) · [Numbered decisions and open questions](#15-open-questions)
 
 ## What changed since design v2 (2026-12-11)
 
-The [build map](build-map.md) tracks the active rebuild. Implementation and test results dated
-December 16 refer to the prototype. The design decisions and open questions carry forward.
+The original v3 design of 15 December replaced v1 and v2. The table below
+records the decisions of **28 December 2026** and the alternatives they resolve.
+The [earlier decisions](#earlier-decisions) retain their dates and original terms.
+Where choices changed, use the later decision. An agreed design still needs
+implementation evidence.
 
-| Change | Status |
+| Problem and alternative | Decision and consequence | Discriminating check |
+|---|---|---|
+| A second catalogue in the loader could assign different identities to the same journey. | Keep [Dataset and its bindings](#catalogue-ownership). Carry the source key through every exact mapping. | KEY-01–03, [network tests](../tests/datamodel/test_network.py) |
+| A repeated endpoint name forces every event to loop. Two endpoint values can legitimately coincide. | Require distinct roles by name for [M01](#structural-declarations). Keep the general constructor policy explicit in Q19. Retain directed and undirected trees. | Declaration failure, legal loop and invalid tree orientation |
+| A reader can drop the same station from both predictions and references. | Declare [the question and population](#the-population-to-account-for) before selecting a method. Check coverage independently in `evaluation`, outside ML. | FC-04–05 plus removal from both inputs |
+| Shape alone cannot identify an image or a fitted transform. | Start [representation](#72-views) with a mapping and a recovery test. Carry the fitted state needed for reuse. | Digit check, CLS-03, REG-03 |
+| A fixed seed applied to row numbers can move houses between splits. | Preserve [membership by logical key](#75-splits-and-fitted-statistics). Track occurrence order separately. | Repack the same 640 houses and compare the assigned keys |
+| Resolving selectors again after a notebook edit can change the executed study. | [Replace the immutable declaration](#notebook-experiments-and-explicit-replacement) for each variant. Keep registry replacement separate. | CFG-01–06, nested edits and invalid aliases |
+| One sampler can hide a change in the population or numerical target. | Separate [observation, domain, model and evaluation draws](#76-virtual-points) with explicit laws and state. | HEAT-02–03, EBM-03–04, SAVE-04 |
+| The old normal equations sketch left loss scaling and the intercept ambiguous. | Start with [QR and a matching iterative fit](#83-fitting-and-using). Keep SVD for other numerical uses. | LIN-01–04, RUN-01 |
+| The original TrainerModule combined numerical updates, orchestration and persistence. | Use [NNX first](#84-models) for new numerical work, subject to compatibility checks. Separate a logical transition from the host loop. | STATE-01–02, GAN-01–03, EBM-01–02 |
+| A runner importing ML would couple even a direct solve to training machinery. | Adopt the [Phase 1 boundaries](#3-layers-and-the-tree). A small adapter in `experiment` lets `run` execute ordinary callables. | ARC-01–02 and direct versus iterative jobs |
+| Reloading weights can give a good prediction while losing the next batch. | Distinguish [export, rerun, restart and exact continuation](#11-run-records). Keep selected and latest states independently accessible. | Original M1 rerun, SAVE-01–06 |
+| A fitted model can survive cleanup while the inputs needed to recreate its predictions disappear. | The researcher [chooses whether to retain predictions](#prediction-retention-and-recomputation). Show what can be recovered before the choice takes effect. | Keep the selected fit, then withdraw the original inputs or scoring references independently. |
+| The old plan required reproducing a historical cyclone implementation before new research. | Retire that requirement. [Precursors](#87-external-reproduction) is the researcher's first external use, with its own evidence. | The internal suite stands alone. Research results belong in the external study. |
+
+### How to read the specifications
+
+[General data model §§1–2](jrt-v3/Specifications/datamodel-v0.1.md) are frozen.
+[Framework p. 36](jrt-v3/JRT-v3-mathematical-framework.md#36-status-sources-and-open-choices)
+distinguishes the foundations from discussion models, derivations and examples.
+The [architecture update](jrt-v3/JRT-v3-architecture-update.md) and
+[decision index](jrt-v3/Specifications/DECISIONS.md) explain the proposed changes.
+Use this design for the decisions made after the review. The combined review
+and PDFs are reading copies.
+
+| Reference | Use |
 |---|---|
-| [Inspect declarations offline](datamodel-guide.md#inspecting-a-declaration). Expanding every MNIST column overwhelms the notebook. Show five attributes per distinct ordered schema and keep the complete Markdown report. Display the declared location and counts when supplied. Only a full check verifies row counts. [Inspection tests](../tests/datamodel/test_inspection.py) | Decided 2026-12-20 |
-| [Research workflow](#the-research-workflow). Supply the dataset description and location once. Configure readings, transformations, models, evaluation and figures. Extend the study with registered components. | Goal reaffirmed 2026-12-19 |
-| Use [attribute, axis, shape, rank and cardinality](datamodel-guide.md#vocabulary) consistently. A column can contain an entire array in each cell. | Decided 2026-12-19 |
-| [Attribute axes](#attribute-axes) belong to `Spec`. Each declared axis has a length. Derive shape and rank for one value, independently of item count. | Decided 2026-12-19, planned |
-| Use `axes` consistently. [Rename `Grid.dims`](#migrating-names-from-the-original-design) separately from introducing attribute axes. | Decided 2026-12-19, planned |
-| [Grid coordinates](#grid-axes-and-coordinates) are optional. Associate an axis with a collection of coordinate names, even for one name. Omit unassociated axes. | Decided 2026-12-19, planned |
-| [Grid axes](#grid-axes-and-coordinates) are ordered and unique within each grid. An axis needs no coordinate variable. | Decided 2026-12-19 |
-| [Where JRT starts](#where-jrt-starts) follows the researcher's initial exploration and preparation. Check this boundary when reviewing new behaviour. | Decided 2026-12-19 |
-| [Named structures](#structural-declarations) share item sets. `Model.structures` defaults to an empty read-only mapping. Custom declarations promise immutability. Views check their own requirements. | Decided 2026-12-19 |
-| [Trees](#trees) are undirected graphs with a connectivity and acyclicity guarantee. The researcher declares the guarantee. Verifying it needs data. | Decided 2026-12-19 |
-| [Stored graphs](#stored-graphs) use an ordered pair of endpoint names. Researchers choose weights. Self-loops and isolated nodes are valid. [Graph tests](../tests/datamodel/test_structure.py) cover declarations and catalogue references. Checking node IDs awaits data access. | Decided 2026-12-19 |
-| [Structural declarations](#structural-declarations) use a public abstract `Structure`. Each concrete child validates its named references against read-only mappings. `Graph` defaults to undirected. `Tree` specialises `Graph` (question 19). | Decided 2026-12-19 |
-| Source models describe intrinsic relationships. Record generated connectivity on the derived model. Experiments choose geometric priors. Reporting symmetries and assigning the edge-building step remain open (questions 5 and 16). | Decided 2026-12-19 |
-| [Item sets](datamodel-guide.md#51-item-sets) hold names. `Model` owns the spec and optional item-set mappings. Whenever item sets are declared, their union must cover exactly the catalogue ([tests](../tests/datamodel/test_model.py)). | Decided 2026-12-19 |
-| [Variable declarations](datamodel-guide.md#4-describing-one-variable-ten-questions) separate value type from item identity and geometry. Remove `StructuralRole`. Only `value_type` may be positional, so an old role cannot silently become a unit ([tests](../tests/datamodel/test_spec.py)). | Decided 2026-12-19 |
-| [Timing expressions](#catalogue-ownership) name their anchors directly. Remove `reference_time` and treat `t` as an ordinary name in declarations and queries. Keep `self` and `always_known`. | Decided 2026-12-19 |
-| [Catalogue ownership](#catalogue-ownership) keeps one frozen `Spec` per logical name. Accept complete field mappings and existing specs. Timing-only callers use `resolve_anchor_references()` ([tests](../tests/datamodel/test_model.py)). | Decided 2026-12-19 |
-| [E14](engineering.md#handing-work-to-another-developer) makes a clean checkout the handoff. The [build map](build-map.md#current-handoff) records the next observable behaviour, outstanding decisions and verification limits. | Decided 2026-12-18 |
-| Function contracts define the positional input order. Checking names alone can reverse a signed error. Reject mismatches before registration or replacement. Protect the whole write while collecting aliases and validating entries ([tests](../tests/utils/test_registry.py)). | Decided 2026-12-18 |
-| [Variable identity](datamodel-guide.md#4-describing-one-variable-ten-questions) distinguishes label types across specs and rejects labels that collide in one vocabulary. Normalise signed numerical zero in specs. Generic configuration hashing retains the supplied encoding ([tests](../tests/datamodel/test_spec.py)). | Decided 2026-12-18 |
-| The December 18 rule requiring an explicit reference clock for `t` was replaced by direct anchor lookup. | Superseded 2026-12-19 |
-| [`Spec`](datamodel-guide.md#4-describing-one-variable-ten-questions) validates one variable, stores canonical timing and keeps provenance descriptive. Numerical anchors govern normalisation and colour. `is_anchor` grants permission for time references. `to_dict()` exports a fresh mapping for the current catalogue. | Decided 2026-12-18 |
-| A quantitative variable can declare a positive finite [`period`](datamodel-guide.md#4-describing-one-variable-ten-questions) in its own unit. The period is independent of the sampled extent. Cyclic categories remain open (question 9). | Decided 2026-12-18 |
-| [Category membership and ordering](datamodel-guide.md#4-describing-one-variable-ten-questions) are separate. An explicit order supplies the permitted categories. A sorting direction can use declared or later observed labels. Experiments select subsets. | Decided 2026-12-18 |
-| Physical `bounds` constrain every declared endpoint of `data_range` and `display_range` independently (guide Q4). Min-max normalisation can use two distinct finite physical limits when `data_range` is absent. | Decided 2026-12-18 |
-| `Spec.unit` and `Spec.dtype` are independent optional strings. Omission means unspecified. The catalogue preserves declarations and leaves unit interpretation and precision enforcement to downstream code. | Decided 2026-12-18 |
-| The December 18 two-field constructor required both `ValueType` and `StructuralRole`. See the [migration table](#migrating-names-from-the-original-design) for current declarations. | Superseded 2026-12-19 |
-| Keep experimental roles out of variable specs. A [View](#72-views) can expose a position as a channel while the source catalogue still describes it as a position. | Decided 2026-12-18 |
-| Programmatically adding a derived variable means extending the catalogue with a spec and its provenance (guide Q9). Keep this separate from calculating availability across inputs (Q7). | Deferred 2026-12-18 |
-| [Catalogue availability](datamodel-guide.md#31-reading-the-model-as-a-catalogue-entry) answers what is known at a chosen point independently of ML roles. Preserve undetermined comparisons in the table. Feature eligibility is a separate question. | Decided 2026-12-18 |
-| [Availability anchors](datamodel-guide.md#4-describing-one-variable-ten-questions) require `is_anchor: true` and an explicit `available`. Reference permission is independent of position and timing. `self` names the owning variable. | Decided 2026-12-18 |
-| [Object displays](../CONTRIBUTING.md#make-objects-easy-to-inspect) use current state only. Inspecting a registry leaves pending imports alone. A schema shows one level at a time. | Decided 2026-12-18 |
-| A valid zero availability offset reduces to the bare anchor for equality and serialization (guide Q7). The coordinate specification carries its unit. | Decided 2026-12-18 |
-| Reserve `always_known` for values known at every decision point (guide Q7). Values can vary over time. The keyword takes no offset and cannot be inferred from missing availability. | Decided 2026-12-18 |
-| [Availability (guide Q7)](datamodel-guide.md#4-describing-one-variable-ten-questions) separates offset arithmetic from the data model's interpretation of coordinates. Start with discrete steps and fixed durations. Defer calendar arithmetic. | Decided 2026-12-18 |
-| [Package layers and module depths](#3-layers-and-the-tree) are separate. Layer 0 contains utils, maths and datamodel. Check import direction and cycles independently. | Decided 2026-12-18 |
-| [BLAS thread control](#42-utils-layer-0) waits for a workload that needs it. | Deferred 2026-12-18 |
-| [Engineering principle E13](engineering.md#maintaining-the-test-suite) asks what defect each test would catch that existing checks miss. | Decided 2026-12-18 |
-| [Protect registry names and schema rules](#registry-and-schema-invariants). Reject blank selectors and writes to a registry during its metadata validation. Keep schema rules read-only after construction. | Decided 2026-12-18 |
-| Start again from the leaves on `v3-layer0` at `28b805d`. Keep the earlier code and December 16 prototype as local references. | Decided 2026-12-17 |
-| Researchers choose how to organise extensions. Starting in the experiment is recommended. Moving reusable code into the library is optional. Registry contracts and layer boundaries still apply (section 4.9). | Decided 2026-12-17 |
-| Run tests by architectural layer. Each level owns its tests, examples and import checks. The full suite remains available for integration (section 4.10). | Decided 2026-12-17 |
-| Registered functions and classes declare their JRT options explicitly. Backend settings travel in a named mapping. This replaces the prototype's `open=True` exception (section 10). | Decided 2026-12-17 |
-| Keep experimental variants under separate names. Use `replace()` to update one entry explicitly, inheriting omitted fields (section 10). This supersedes automatic re-registration by qualified name. | Decided 2026-12-17 |
-| Use `_target_` for registry selection at every level. Keep `name` available as a normal parameter of a registered callable (section 10). | Decided 2026-12-17 |
-| A model is a catalogue entry. Read, validate and display its description as a notebook table without NumPy or dataset access. Preview the effect of config edits before opening a store (guide §3.1). | Decided 2026-12-17 |
-| The model document can describe where to find each logical variable, including identifiers and coordinates. Physical layout contributes to store identity and stays outside the model fingerprint. Coordinate values live in the data (guide §3.2). | Decided 2026-12-17 |
-| `Loaded` pairs the model with data the researcher has opened, including plain NumPy arrays. The experiment chooses tensor channels independently of stored variable order (guide §§6.1 and 10). | Decided 2026-12-17 |
-| How to express physical mappings and bind them to objects supplied in memory (question 18). | Open 2026-12-17 |
-| The December 15 package grouping was superseded by the [layer and depth rules](#3-layers-and-the-tree). | Superseded 2026-12-18 |
-| The data model leaves `data/` and becomes the foundation (`jrt/datamodel/`), so plotting and evaluation can use it without seeing `data/` | Decided 2026-12-15 |
-| The guide is version 1 of jrt's own data model, agnostic to data, with no version history; files start with `datamodel: 1`; precursors' model files are carried over by the table in section 12 | Decided 2026-12-15 |
-| Operations on arrays (a mean along a direction, a scale, a reshape) are data-model operations: `Loaded -> Loaded` with derived specs, shared by figures, views and features | Decided 2026-12-15 |
-| Plotting has four layers: prepare (operations), frame, marks, camera (pitch, yaw, roll) | Decided 2026-12-15 |
-| `maths/` holds array math and samplers (domain, MCMC, Langevin); `utils/` keeps infrastructure only; `geoscience/` leaves `utils/` | Decided 2026-12-15 |
-| `ml/` is organised by the four parts of a learning algorithm (Goodfellow et al. 2016, section 5.10): `models/`, `costs/`, `procedures/`, with `evaluation/` beside them and outside the algorithm (section 8). An algorithm config follows that recipe | Decided 2026-12-15 |
-| Baselines are no longer a category: a linear model is a model, ridge is a cost with a penalty, closed form is a procedure | Decided 2026-12-15 |
-| The logger protocol sits in `ml/procedures/`; its backends sit in `run/loggers/` | Decided 2026-12-15 |
-| No figures are drawn automatically after a run: plotting evaluates a trained model's results, so those figures are made in notebooks from the predictions. `run/reporters/` is dropped. Figures worth watching during training (typically one fixed set of reconstructions, for image generation) are named in the config and logged by a trainer callback built in `run/` | Decided 2026-12-15 |
-| Virtual points: `data/` describes them (a `Box` from `Field.domain`, and the bounds and sampling measure from the config); training draws them | Decided 2026-12-15 |
-| Complex data (FFT outputs) is supported | Decided 2026-12-15 |
-| SVD modes carry units once reprojected; scores leave `data/` as plain features | Decided 2026-12-15 |
-| No `prediction` role: a model's outputs are a dataset whose `y_hat` specs derive from the labels' | Decided 2026-12-15 |
-| One model fingerprint (the description only); the data's identity is the store's fingerprint | Decided 2026-12-15 |
-| Configs and run records carry the evaluation `tier`; runs that fail close their record as failed; a reproduction run precedes new experiments | Decided 2026-12-15 |
-| Every leaf names its test (section 4) | Decided 2026-12-15 |
-| Encodings are modelling choices: positional encodings are chosen in the config; cyclic variables get their own treatment, specified in configs, never the processing of ordinary variables (its structure is open question 9) | Decided 2026-12-15 |
-| From the review of the annotated digest: experiments grouped as `experiments/<group>/<experiment>/`; networks get input and output shapes; figures accept a dataset or plain arrays; jax allowed in the loader as a declared exception; open questions show potential directions instead of a recommendation; additions are asked about before they are written in. In the guide: two anchors (`data_anchor`, `display_anchor`), an explicit `missing: none`, availability anchored on named time variables | Decided 2026-12-15 |
-| Layers, not tiers (the user, 2026-12-15): information flows up and down between layers, with limited side to side; package imports follow the directions in section 3. "Tier" now means only the evaluation tier | Decided 2026-12-15 |
-| Views: data can be viewed in multiple ways, and each view holds its own properties, symmetries and limitations (7.2); `identity` and `tokenise` views added | Decided 2026-12-15 |
-| The gradient procedure stays a Lightning-style `TrainerModule`, as in the UvA notebooks; the four-part recipe fills it rather than replacing it | Decided 2026-12-15 |
-| A Lightning-style `DataModule` (`data/module.py`) is the interface and orchestrator for the data. `run/` passes its loaders to the trainer; its config check reads only data models; statistics are fitted in `setup`, Lightning's default, for now | Decided 2026-12-15 |
-| `procedures/` splits into `closed_form/` (solved exactly, in one pass) and `iterative/` (repeated updates until a stopping rule: the trainer, its optimisers and checkpoints) | Decided 2026-12-15 |
-| MCMC and Langevin are algorithms for drawing points in space-time and stay in `maths/sampling/`; the posterior-sampling procedure (`procedures/sampling.py`, an addition) is removed; how they are used is open question 12 | Decided 2026-12-15 |
-| `external/` moves from `procedures/` to `ml/external/`: an algorithm from another library bundles model, cost and procedure, so it is not one kind of procedure. Still Deferred | Decided 2026-12-15 |
-| `models/assembled/` is renamed `models/architectures/` | Decided 2026-12-15 |
-| Uncertainty on metrics is not decided (the user, 2026-12-15). `bootstrap.py` ("intervals by group") is withdrawn: design v2 proposed resampling by group but never decided it, and it describes precursors' `bootstrap` as working by perturbation, not by group. Open question 13 | Decided 2026-12-15 |
-| Tests on synthetic data show that code runs and computes what it states (tier 1); they never validate a design or evaluation choice (the user, 2026-12-15; commandment 7). The coverage test on synthetic data proposed for `bootstrap.py` is withdrawn with it | Decided 2026-12-15 |
-| Views are orderings of axes, a reshape of a sort (patches split H and W into H/h and W/w; frames are (T, H, W, C)); a view merges, splits or moves axes, or appends coordinates as values, and never changes a value; channels may hold attributes derived in the data model; each declares the source types it accepts, and the check refuses the rest | Decided 2026-12-15 |
-| `fft`, `rasterise` and `to_absolute` are removed from the views (additions, not the user's); `maths/spectral.py` waits with them: spectral transforms and decompositions are open question 15; graph's placement is open question 16 | Decided 2026-12-15 |
-| jrt is a template people copy and change as they need, whose code can also be installed as a package; first for the user's geoscience work, then the CS and astrophysics lab (JAX) | Decided 2026-12-16 |
-| Numerical precision is chosen per experiment in its config (32-bit by default, 64-bit when needed); the run record keeps it | Decided 2026-12-16 |
-| Units beyond geoscience (astronomy's conventions, CS datasets) wait for a lab discussion: question 1 | Deferred 2026-12-16 |
-| The Flax API: the code is Linen today and the user expects to move to NNX: question 17 | Open 2026-12-16 |
-| The six provided files are rebuilt into the v3 layout (`src/jrt/`); 140 tests pass, and the parts needing jax, pint or dask are written but untested where they were written (not installed) | Done 2026-12-16 |
-| The registry uses strict options, `resolve` before `build`, resolved options for the run record, metadata and contract checks at registration, and a module allowlist. | Decided 2026-12-16 |
-| `datamodel/units.py` uses plain pint, as `facet_grid.py` did, until question 1 is settled; A18 is marked as expected to fail | Decided 2026-12-16 |
-| Choices the rebuild made that this design did not settle are listed in `docs/build-map.md`, section 7, to confirm or change | Proposed 2026-12-16 |
-| Build a thin first slice of each layer and one end-to-end run (M1) before widening any layer (`docs/build-map.md`) | Proposed 2026-12-16 |
-| `engineering.md` and `research-commandments.md` updated by the user's request: E4 now lays out directions without picking one; E5 asks about unrequested additions before they are written in; C7 says a synthetic-data test never validates a design or evaluation choice | Decided 2026-12-16 |
-| Kept on request: `utils/hashing.py`; one tuner trial per GPU, with Optuna for searches; the `power` operation. Struck: random features; guide guarantees on declared availability, nested ranges and operation outputs | Decided 2026-12-15 |
-| Every commandment and engineering principle mapped to where jrt builds it in (2.1) | Decided 2026-12-15 |
-| Security at the seams: an allowlist of modules a config may import, a full check when a store is built, no environment variables in records, no pickle in checkpoints | Decided 2026-12-15 |
-| Pinned, known-good dependency versions in a lock file | Decided 2026-12-15 |
-| How evaluation metrics are computed over a split | Open (2026-12-15) |
-| XGBoost and other algorithms outside JAX | Deferred (2026-12-15) |
-| 2D rotation augmentation | Deferred (2026-12-15) |
+| [Phase 1](jrt-v3/Specifications/JRT-v3-phase-1-architecture.md) | Adopted dependency directions and ownership. §5 below explains how to pass information without reverse imports. |
+| [Phase 2](jrt-v3/Specifications/JRT-v3-phase-2-interfaces.md) | Target behaviour and draft interface names. Validate the [eight example studies](jrt-v3/Specifications/JRT-v3-phase-2-examples.yaml) under the versioned contract. Additional checks below leave the example files intact. |
+| [Phase 3](jrt-v3/Specifications/JRT-v3-phase-3-acceptance.md) | Required case IDs and assertions. Use the [catalogue](jrt-v3/Specifications/JRT-v3-phase-3-cases.yaml) for full-precision fixtures and comparison rules. Report conflicts by ID before revising a threshold. |
+| [Phase 4](jrt-v3/Specifications/JRT-v3-phase-4-implementation-plan.md) | Work sequence and test locations. The [build map](build-map.md#3-the-order-layer-by-layer) records additional checks, prerequisites and actual progress. |
 
----
+### Earlier decisions
+
+The [original decision table](archive/2026-12-28-pre-reformulation/jrt-v3-design.md#what-changed-since-design-v2-2026-12-11)
+records the decisions of 15–20 December. The [archive](archive/2026-12-28-pre-reformulation/README.md)
+preserves the two documents at `29ea834`. Its prototype APIs, instructions and
+build order describe that point in time. Decisions that still govern the
+project appear below.
 
 ## 1. Purpose and scope
 
-JRT is a JAX research template and an installable Python library. Its
-first users work in geoscience, computer science and astrophysics. The
-researcher should be able to implement, inspect and compare techniques
-without rebuilding the infrastructure for each study.
+JRT is a template for starting a research project and an installable Python
+library. A researcher should be able to bring an existing dataset, describe
+it once and compare methods without rewriting the reader, loop or scoring
+code for each comparison. Inspection, statistics, plotting and scientific
+computing can use the catalogue without training a model.
 
 ### The research workflow
 
-Most dataset-specific work should go into describing the source and
-telling JRT where to find it. A researcher can write the description by
-hand or generate it with an external parser. For a supported source,
-the same description and data location should serve a new experiment
-without another dataset class or dataloader.
+1. **Describe one observation.** State what one item represents, its complete
+   identity, the measurement, its units and the source snapshot. Inspect the
+   declaration offline. Bind actual observations and check the claims that
+   require data.
+2. **Write the question.** Give the requested answers, eligible evidence at
+   each stage, estimand, constraints and population. Choose the comparison,
+   baseline, best attainable score and evaluation protocol before looking
+   at results.
+3. **Choose a representation and method.** Inspect one keyed reading, its
+   mapped values and a batch. Check a known answer or an inverse. Inspect the
+   resolved settings, outstanding checks and state ownership before fitting.
+4. **Fit and evaluate.** Select using permitted validation evidence. Preserve
+   coverage alongside scores, then use the exported fit on an identifiable
+   example after the source has closed.
+5. **Change one choice.** Compare the effective declarations, partitions,
+   permitted evidence and evaluation inputs. Document any other difference
+   before interpreting the results.
 
-```text
-dataset description + location       model and experiment settings
-              |                                    |
-              +----------- check together ---------+
-                                |
-                  inspect a sample and a batch
-                                |
-                 fit, monitor validation and log
-                                |
-                evaluate on the held-out test set
-                                |
-                 inspect predictions and examples
-```
+For a worked example, trace the first declaration in the
+[example file](jrt-v3/Specifications/JRT-v3-phase-2-examples.yaml), `housing_linear`.
 
-| Researcher's question | Who supplies the answer? |
+| Study choice | What a researcher should be able to inspect |
 |---|---|
-| What does one observation contain? | The catalogue describes attributes, item identity and declared relationships. The reader resolves the physical layout. |
-| Which observations form a sample? | The chosen reading selects items or groups them, subject to the split and timing constraints. |
-| How should a model see them? | A View arranges values. The experiment chooses input channels, targets, transformations and augmentation. |
-| What should be fitted and how? | The experiment chooses model, cost and procedure. A new layer or architecture can start in the study and enter through a [registry](#10-registry-and-configs). |
-| What did the run produce? | The logger records settings, metrics, selected training figures and failures. Evaluation pairs predictions with their source items for inspection. |
+| `problem` | One conditional mean price in CAD per `house_id`. Area, bedrooms and age are evidence. Price is a reference. |
+| `data` | The snapshot, membership of each split and the keys available for fitting and scoring. |
+| `representation` | Three features in that order, standardised with training statistics. Prices remain in CAD. |
+| `algorithm` | A linear model with an intercept, mean squared error and a direct QR solve. |
+| `evaluation` | One answer per expected test house. Compute RMSE and MAE with equal weight per house. |
 
-For example, the [same image](datamodel-guide.md#one-image-and-its-label)
-could supply a flat vector to an MLP, a spatial array to a CNN or
-positions and values to an implicit model. The original measurements
-and their meaning stay fixed. Record each reading in the [run record](#11-run-records).
-Changing both representation and architecture exercises compatibility.
-A controlled comparison needs a single deliberate change.
+Keep this design fixed and replace QR with iterative optimisation to compare
+procedures. The second declaration, `housing_mlp`, also adds location, changes
+precision and transforms the target. It demonstrates a different workflow.
+For a controlled change in model dimensions use the
+[width comparison](jrt-v3/Worked-example/README.md).
 
-The [checks on reuse](build-map.md#checks-on-reuse) are proposed ways
-to test this goal. The ability to describe variables alone does not
-establish that a shared loader can serve these workflows.
-
-Geography belongs in declarations and `geoscience/`. JRT leaves the
-choice of dataset, physical store format and external vocabulary profiles
-such as CF and STAC to the researcher.
+Keep a study's question, configurations, extensions, notebooks and
+[research record](../experiments/README.md) together, conventionally under
+`experiments/<group>/<study>/`. A compatible new loss can start there with a
+hand-calculated example and a registration. The library changes only when a
+reusable behaviour or a new way of connecting components is needed. See
+[contributing](../CONTRIBUTING.md#extend-the-template).
 
 ### Where JRT starts
 
-Researchers explore and prepare the source with their own tools. JRT starts
-when they can describe what the variables mean, which items they identify
-and which relationships they want to assert. They can start with specs
-alone and add item sets and relationships as needed.
-
-During review, ask **who supplied the scientific assumption?** If a change
-would infer a relationship from column names, choose a neighbourhood or
-silently repair data to make a declaration hold, flag it for discussion.
-For example, report a broken endpoint with its location when checking
-loaded data. Dropping the link or inventing a node would change the sample.
-Researchers can explicitly choose a transformation and record its provenance.
-Exploration can continue after a model exists.
-
-The user's research commandments and engineering principles apply throughout; where this design
-puts one of them into code, the section says so.
-
----
+Researchers choose how to explore, prepare and store their sources. JRT
+starts when they can state the identities and relationships they want to
+assert. Report a dangling link with its event ID. Silently dropping the link
+would change the dataset. Treat an inferred association, an interpolated
+position or a chosen neighbourhood as a separate derived result with its
+own assumptions and provenance.
 
 ## 2. Principles
 
-These are the rules every later section applies. When a choice is unclear, these decide it.
+Use the [mathematical framework](jrt-v3/JRT-v3-mathematical-framework.md)
+to distinguish the following responsibilities. Several may share a function.
 
-1. **Think in layers: information flows up and down, with limited side to side** (section 3).
-   Down go configs, calls and arguments; up come results, records and figures. Code follows
-   the import rules in section 3. For example, `data/` and `ml/` never import each other and exchange batches, shapes and a `Box`
-   only through `run/`, one layer up. A test enforces the imports.
-2. **The data model is the foundation.** Anything that needs to know what a value is (its unit,
-   its period, when it exists) asks the model. Nothing reads it from a file name, an array
-   shape or a habit.
-3. **Each package receives only what it needs.** A procedure gets a `Box`, not a data model. A
-   network gets its input and output shapes, not a spec. A figure gets a dataset or plain
-   arrays, never a store.
-4. **Facts in the model, choices in the config, fitted numbers in the run record.** A range is a
-   fact (spec); the normalisation method is a choice (config); a mean fitted on train is a
-   number (run record, with the split's fingerprint).
-5. **Every change makes a new pair.** An operation, a view, a transform or a fit returns new data
-   with a new model and provenance (guide rules 2, 3 and 12). Nothing is changed in place.
-6. **Names in configs, things in registries.** A config names an entry; the registry is the one
-   home of every fact about it (section 10).
-7. **Everything that can fail fails before the logger starts** (section 6). What fails after it
-   is recorded as a failure, never dropped (commandment 9).
-8. **One home per fact.** Units live in `datamodel/units.py`, colours in `plotting/scales.py`,
-   an entry's options in its signature, the plan in this document. A fact written in two places
-   will one day disagree.
-9. **An algorithm is four parts; evaluation is not one of them.** A dataset specification, a
-   cost, an optimisation procedure and a model (section 8). Metrics judge the result. Changing
-   a cost is a modelling choice; changing a metric is changing the evaluation (commandment 2),
-   so they never share a home.
-10. **Every leaf has its test.** A claim about behaviour points at the test that checks it
-    (engineering principle 8).
-
-### 2.1 The commandments and engineering principles, in jrt
-
-The user's research commandments (C1 to C10, with their two sections on compute-heavy and
-mathematical work) and engineering principles (E1 to E14) apply to every project. Most can be
-left to discipline; this table shows where jrt builds each into its machinery, so that keeping
-it is the default rather than an effort.
-
-| Rule | Where jrt builds it in |
+| Description | What must remain explicit |
 |---|---|
-| C1 Keep every stated intention | Deferred items carry their reason (rotation, algorithms outside JAX); nothing is dropped silently |
-| C2 Never manipulate evaluation | Metrics live apart from costs; no modelling choice has a hidden default (sampling measure, event-label handling, class weights, encodings are named in the config or refused) |
-| C3 Never fabricate a citation | Sources carry the date they were checked; code described without being read says so |
-| C4 Finish what needs no input | Each build step ends in a test, so a step is finished or it is not |
-| C5 A crash is a bug | A run that fails after the logger starts closes its record as failed, with the error |
-| C6 One variable per experiment | The README's method names the one variable that differs; a reproduction run comes before new experiments (8.7) |
-| C7 Evaluate in tiers | Configs and records carry `tier`; tier 1 and 2 figures say "not for conclusions"; a synthetic-data test shows only that code runs (part of C7 since 2026-12-16) |
-| C8 Bound expectations | Every metric figure shows the no-skill baseline and the best value |
-| C9 Record everything | Run records; READMEs in the goal-to-next-steps template; a living list of open questions and unverified claims (section 15) |
-| C10 Verify before claiming | Every leaf names its test; claims about existing code were graded by script (section 14) |
-| Compute-heavy work | The tuner runs Optuna searches with one independent trial per GPU or node, long output in log files |
-| Mathematical work | `maths/` docstrings define every symbol with its shape |
-| E1 One home for each truth | Units, colours, options and the plan each have one file (principle 8) |
-| E2 Map both sides of a bridge | Section 5 lists the only objects that cross package lines |
-| E3 Four questions for every change | State: one home per fact and the contracts of section 5. Feedback: the Test column of section 4. What breaks if deleted: the contracts. Timing: atomic checkpoint writes and the iterator state saved with each checkpoint |
-| E4 Ambiguity is never code | Every open question lays out its potential directions and what each implies, without picking one (the user's note, 2026-12-15, written into E4 on 2026-12-16; section 15) |
-| E5 Stay in scope | Additions nobody asked for are asked about before they are written in (part of E5 since 2026-12-16); the rebuild's unasked choices are listed for confirmation in `docs/build-map.md`, section 7 |
-| E6 Reason first, code second | The design is reviewed before code; the py files are rebuilt only after it |
-| E7 Survive your own attempt to break it | Tests aim at edge cases (a whole-period selection, falsy values in a round trip); claims about existing code were attacked by script before being written down |
-| E8 A test is the oracle | The Test column of section 4 pairs each file with its test |
-| E9 Security is design | A module allowlist; full checks when stores are built; safe YAML; no pickle; no environment variables in records |
-| E10 Pin known-good versions | A lock file; installing anything needs approval (section 12) |
-| E11 Draw it | Layouts and data flow are drawn as ASCII diagrams |
-| E12 Ask the user to think aloud | A rule for design conversations rather than code: a hard-to-read request goes back to the user, and the reasoning lands in section 15 |
-| E13 Every test should catch a specific defect | [Review each case](../CONTRIBUTING.md#connect-invariants-to-tests) for a distinct failure mode, including each parameter in a table of examples. |
-| E14 Development must survive the loss of conversation history | [Verify a handoff](../CONTRIBUTING.md#verify-a-handoff) from the checkout using the tracked guide, tests and build map. |
+| Dataset `D = (C, R, K, M)` | Collections, relations, constraints and meanings. A declaration describes admissible instances. Binding supplies observations. |
+| Observation `x : Ω → V` | Each actual address in Ω identifies one outcome in the value space V. Addresses may be sparse or dependent. Repeats need an identifying index or an outcome preserving multiplicity. |
+| Problem `P = (Q, E, F, K, μ)` | Q names requests and their answer spaces. E selects evidence by request and stage. F identifies the estimand. K constrains admissible solutions or inputs. μ determines which cases count and how much. |
+| Representation | Source and destination spaces, direction of correspondence, computation, any fitted state and the promised recovery or sufficiency. |
+| Computation and learning | Participating indices, units, interaction, order, randomness and state. Distinguish the criterion, estimate and procedure used to obtain a fitted answer. |
+| Evaluation and execution | Evaluation implements the approved comparison. Execution invokes prepared behaviour and records when state changes. |
 
----
+A lossless transformation T of the full dataset admits a reconstruction R
+with `R(T(D)) = D`, including keys, multiplicity, order where meaningful,
+relationships and interpretation. An exact view of a subset states its scope.
+A finite table can represent recorded values while leaving the field between
+samples undetermined. A hard constraint limits admissible solutions. A finite
+penalty can still admit a violating solution.
+
+### The population to account for
+
+For each request, establish the expected keys **independently of prediction
+success**. A deterministic enumeration, index or keyed record can provide
+that evidence. It need not materialise an extra copy of every observation.
+
+```text
+question + snapshot + split
+          |
+          +--> requested keys --> eligibility, reference access, weights
+          |                              |                 |
+          |                       expected keys       exclusions
+          |                              |                 |
+          +--> permitted evidence        |                 |
+                   |                     |                 |
+            mapping + method             |                 |
+                   |                     v                 v
+              keyed answers --------> coverage check --> scores + counts
+```
+
+| Stage | Owner and check |
+|---|---|
+| Requested | `problem` defines the population and answer identity. `experiment` binds them to the study's source and split before a model-dependent filter can act. |
+| Eligible | `data` applies the resolved rules and retains reasons for exclusion. Distinguish eligibility to receive a prediction from availability of a scoring reference. |
+| Predicted | The adapter maps numerical outputs back to request keys, including invalid results. A failed prediction cannot make its own request ineligible. |
+| Scored | `evaluation` compares expected and actual identities across the whole split. Account for missing, unexpected, repeated and invalid results, then report actual mass, counts and exclusions under the declared rule. |
+
+An observation, an occurrence in a batch, an answer and a reference can all
+have different keys. Resolve their relationships explicitly. One reference
+can serve several issue times. A generated draw has its own identity and
+belongs to a population comparison. A reference withheld at inference must
+stay out of the model inputs, even when it is available to the evaluator.
+
+**Counterexample.** A has 100 zero errors. B has one error of 10 K. Equal
+station weighting gives RMSE `√50 K`. Losing B from both answers and references
+would give zero on the surviving keys. Remove B from both streams **after**
+establishing the population. Require the declared error or an independently
+justified exclusion. Repeat with an unexpected station replacing B so equal
+counts alone cannot pass. See [evaluation](#86-evaluation) and FC-04–05.
+
+### 2.1 Applying the project principles
+
+The [research commandments](research-commandments.md) take precedence over
+the [engineering principles](engineering.md). The researcher owns scientific
+assumptions, evaluation and architectural direction.
+
+| In practice | Where to check |
+|---|---|
+| Preserve scope and expose unresolved choices (C1, C4, E4–6, E12). | Give alternatives and consequences in [§15](#15-open-questions). Keep working on independent behaviour. |
+| Hold the comparison fixed (C2, C6–8). | Review population, split, features, fitting assumptions, benchmark and evaluation tier. Tier 1 checks computation. Tier 2 explores a real subset. Only tier 3 supports reported research conclusions. |
+| Preserve failures and identify evidence (C3, C5, C9–10, E7–8, E13–14). | Link each claim to its source or check. Record the first difference, limitations and next action. Verify a handoff from a clean checkout. |
+| Give each fact and mutable value one owner (E1–3, E11). | Trace the contracts, state transitions and failure boundaries below. Check the actual caller and consumer together. |
+| Protect the boundaries (E9–10). | Use trusted registrations, validated data-only inputs, reviewed dependency pins and records free of credentials. |
+| Apply parsimony (E15). | Name a consumer and what would fail with an existing object, a mapping or a local function. Add a package, type, registry slot or configuration option only to solve that problem. |
 
 ## 3. Layers and the tree
 
-**Architectural layer** belongs to the package. It describes the package's
-role and constrains which other packages it can use. **Dependency depth**
-belongs to the module. Derive it from explicit JRT imports, including
-relative imports, imports inside functions and imports in `__init__.py`.
-External libraries do not contribute to this depth.
+The [Phase 1 matrix](jrt-v3/Specifications/JRT-v3-phase-1-architecture.md#3-enforce-the-dependency-graph)
+is the adopted direct-import policy. Each row lists all other JRT packages
+allowed to that consumer. A package can use fewer. Create modules as their
+first consumers arrive.
 
-For illustration, suppose `model` imports `spec`, and `spec` imports two leaves.
-Each arrow below means “imports”. All four modules are in Layer 0.
+| Layer | Consumer | Allowed direct imports within JRT |
+|---|---|---|
+| 0 | `utils` | None |
+| 0 | `maths` | `utils` |
+| 0 | `datamodel` | `utils`, `maths` |
+| 1 | `geoscience` | `utils`, `maths`, `datamodel` |
+| 1 | `problem` | `utils`, `maths`, `datamodel` |
+| 1 | `representation` | `utils`, `maths`, `datamodel` |
+| 1 | `plotting` | `utils`, `maths`, `datamodel`, `geoscience` |
+| 2 | `data` | `utils`, `maths`, `datamodel`, `geoscience`, `representation` |
+| 2 | `ml` | `utils`, `maths`, `geoscience`, `representation` |
+| 2 | `evaluation` | `utils`, `maths`, `datamodel`, `problem` |
+| 3 | `run` | `utils` |
+| 4 | `experiment` | `utils`, `maths`, `datamodel`, `geoscience`, `problem`, `representation`, `plotting`, `data`, `ml`, `evaluation`, `run` |
+| 5 | `experiments/` outside the library | All library packages |
+
+A **layer** constrains imports. A module's **depth** is zero for a leaf
+or one plus the greatest depth of its direct JRT dependencies. For example,
+this path runs entirely inside Layer 0. Each arrow means “imports”.
 
 ```text
-datamodel.model (2) --> datamodel.spec (1) --+--> datamodel.availability (0)
-                                             |
-                                             +--> utils.hashing (0)
+datamodel.dataset (4) -> access (3) -> network (2) -> table (1) -> attribute (0)
 ```
 
-A **topological order** puts every dependency before its consumers. Here we
-could build `availability`, `hashing`, `spec`, then `model`. We can swap the
-first two because they are independent. A module with no JRT imports has
-depth 0. Every other module has depth one greater than the maximum depth of
-its dependencies. Adding a dependency can change depths without moving a
-package to a new layer.
+Check module cycles independently of package permissions. Include relative,
+local, conditional, type-checking and initialiser imports. Protect
+`utils.registry`, `utils.schema`, `utils.hashing` and `datamodel.attribute`
+even from imports within their own package. Library code cannot import a
+research project. Trusted study code registers extensions at the outer edge.
 
-A **cycle** would require a module to come before itself. For example,
-if `spec` also imported `model`, the chain `model -> spec -> model` would
-have no valid order. Reject cycles even within a single package. Separately,
-reject a forbidden import even when it would leave the graph acyclic.
+**Transition.** The [existing guard](../tests/architecture.py) still permits
+`run → ml` and a special `ml.evaluation → datamodel` edge. The target gives
+the latter responsibility to `evaluation`. M00 must document the old
+permissions and change the guard and [tests](../tests/test_layers.py) together.
+A legal acyclic order alone cannot establish the new policy.
 
-| Layer | Role | Packages |
-|---|---|---|
-| 0 | Foundations | `utils`, `maths`, `datamodel` |
-| 1 | Domain functionality | `geoscience`, `plotting` |
-| 2 | Data and learning | `data`, `ml` |
-| 3 | Orchestration | `run` |
-| 4 | Research | `experiments` |
+**Runtime boundaries.** Keep catalogue, problem and mapping declarations
+independent of JAX and NNX. Outside ML, permit JAX only in the main process
+of `data/pipeline.py` and the domain, MCMC and Langevin sampling modules
+under `maths/sampling/`. Only ML imports those JAX kernels. Keep package
+initialisers and worker imports safe for a fresh process. Load figure
+backends lazily. Check dynamic discovery, external imports and runtime
+initialisation separately from the static graph.
 
-**Import directions.** A module can import another module in its own
-package if the graph remains acyclic. Keep explicitly independent leaves
-free of all JRT imports. Across packages, use the following directions.
-The [architecture checks](../tests/architecture.py) track explicit JRT
-imports under `src/jrt` and reject library imports from top-level `experiments`. Dynamic imports, implicit loading of parent packages
-and third-party import restrictions are outside this graph.
+## 4. Responsibilities and checks
 
-| Consumer | Other JRT packages it may import | Additional constraints |
-|---|---|---|
-| `utils` | None | Keep registry, schema and hashing independent. |
-| `maths` | `utils` | NumPy, SciPy and the sampling exception below. |
-| `datamodel` | `utils`, `maths` | Keep availability independent. No JAX or Matplotlib. Optional array and table libraries only where needed (§4.4). |
-| `geoscience` | Layer 0 | Use plain arrays and documented units. |
-| `plotting` | Layer 0, `geoscience` | Load Matplotlib and Cartopy lazily in `camera.py`. |
-| `data` | Layer 0, `geoscience` | Grain, Dask and Zarr are allowed. Restrict JAX to `pipeline.py`. |
-| `ml` | `utils`, `maths`, `geoscience`, plus `datamodel` from `evaluation/` only | JAX, Flax and Optax. |
-| `run` | Layers 0–2 | Connects `data` and `ml`. |
-| `experiments` | Library packages | Register extensions and call `run` from notebooks. |
-
-**The loader exception** (2026-12-15) permits JAX only in `data/pipeline.py`
-within `data/`, so the loader can hand batches to the device. Keep Grain's
-worker processes free of JAX. Within `maths/`, only `sampling/domain.py`,
-`sampling/mcmc.py` and `sampling/langevin.py` may import JAX. Only `ml/`
-imports those samplers. Keep `maths/sampling/__init__.py` empty so that
-`data/` can import `maths/sampling/box.py` without loading JAX.
-
-```
-src/jrt/
-├── maths/                    layer 0 foundations for array calculations
-│   ├── linalg.py             sign rule, projection, reconstruction, captured share, angles
-│   ├── (spectral.py)         Open: FFT and spectral tools wait on question 15
-│   ├── stats.py              nan-aware, circular and weighted reductions; mergeable moments
-│   └── sampling/             algorithms that draw points in space-time; usable on their own
-│       ├── box.py            Box: names, bounds, periods, measure (no jax)
-│       ├── domain.py         uniform, area-uniform, LHS over a Box (jax; LHS on the host)
-│       ├── mcmc.py           your MCMC code: points by Markov chain Monte Carlo (jax)
-│       └── langevin.py       your Langevin code: points by Langevin dynamics (jax)
-├── utils/                    layer 0 utilities
-│   ├── registry.py           the strict Registry (section 10)
-│   ├── schema.py             nested shape checks (from precursors)
-│   ├── (parallel.py)         deferred CPU BLAS thread control
-│   └── hashing.py            fingerprints of files and JSON-compatible values
-├── geoscience/               layer 1: physics on plain arrays
-├── datamodel/                layer 0: the guide, in code
-│   ├── availability.py       when a value can first be computed
-│   ├── spec.py               Spec, value_type, dtype families (+ complex)
-│   ├── itemset.py            ItemSet, keys and variable membership
-│   ├── structure.py          Structure and its concrete implementations
-│   ├── (field.py)            proposed: sampling, support and reconstruction
-│   ├── model.py              Model: readings, domain symmetries, availability table
-│   ├── loaded.py             Loaded, check
-│   ├── units.py              the CF unit parser behind one interface
-│   ├── io.py                 YAML in and out; the fingerprint
-│   └── ops/                  Loaded -> Loaded, specs derived (OPS registry)
-│       ├── select.py         select, isel, where
-│       ├── reduce.py         mean, max, min, sum, std along a position
-│       ├── arith.py          convert, scale, anomaly, difference
-│       ├── complex.py        abs, phase, real, imag, power
-│       ├── reshape.py        transpose, stack, unstack, flatten, unflatten, stack_vars
-│       └── reconstruct.py    fields back from modes and scores
-├── plotting/                 layer 1: how a Loaded is seen
-│   ├── prepare.py            operation lists per figure and per panel
-│   ├── frame.py              facet_grid: the wireframe
-│   ├── camera.py             plain, map projection, 3D pitch/yaw/roll
-│   ├── scales.py             colour scales, palettes, colorbars
-│   ├── marks/                field_map, line, scatter, parity, curve, bars
-│   └── presets/              contrast_grid, parity_grid, curves, modes
-├── data/                     layer 2, JAX only in pipeline.py
-│   ├── module.py             DataModule: the interface and orchestrator for the data
-│   ├── stores/               the store contract; memory, zarr, netCDF, parquet
-│   ├── views/                arrange selected values: identity, points, tokenise, patches, frames,
-│   │                         channels, flatten; graph (question 16)
-│   ├── items/                select a sample: row, window, group, frame, patch, subgraph
-│   ├── transforms/           normalise (augment/ later)
-│   ├── fitted/               stats, class_weights, svd
-│   ├── splits.py             groups whole, time gaps, event labels at boundaries
-│   ├── virtual_points.py     a Box from Field.domain and the config
-│   └── pipeline.py           stream(split) for Grain; arrays(split) for whole-array work
-├── ml/                       layer 2: the algorithm (model, cost, procedure) and its evaluation
-│   ├── jax_core/             jax helpers (from utils/jax_core)
-│   ├── models/               the model: architectures and their initialisation
-│   │   ├── core/             activations, attention, embeddings, inits, norms, pooling, spectral
-│   │   ├── nets/             blocks built from core only
-│   │   ├── linear.py         Dense with no activation
-│   │   └── architectures/    full models, registered (MODELS)
-│   ├── costs/                the cost: what the procedure minimises
-│   │   ├── losses.py         LOSSES
-│   │   ├── penalties.py      L1, L2, model terms
-│   │   └── residuals.py      PDE residuals; draw virtual points from the Box
-│   ├── procedures/           the optimisation procedure
-│   │   ├── closed_form/      solved exactly, in one pass over the data
-│   │   │   └── least_squares.py   least squares and ridge from summed XᵀX and Xᵀy
-│   │   ├── iterative/        repeated updates until a stopping rule
-│   │   │   ├── trainer.py    TrainerModule: Lightning style, as in the UvA notebooks
-│   │   │   ├── optimisers.py OPTIMISERS, SCHEDULES (optax, by name)
-│   │   │   └── checkpoints.py atomic writes; iterator state; no pickle
-│   │   └── logger.py         the Logger protocol and NullLogger (shared)
-│   ├── (external/)           Deferred: algorithms from other libraries (XGBoost and the like),
-│   │                         model, cost and procedure bundled in one object
-│   └── evaluation/           judges the algorithm; not part of it
-│       ├── metrics.py        whole-set metrics (precursors' contract)
-│       ├── evaluate.py       predictions over a split, as a Loaded
-│       └── (intervals)       Open: whether and how uncertainty on metrics is reported (question 13)
-└── run/                      layer 3 connects data/ and ml/
-    ├── config.py             load, check, set, table
-    ├── runner.py             build, record, fit, evaluate
-    ├── tuner.py              Optuna searches over dotted paths
-    ├── records.py            the run record (section 11)
-    ├── figures.py            training figures as trainer callbacks
-    └── loggers/              wandb, tensorboard, null
-```
-
-The study and test trees sit beside `src/` at the repository root.
-
-```
-experiments/
-    └── <group>/<experiment>/ configs/, notebooks/, README.md
-tests/
-    ├── test_layers.py        static import directions, independent leaves and cycles
-    ├── test_registries.py    planned checks with explicit build inputs
-    └── <one folder per package, mirroring the tree>
-```
-
----
-
-## 4. Leaf by leaf: what to write, and its test
-
-Each package starts with three lines (what it owns, what it knows, what it never does), then
-one row per leaf (where each leaf stands, built or not, is tracked in `docs/build-map.md`): its responsibility, what to write, the test that shows it works, and where the
-code comes from today. "New" means nothing exists yet; "not read here" means the source exists
-but this design was written without reading it.
+The [data model reference](datamodel-guide.md) describes present guarantees.
+The following allocation identifies where an extension belongs and the
+behaviour that would justify it.
 
 ### 4.1 `maths/` (layer 0)
 
-- **Owns:** what the code computes on plain arrays.
-- **Knows:** arrays, shapes, axes, keys.
-- **Never:** units, specs, files, configs.
+Keep reusable operations on numbers and arrays here. Define each symbol,
+shape, axis, unit convention and precision assumption at the point of use.
+Where two backends need the same primitive, check their results before
+claiming portability.
 
-Write against the Python array API (`xp = x.__array_namespace__()`) where you can, so the same
-function runs with numpy in data workers and with `jax.numpy` in models (numpy 2 supports it,
-checked 2026-12-15; `jax.numpy` unverified). The dask SVD fit is not array-API code and stays
-in `data/fitted/svd.py`; only the small math it uses lives here. Docstrings define every symbol
-with its shape (commandments, mathematical work).
+| Need | First useful check |
+|---|---|
+| Linear algebra in `maths/linalg` | QR solves the controlled full-rank problem in §8.3. SVD supports projection, reconstruction and low-rank approximation. Recover a known subspace even when singular vectors differ by sign or rotate within a repeated singular value. |
+| Statistics | Merge weighted totals across unequal partitions and compare with one pass. An angular mean of 350° and 10° is 0° modulo 360° under circular averaging. |
+| Sampling kernels | Check a named domain, ordered axes, units, support, draw law and reproducible state. A longitude interval crossing from 170° to −170° spans 20° under the stated eastward convention. |
 
-| Leaf | Responsibility | Write | Test | From |
-|---|---|---|---|---|
-| `linalg.py` | the algebra of orthonormal bases | `sign_rule(Vt)`; `project(x, Vt, mean)`; `reconstruct(z, Vt, mean)`; `captured_share(a, r, axis)`; `principal_angles(A, B)` | known modes recovered; a vector in the span has captured share 1; angles between a basis and itself are 0 | `decompose.py` |
-| (`spectral.py`) | Fourier transforms and spectral tools | Open (question 15): nothing is written until it is decided | Open | new (my addition) |
-| `stats.py` | reductions that respect NaN, circularity and weights | `circular_mean(x, period, axis)`, `circular_std`; `weighted_mean(x, w, axis)`; `Moments` with `update` and `merge` | the circular mean of 350 and 10 degrees is 0; merging two `Moments` equals one pass over both | the math inside `StatsAccumulator` |
-| `sampling/box.py` | a region to sample | frozen `Box(names, lo, hi, period, units, measure, latitude)`, `measure` being `uniform` or `area` (`latitude` names the latitude axis the area measure needs: a rebuild choice, to confirm); `width` with wrap; validation (no jax) | `(170, -170)` with period 360 has width 20; a box without a measure is refused | the bounds tuples of `spatial.py` |
-| `sampling/domain.py` | points in a Box | `draw(key, box, n, method="uniform")` -> `(n, d)` in the Box's order and units; area measure via arcsin on latitude; periodic wrap; `method="lhs"` runs scipy on the host and is not jittable | the six `spatial.py` samplers are reproduced; area draws match area shares; draws stay inside the Box | `spatial.py`: six functions become one |
-| `sampling/mcmc.py` | points in space-time by Markov chain Monte Carlo | port your current MCMC code as it is, free of the data model; which density it draws from is open question 12 | a chain on a standard normal recovers its mean and variance | your MCMC code (not read here) |
-| `sampling/langevin.py` | points in space-time by Langevin dynamics | port your current Langevin code; same rules | the same test | your Langevin code (not read here) |
+Keep the choice of rank, scaling, population, fitting window and interpretation
+with the consumer. A full SVD basis may permit recovery. A truncated basis
+requires an approximation criterion. Avoid a common decomposition framework
+until consumers demonstrate shared requirements (Q15).
 
 ### 4.2 `utils/` (layer 0)
 
-- **Owns:** how the code runs.
-- **Knows:** names, dicts, files.
-- **Never:** results, units, jax.
-
-| Leaf | Responsibility | Write | Test | From |
-|---|---|---|---|---|
-| `registry.py` | the single door from names to things | `register`, `replace`, `get`, `resolve`, `build`, `describe`, `select`, aliases and lazy imports from allowlisted modules (section 10) | A typo suggests the closest match. Callers outside the allowlist and duplicate registrations fail. A rejected replacement leaves the original entry and aliases intact. | jrt and precursors' registries, rewritten |
-| `schema.py` | Check nested configurations and metadata | `Field`, `Schema`, `ValidationError` | All reachable field errors include their paths. Validation preserves the input. | [schema guide](guides/schema.md) |
-| `parallel.py` (deferred) | CPU BLAS thread limits | `one_blas_thread()` | Limit BLAS to one thread inside the block and restore previous limits on success and failure | `precursor.utils.parallel` |
-| `hashing.py` | fingerprints for provenance | `sha256_file(path)`, `fingerprint(obj)` (canonical JSON, then sha256) | the same object hashes the same across runs; key order does not matter | new |
-
-For `fingerprint(obj)`, JRT uses compact JSON with recursively sorted string
-keys and preserves list order. It encodes Unicode directly as UTF-8 and rejects
-non-finite numbers. The [known digest test](../tests/utils/test_hashing.py)
-fixes this format so changes that would invalidate earlier fingerprints are visible.
-The caller chooses what to include, such as the scientific description in
-[guide §3.2](datamodel-guide.md#32-finding-a-variable-in-the-data).
-The data model normalises numeric fields before calling `fingerprint`
-(guide A2). The utility preserves the distinction between `1000` and `1000.0`.
-For provenance, `sha256_file(path)` hashes the original file bytes, including
-line endings, independently of the file name.
-
-**Deferred 2026-12-18.** No current JRT module needs `one_blas_thread()`.
-Revisit it when a CPU workload such as a Dask-backed SVD shows contention
-between concurrent tasks and BLAS threads. Check the worker configuration
-first. GPU placement and memory management are separate concerns.
+Retain the existing [registry](guides/registry.md), [schema helpers](guides/schema.md)
+and [fingerprints](../src/jrt/utils/hashing.py). The caller chooses what a
+digest represents. Reordering dictionary keys preserves a configuration
+fingerprint. Represent order-sensitive axes, features, levels, keys and
+updates as sequences. File digests cover exact bytes. Defer BLAS thread
+control until a measured CPU workload needs it.
 
 ### 4.3 `geoscience/` (layer 1)
 
-- **Owns:** physics on plain arrays in documented SI units: thermodynamics, coordinates, Earth
-  constants.
-- **Knows:** `maths/`.
-- **Never:** unit factors written by hand (`met_conversions` retires; conversions go through
-  `datamodel/units.py`).
-
-Fix issue 4 and pick one convention for coordinate order and angle units across the package
-(issue 15). Test: `cartesian_to_spherical((1, 0, 1))` gives a latitude of 45 degrees; a round
-trip through spherical and back returns the input.
+Keep reusable physical calculations and coordinate conventions separate
+from study choices. Give angle units, coordinate order and frame explicitly.
+A spherical conversion of `(1, 0, 1)` should give latitude 45° and recover the
+original vector including its length on inversion. Uniform latitude and
+uniform surface area require different laws.
 
 ### 4.4 `datamodel/` (layer 0)
 
-- **Owns:** what the data is, and every operation that changes it.
-- **Knows** the model YAML, declared layout and logical names. Operations on values may
-  use `maths/` and the relevant array, table or unit library.
-- **Never** opens the underlying dataset, imports JAX or draws figures.
-
-Reading the catalogue entry must work in an environment without NumPy or a table library.
-This includes importing the package, constructing and validating a model, fingerprinting
-it and inspecting its variables and availability. A notebook can render the rows
-without requiring a pandas DataFrame. Only working with the data requires its backend.
-
-```text
-model YAML  ->  Model  ->  catalogue table  ->  experiment input checks
-                  |
-                  +  already opened data  ->  Loaded  ->  checks on values
-```
-
 #### Catalogue ownership
 
-Copying only the outer dictionaries let a caller change a variable's bounds
-after construction. Requiring callers to build every `Spec` first would also
-solve this, but researchers working in Python would need to convert their
-field dictionaries by hand. Instead, `Model` accepts either form for each
-variable and delegates field validation to `Spec`. File parsing belongs to
-`io.py`.
+`Dataset` owns named declarations. Attribute names are local to their table
+or field. `Dataset.bind()` pairs them with borrowed, already available
+sources and shares the bound tables with relationships. Keep display and
+binding free of observation reads. A full `check()` scans parts before
+relationships and reports the first violation. `items()` does no uniqueness
+check. Explicit `at()` scans for another match. See the [access contracts](datamodel-guide.md#binding-validation-and-retrieval).
 
-`Model` owns the read-only mapping in declaration order. Names distinguish
-variables even when they share a frozen spec. The [catalogue](datamodel-guide.md#31-reading-the-model-as-a-catalogue-entry)
-resolves timing in context, so an anchor named `observation_time` can retain
-`self+1H` while a query returns `observation_time+1H`. A timing-only mapping lacks
-the information needed to describe a variable. The standalone resolver can
-check it without inventing a value type.
-
-Named anchors keep a declaration's meaning stable when a researcher adds
-another clock. A query at `t+1H` requires an anchor literally named `t`.
-For a clock called `time`, use `time+1H`. The resolver checks names and
-permissions across the catalogue. Question 20 covers how to relate an
-anchor in one item set to an observation in another.
+A source may be dynamic and a fixed archive may describe time-varying items.
+The caller guarantees a stable finite snapshot per operation. The planned
+reader must establish a coherent snapshot over the whole study. Equal
+column lengths cannot catch a separately shuffled label array. Require
+native co-registration, an explicit common ordering or a key map. Test a
+deliberately mismatched label with unchanged shape and class counts.
 
 #### Attribute axes
 
-**Decided 2026-12-19, ahead of implementation.** An attribute is a
-column, and one cell may contain an array. Its [specification](datamodel-guide.md#vocabulary)
-describes one value. A plotter needs to distinguish height from width
-even if the items have no declared relationships. Putting this fact
-only on `Grid` would require a topology to describe a single image.
+Today `Attribute` describes scalar entries and preserves meanings, value
+types, ordered levels and declared units. An implicit table key is a row
+index within its ordering. An explicit key can include several fields and
+need not cover a Cartesian product. Use typed labels consistently across
+lookups and joins. Test a Boolean label against a numerically equal integer.
 
-```text
-one image      height 24 -> width 32 -> channel 3
-               shape (24, 32, 3)          rank 3
-one label      no internal axes
-               scalar shape ()            rank 0
-```
-
-Declare the axes in logical order with a length for each. Shape follows
-the lengths, rank counts the axes. A shape supplied independently could
-contradict the declaration. The [10,000-item example](datamodel-guide.md#one-image-and-its-label)
-shows why the collection's cardinality belongs outside that calculation.
-
-| Where a fact is known | What can be checked |
-|---|---|
-| `Spec` alone | Read the ordered axes, shape and rank without data. The declaration remains frozen when the caller changes its original inputs. |
-| `Model` construction | Specs supplied directly or as field mappings describe the same values. Item membership and structural references resolve in context. |
-| `Loaded` with data (planned) | Resolve storage axes and indices, then compare the observed value with the declared shape. A transposed file may still describe the same image. |
-| A sample or batch (planned) | A View can flatten the image. Batching adds a count of selected examples. Preserve the source declaration through both changes. |
-
-Changing the declared order of equal-length axes can change the meaning
-without changing the shape. The [generic fingerprint](../tests/utils/test_hashing.py)
-ignores mapping key order. Preserve logical axis order through export,
-round trips and scientific identity (A3, A19). Repacking storage alone
-preserves that identity. See [the layout example](datamodel-guide.md#32-finding-a-variable-in-the-data).
-
-The first test covers only the ordered shape (A20). The concrete
-interface, scalar spelling, validation details and representation of
-variable-length observations remain for review (§15, questions 21–24).
-Existing `Spec` declarations still work as documented today.
+A future array-valued attribute needs an ordered shape for one value,
+separate from item count. A scalar, an unknown shape and zero items are
+different statements. Keep Q21–24 open until their consumers require more.
 
 #### Structural declarations
 
-In a vertical profile, height can identify a sample. In a station list,
-height can describe a station. The same frozen `Spec` works in both.
-[`ItemSet`](../src/jrt/datamodel/itemset.py) records the ordered, nonempty
-key and the ordered additional names as disjoint tuples. Its derived
-`membership` is their frozen union. The view chooses channel order.
+- **Grid axes and coordinates.** A uniform grid maps ordered indices to
+  coordinates in a frame using origin and signed step. The field's arrays
+  cover those indices. Vector components keep their order and units.
+  A coordinate period alone cannot create a wraparound neighbour. A polyline
+  preserves vertex order without requiring a measured value at each vertex.
+- **Stored graphs.** A `Network` reuses node and link tables. Preserve isolated
+  nodes, self-loops and independent link IDs. Use keyed link records for exact
+  recovery, including when row-only traversal would omit an implicit key.
+  A binary adjacency loses parallel events, and counts lose IDs. Reverse
+  already keyed records to check the correspondence.
+- **Trees.** `Tree` requires connectivity and acyclicity. A directed tree also
+  needs one root and a single parent for each other node. A single node with
+  no links is valid. A triangle plus an isolated node has the right edge
+  count but fails connectivity.
 
-`Model` exposes read-only snapshots of the specs and any item sets. With
-`items=None`, a researcher can inspect a catalogue before describing its
-structure. With a mapping, even an empty one, every name must have a spec
-and every spec must occur in at least one item set. A name can occur in
-multiple sets. The physical layout and the correspondence between rows
-need their own descriptions.
+For M01, check two distinct field names before I/O. Equal values in those
+fields still allow a general network loop. The current constructor accepts
+repeated names. Apply the stricter rule to the agreed declaration boundary
+and keep any change to general callers separate (Q19). A dangling endpoint
+requires bound data and a diagnostic naming the offending event and node.
 
-One item set can participate in several relations. `Model.structures`
-defaults to an empty mapping, including when item sets are omitted.
-Each named structure requires declared item sets. A model snapshots the
-mapping in declaration order and shares the objects. Built-in declarations
-are frozen. Authors of custom [structures](../src/jrt/datamodel/structure.py)
-are responsible for keeping their declarations immutable.
+### 4.5 Decisions that belong above the catalogue
 
-```text
-construct child             -> check local declaration
-Model checks specs + items  -> child.validate(specs, items)
-Loaded checks (planned)     -> verify actual links and other data constraints
-```
-
-Only the first two steps can run without data. The model calls each
-validator with the same read-only catalogue and item sets. A child keeps
-logical names and uses the supplied mappings only during validation.
-Replacing item sets rechecks the relationships and leaves the original
-model intact. Constraints spanning several declarations belong with the model.
-
-##### Grid axes and coordinates
-
-The current [`Grid(items, dims)`](../src/jrt/datamodel/structure.py)
-names an item set and one or more distinct axes. Each axis has an ordered
-index. The frozen tuple preserves logical order independently of storage
-and traversal. The [pixel test](../tests/datamodel/test_structure.py)
-requires no coordinate variables. The public [rename to `axes`](#migrating-names-from-the-original-design)
-is pending.
-
-An image attribute can have height, width and channel axes. A grid of
-pixels can relate rows and columns. Naming a channel axis does not
-make channels neighbours in space. A grid may also describe time or
-another domain. How a grid refers to axes within an attribute is open
-(question 23). Avoid copying lengths into two declarations by assumption.
-
-**Planned, after the attribute review.** The researcher starts from
-an axis and lists its associated coordinates. Omit an axis to leave it
-indexed without a coordinate. Use a collection even for one name.
-
-```text
-grid axes        (time, y, x)          (y, x)          (y, x)
-declarations     time -> timestamp     y -> latitude   y -> latitude, longitude
-                                       x -> longitude  x -> latitude, longitude
-```
-
-These are three independent examples. In the first, `y` and `x` have no
-coordinate declarations. In the last, latitude and longitude both use
-both axes. The spelling of a variable alone establishes no dependency.
-
-`Grid` can check an axis reference locally. During `Model` construction
-its validator can check that each coordinate belongs to the grid item
-set's key or additional variables (A9). Values and observed lengths
-await `Loaded`. The experiment chooses channel order independently of
-the coordinate declaration.
-
-##### Stored graphs
-
-The researcher decides what each node and link represents. In the
-[wave genealogy](datamodel-guide.md#84-a-network), a link records one
-parent–child relationship. A single split may therefore yield two links.
-When `split_id` uniquely identifies a link row, it can serve as the key
-on its own. It still cannot tell us which waves the link connects.
-
-`Graph` names the node and link item sets and keeps both endpoint names
-together in `endpoints`. Separate `source` and `target` fields would suggest
-an orientation even for undirected links. The default is `directed=False`.
-For directed links the first endpoint is the source and the second is the
-target. A graph can have self-loops. Using the same name twice makes every
-link a loop. Two different names can also hold the same node ID in a row.
-
-JRT checks the declaration at three stages.
-
-| Stage | Guarantee |
-|---|---|
-| Construction | The frozen graph owns an ordered pair of names and a boolean direction. It holds no rows or adjacency matrix. |
-| `Graph.validate` | Both item sets exist. Each endpoint belongs to the link key or additional variables. A name elsewhere in the catalogue is insufficient. |
-| `Loaded` (planned) | Let `V` be the set of node IDs and `U` the union of the IDs in the two endpoint columns. Require `U ⊆ V`. IDs in `U − V` are broken references. IDs in `V − U` are isolated nodes and are valid. |
-
-Store measurements such as distance or traffic volume as ordinary link
-variables with their own specs. Different analyses can use different
-variables as weights or derive new ones. `Graph` has no weight field or
-implicit weighting rule. Stronger structural constraints belong to
-specialisations such as [`Tree`](#trees).
-
-If a researcher explicitly generates links from a neighbourhood rule,
-record the rule and resulting connectivity in the derived description
-with provenance. A field describes samples
-on a domain. Its support and reconstruction are separate from connectivity.
-Domain geometry can suggest priors, including approximate ones. Experiments
-choose which to impose and test how well they describe the process
-([guide §5.4](datamodel-guide.md#54-readings-and-symmetries)).
-
-##### Trees
-
-`Tree(Graph)` declares a connected, acyclic undirected graph. It uses
-the same node set, link set and endpoints as `Graph`. It rejects
-`directed=True` at construction. The declaration specifies no root.
-For a finite tree with `n >= 1` nodes there are `n - 1` links. A triangle
-and an isolated vertex also have three links on four nodes, so counting
-alone cannot verify the claim. A single vertex with zero links is valid.
-Checking connectivity and cycles, including self-loops, needs actual data.
-If a future traversal needs a root, its caller can select one.
-
-#### Data model leaves
-
-[Appendix A of the guide](datamodel-guide.md#appendix-a-acceptance-criteria-by-module)
-lists the guarantees and their tests. The Test column refers to them as A1 to A20.
-
-| Leaf | Responsibility | Write | Test | From |
-|---|---|---|---|---|
-| `availability.py` | Parse `available` and manipulate compatible offsets independently of any dataset | `parse_available`, `str(availability)`, `shift_available`, `is_available_by`, `Footprint(lo, hi)` (guide Q7) | Preserve the anchor and step count, compare equivalent durations, and keep steps separate from elapsed time. A11 follows with calendar support. | `datamodel.py` 43-143 |
-| `spec.py` | one variable | Frozen `Spec` with [ordered attribute axes](#attribute-axes) (planned), value type, unit, dtype family, ranges, categories, order, period, colour scale, numerical anchors, availability, missingness and descriptive metadata (guide §4). `to_dict()` exports plain fields. Calendar support is deferred. | A2, A14 dtype family, A20 shape and rank. `Loaded` checks the modulus. | `datamodel.py` `Spec` |
-| `itemset.py` | item identity and membership | Frozen `ItemSet` with ordered keys and additional variables, and their combined membership | A1 | `datamodel.py` |
-| `structure.py` | relations among items | Abstract `Structure`, `Graph`, `Tree(Graph)` and [`Grid`](#grid-axes-and-coordinates). Planned classes include `Mesh`, `Geometry` and `Membership`. Grid `origin` is proposed. Preserve `0` on export. | A1, A3, A9, A10 | `datamodel.py` |
-| `field.py` (proposed) | sampled quantities | `Support`, `Reconstruction` and `Field` over a declared sampling topology | A1, A3, A12, A13 with `Model` | `datamodel.py` |
-| `model.py` | the frozen catalogue entry and its checks | `Model`, `readings()`, `domain_symmetries()`, `available(var)`, `available_at(at)`, `availability_table(at)`, `with_specs`, `evolve` | A1, A7, A9, A13 and the fixed-duration preview in guide §3.1. The monthly preview awaits calendar support. | `datamodel.py` |
-| `loaded.py` | pair the model with open data and resolve logical names | `Loaded`, `has`, `values`, `names`, `n_items`, `check(full=False)` with sampling for lazy data | A5, A6, A14 and the per-item shapes of packed and named arrays in guide §3.2 | `datamodel.py` |
-| `units.py` | the one home of units | `parse`, `compatible`, `convert`, `delta_unit`, `label` (mathtext); hides the parser choice (Open 1) | A18 | `facet_grid.py` |
-| `io.py` | models in and out of text | `from_dict`, `from_yaml` (`yaml.safe_load`), `to_dict`, `to_yaml` (utf-8); reads `datamodel: 1`, refuses precursors' files (`schema_version`) with a pointer to section 12; `fingerprint()` of the description | A3, A4, A8, A19 | `datamodel.py` |
-| `ops/select.py` | fewer items, unchanged scientific meaning and a recorded selection | `select(loaded, selector)`, `isel`, `where`; ranges wrap with `period`; a whole period selects everything | A16 | `facet_grid.select`, `_mask` |
-| `ops/reduce.py` | statistics along a position | `reduce(loaded, how, over, vars=None)`: a periodic variable only with the treatment its config names (open question 9), refused otherwise; sum only for extensive values or counts; updates support, `available`, key and grid | A15; a seasonal mean is available at the season's end | new |
-| `ops/arith.py` | values in new units, or relative to something | `convert`, `scale(by, unit)`, `anomaly`, `difference` (every event kept) | A17; converting K to degC moves both anchors and the ranges with the values | `difference_spec`, `spec_in_unit`, `delta_unit` |
-| `ops/complex.py` | real views of complex values | `abs`, `phase` (rad, period 2π), `real`, `imag`, `power` | the phase of `i` is π/2 with period 2π | new |
-| `ops/reshape.py` | same values, new arrangement | `transpose`, `stack`, `unstack`, `flatten` (records its inverse), `unflatten`, `stack_vars` | `unflatten(flatten(x))` returns `x` and its model | new; replaces `svd.modes(shape)` |
-| `ops/reconstruct.py` | fields back from a basis | `reconstruct(modes, scores, k=None, members=None)` | all modes rebuild a row in their span exactly | `decompose.reconstructions` |
-
-### 4.5 `plotting/` (layer 1)
-
-- **Owns:** how a `Loaded` is seen.
-- **Knows:** `datamodel/` (specs for axis text, units, colours, hindsight daggers), `maths/`.
-- **Never:** changes the data it draws (operations happen in `prepare`, through
-  `datamodel/ops`), reads stores, computes metrics.
-
-The four layers (**Decided** 2026-12-15): **prepare** (operations on the arrays), **frame** (the
-wireframe), **marks** (what fills a cell), **camera** (how a cell is seen).
-
-| Leaf | Responsibility | Write | Test | From |
-|---|---|---|---|---|
-| `prepare.py` | operations before drawing | `prepare(loaded, ops)`; figure-level lists before faceting, panel-level lists after the cell's selection | a panel-level time mean averages only the cell's subset | new |
-| `frame.py` | the wireframe | `facet_grid` and its config; y shared per (row group, column); letters past 26; axes made by the camera | today's class-term figure is redrawn from a config; a 27th cell gets a letter | `facet_grid.py` |
-| `camera.py` | how a cell is seen | frozen `Camera(kind="plain" or "map" or "3d", projection, extent, pitch, yaw, roll)`; `make_axes(fig, slot, camera)`; pitch, yaw, roll map to `Axes3D.view_init(elev, azim, roll)` (checked in matplotlib 3.11.2) | a 3D cell's view angles equal the config's; the data arrays are unchanged | new; `geo.add_map_features` |
-| `scales.py` | colours from specs | `colour_scale` (config, then `spec.display_range`, then a robust percentile; `bounds` only clips); `PALETTE`; colorbar factor; NaN-safe limits; one hue colour per value, warning past 10 | one NaN does not make the limits NaN; a diverging scale is symmetric about its `display_anchor`; `bounds` never sets the floor | `class_term_grid_spec.py`, `_style.py` |
-| `marks/` | what fills a cell | `field_map`, `line`, `scatter`, `parity`, `curve`, `bars`: each `draw(ax, cell)` | each draws a synthetic cell and returns its artist | `class_term_grid_spec.field_map`, jrt `fields.py` |
-| `presets/` | named figures on the frame | `contrast_grid` (a class contrast, or truth against prediction), `parity_grid`, `curves`, `modes` | `contrast_grid`'s third row equals the first minus the second | `class_term_grid_spec.py` |
-
-### 4.6 `data/` (layer 2)
-
-- **Owns:** the dataset specification in code: turning a stored dataset into items, splits,
-  fitted statistics and batches.
-- **Knows** the permitted dependencies in layers 0 and 1, Grain, Dask and Zarr.
-- **Never:** models or costs. Grain workers stay JAX-free. Only the main process in `pipeline.py` may import JAX (§3).
-
-| Leaf | Responsibility | Write | Test | From |
-|---|---|---|---|---|
-| `module.py` | the interface and orchestrator for the data | `DataModule`, Lightning style: a lazy `__init__` that stores names only (the config check reads data models alone); `setup(stage)` opens stores, checks fingerprints, builds the reading and the splits, fits statistics on train, builds the pipelines and the `Box`; `train_dataloader()`, `val_dataloader()`, `test_dataloader()`, `predict_dataloader()` (Grain iterators); `state_dict()`, `load_state_dict()` (iterator state, fitted statistics); `teardown()`; `transfer_batch_to_device()` (delegates device transfer to `pipeline.py`); plus `arrays(split)`, `shapes()`, `box()`, `record()` | `setup` on a synthetic dataset gives loaders whose batches match `shapes()`; constructing one reads no data | jrt `datasets/` DataModule, reworked |
-| `stores/` | read stored datasets | `Store` protocol: `model()`, `layout()`, `read(key)`, `fingerprint()` (section 7.1); readers `memory` (tests), `zarr`, `netcdf`, `parquet`; a full `check()` when a store is built | the memory and zarr stores give the same item for the same key; a store that fails its full check is not written | cyclone_jax's volume store (superseded) |
-| `views/` | reshape the source, never change a value | `View` protocol (Proposed: built on `ops/reshape.py`): `accepts(src)` (form, topology, required axes), `model(src) -> Model` (checked before data is read), `apply(item) -> item`; `identity`, `points`, `tokenise`, `patches`, `frames`, `channels`, `flatten`, and `graph` (question 16), each declaring what its output keeps, gains and loses; `VIEWS` registry | each view's output model passes `check()`; a source type a view does not accept is refused at check time; `flatten` and `points` invert exactly | new |
-| `items/` | select the source items for one sample | `ITEMS` registry: `row`, `window`, `group`, `frame`, `patch`, `subgraph`; each declares `topologies`, `ragged`; `index(loaded, split)`, `read(store, key)` | an item kind is refused on a model without its topology; a ragged kind requires `pad_to` | new |
-| `transforms/` | values changed for a model | `normalise`, its method chosen per variable by the config: `unit`, `sym`, `stndrd`, `none`; reads `data_range` and `data_anchor`; returns specs with unit `1`. Periodic variables are not normalised this way: they get their own treatment (open question 9). `augment/` later | `data_range` maps onto each method's interval; specs come back with unit `1` | `utils/normalise.py` |
-| `fitted/` | numbers fitted on train | `Fitted` protocol: `fit(train) -> result` with the train split's fingerprint and availability; `stats.py`, `class_weights.py`, `svd.py` | a fit records the split's fingerprint; a fitted statistic is refused on a group split over interleaved years | `StatsAccumulator`, `datasets/class_weights.py`, `decompose.py` |
-| `splits.py` | which items go where | groups kept whole; time splits with a gap derived from footprints; the event-label boundary report; a fingerprint per index | no group in two splits; a gap shorter than the footprints is refused; the report counts the boundary items | `datasets/splitting.py` |
-| `virtual_points.py` | describe the domain for virtual points | `box(loaded, field, config) -> Box`: order, units, periods from `Field.domain`; bounds and measure from the config, no default | the Box matches `Field.domain`; a config without a measure is refused | new |
-| `pipeline.py` | items into batches | `stream(split)`: Grain source, views, transforms, `{X, y, meta}`, shuffle, batch, prefetch, iterator state; `arrays(split)`: the same steps, unshuffled, collected (or dask for whole-array work) | a resumed iterator continues the same order; `arrays(split)` equals the unshuffled stream concatenated | `datasets/` ArrayLoader, superseded |
-
-### 4.7 `ml/` (layer 2)
-
-- **Owns:** the algorithm (model, cost, procedure) and its evaluation, kept apart (section 8).
-- **Knows:** arrays, batches `{X, y, meta}`, build arguments, a `Box`; `datamodel/` from
-  `evaluation/` only.
-- **Never:** `data/`, stores, specs inside `models/` (**Decided** 2026-12-11, refined
-  2026-12-15: a network learns its input and output shapes because the experiment passes them).
-
-| Leaf | Responsibility | Write | Test | From |
-|---|---|---|---|---|
-| `jax_core/` | jax helpers | tree utilities, dtype policy, device helpers | today's tests | `utils/jax_core` |
-| `models/core/` | primitives | activations, attention, embeddings (positional and Fourier encodings, chosen in the model's config, each declaring the unit it expects), inits, norms, pooling, spectral layers; fix issues 1, 2, 12, 14 | `(0.1, 0.3)` and `(0.3, 0.1)` encode differently; BatchNorm's running statistics follow flax's convention | jrt `core/` |
-| `models/nets/` | blocks built from core only | MLP, SIREN, attention, convolution and graph blocks; fix issue 3 | an import test: nets import only core | jrt `core/nets/` |
-| `models/linear.py` | linear models | `Linear` (Dense, no activation) | recovers known weights from noiseless data | new |
-| `models/architectures/` | full models | `MODELS` entries whose factories take build arguments (input shape, output shape, grid edges, a `Box`) | each entry builds with required inputs supplied explicitly and declared defaults elsewhere | cyclone_jax's model factories (not read here) |
-| `costs/losses.py` | per-batch losses | `LOSSES` registry; each declares what it needs (label `value_type`, mask); class weights passed in, never computed here | check each loss against an independent example and its declared differentiability | jrt's loss stacks |
-| `costs/penalties.py` | penalties added to the cost | L1, L2, model terms | the penalty of zero weights is 0 | jrt's model terms |
-| `costs/residuals.py` | PDE residual costs | residuals at virtual points drawn from the `Box` each step with the step's key (uniform), or a host-drawn LHS set per epoch; derivatives by `jax.grad` or `jax.jvp` | the residual of an exact solution is 0 at every drawn point | new |
-| `procedures/iterative/trainer.py` | the gradient procedure, Lightning style | `TrainerModule` as in the UvA notebooks (Guide 4): `init_model` (with `run_model_init`), `init_optimizer` (from the configured optimiser and schedule), `create_functions` (by default the train and eval steps built from the configured cost; a custom step subclasses and overrides it), `create_jitted_functions`, `train_model(train, val, test)`, `train_epoch`, `eval_model`, `is_new_model_better`, the callbacks `on_training_start`, `on_training_epoch_end`, `on_validation_epoch_end`, `save_model`, `load_model`, `bind_model`, `load_from_checkpoint`; with jrt's buffer donation, profiler hook, early stopping, and the cost accumulated on the device and synced at the logging cadence | a resumed fit gives the same parameters as an uninterrupted one | jrt `training/`, revamped |
-| `procedures/iterative/optimisers.py` | optimisers and schedules by name | `OPTIMISERS`, `SCHEDULES` over optax | an unknown option is refused | jrt |
-| `procedures/closed_form/least_squares.py` | exact fits | least squares and ridge from XᵀX and Xᵀy summed over the stream; registry name `least_squares` | agrees with `numpy.linalg.lstsq`, and with the trainer on the same ridge problem | new |
-| `procedures/logger.py` | the logger interface | `Logger` protocol: `log_metrics`, `log_hyperparams` (merging), `log_artifact`, `finish(status, error=None)`; `NullLogger` | hyperparameters from every call are kept (issue 13); `finish` records the status | `training/logger.py` |
-| `procedures/iterative/checkpoints.py` | saving and resuming | write to a temporary folder, then rename; best and latest; the data iterator's state beside each; a serialiser that runs no code on load (no pickle) | a crash between write and rename leaves the last checkpoint readable | `trainer.py` |
-| (`external/`) | algorithms outside JAX | Deferred (2026-12-15): XGBoost and the like bundle model, cost and procedure and read data their own way; how they fit the recipe is not designed. Beside `models/`, `costs/` and `procedures/` because it holds all three | | |
-| `evaluation/metrics.py` | whole-set metrics | `METRICS` with precursors' contract: `(y, score, sample_weight, threshold)`, `question`, `needs`, `better`, `range`, `baseline`, aliases | each metric reaches its best value on perfect predictions and its baseline on no-skill ones | precursors' metrics |
-| `evaluation/evaluate.py` | predictions over a split | collect `y`, `y_hat` and `meta`; return a `Loaded` whose `y_hat` specs derive from the labels' (`derived_from: [y]`) | `y_hat` carries `y`'s unit; a figure finds the pairing from `derived_from` | v3 plan's `eval_pass` |
-| (`evaluation/` intervals) | uncertainty on metrics | Open (question 13): nothing is written until a direction is chosen | Open, and not a test on synthetic data: such a test only confirms the assumptions built into the generator | precursors' `bootstrap` (by perturbation, according to design v2; not read here) |
-
-### 4.8 `run/` (layer 3)
-
-- **Owns:** putting a run together and recording it.
-- **Knows:** everything.
-- **Never:** algorithms of its own. If `runner.py` grows logic, it belongs in a lower layer.
-
-| Leaf | Responsibility | Write | Test | From |
-|---|---|---|---|---|
-| `config.py` | configs | `load_config(path)`; checks 1 and 2 of section 6, including that model, cost, procedure and metrics fit together (section 8.2); proposed immutable `Config` with `set(path, value)` and `table()` (question 6) | a typo in a notebook `set` fails in that cell; checks 1 and 2 open no store and build no model | precursors' `settings_table` idea |
-| `runner.py` | one run | `run(cfg)`: section 6, steps 3 to 8; builds the `DataModule` and the `TrainerModule` and passes the DataModule's loaders to `train_model` | every failure in steps 1 to 4 happens before the logger starts; a failure after it closes the record as failed | the experiments' run scripts (not read here) |
-| `tuner.py` | searches | Optuna studies over search spaces of dotted config paths; each trial is a run, one independent trial per GPU or node, long output in log files | each trial's record names its settings and its Optuna trial | jrt tune yamls |
-| `records.py` | the run record | section 11 | a crashed run's record ends with status `failed` and the error; no environment variable is recorded | `trainer.py` manifest |
-| `loggers/` | logger backends | `wandb`, `tensorboard`, `null`, each implementing `ml/procedures/logger.Logger` | the null and wandb loggers write the same files to the run folder | `training/logger.py` |
-| `figures.py` | figures during training | a trainer callback (`on_validation_epoch_end`) built from `monitor.figures` in the config: for each, a preset, the items, how often (no defaults); draws with the current model and logs through the logger, with the tier footer | a tier-1 run logs each named figure at its interval, with "not for conclusions" | new |
-
-### 4.9 `experiments/<group>/<experiment>/` (layer 4)
-
-**Recommended** — Group related experiments and give each study its own
-folder. The template suggests the following contents.
-
-- `configs/`: the dataset specification (dataset, reading, splits, normalisation), the algorithm
-  (model, cost, procedure), the evaluation (metrics), figures to watch during training
-  (`monitor`), the `tier`.
-- `notebooks/`: exploration, and the figures that evaluate a trained model, drawn from its
-  predictions with `plotting/`.
-- `README.md`, one section per experiment (commandment 9): **goal**, **hypothesis**, **method**
-  (the configs, and the one variable that differs from the run it is compared with),
-  **results** (a table, figures for distributions and comparisons, the tier), **analysis**,
-  **next steps**. Failed experiments are written up the same way.
-
-**Required** — Components selected by configuration follow the registry
-contract and applicable module allowlist (section 10). Shared library code
-must remain independent of individual studies.
-
-**Optional** — Researchers decide when an implementation is general enough
-to share. See the [custom loss example](../CONTRIBUTING.md#extend-the-template).
-
-### 4.10 `tests/`
-
-Use `python -m pytest --layer 0 -rs` for the foundations. Each
-layer run collects only the selected level's tests. Place a test spanning
-several layers with the highest layer it exercises. Keep optional imports
-local to that layer so the base suite stays runnable on its own. The
-[contributor guide](../CONTRIBUTING.md#test-one-layer-at-a-time) explains
-how to add tests to the layer map.
-
-- `test_layers.py` checks package directions, cycles and the independence of
-  declared leaves. Run `python tests/architecture.py` to see a topological
-  order and depths. Add JAX checks as the relevant modules land.
-- Planned application registry checks supply explicit fixtures for required arguments,
-  use defaults for optional settings and verify metadata against each registry's schema.
-- One folder per package, holding the tests named in section 4. Tier-1 tests use synthetic data
-  and run on Windows and Linux. They show that the code runs and computes what it states; they
-  never validate a design or evaluation choice (commandment 7: never conclude from tiers 1 and 2).
-
----
+| Consumer | Responsibility | Failure that distinguishes it |
+|---|---|---|
+| `problem` | Define answers, evidence, constraints, estimands and weights. | A later issue time can admit a revision without editing the archive. |
+| `representation` | Specify correspondence, input and output conventions, and what survives. | A transpose preserves shape while changing a named pixel. |
+| `plotting` | Present labelled data and predictions. | A panel mean computed before selection uses other panels' data (§9). |
+| `data` | Resolve physical reads, apply eligibility, fit permitted preprocessing and supply occurrences. | A random split by row position can change membership under row reversal (§7). |
+| `ml` | Implement numerical models, costs, estimators, direct solvers and updates. | Differentiating an estimated gradient again changes the requested quantity (§8). |
+| `evaluation` | Align answers, establish coverage and reduce under the declared measure. | Averaging batch RMSEs changes the answer with batch boundaries. |
+| `run` | Schedule prepared work, progress, events, logs and checkpoint publication. | A direct job must work with training hooks that raise if called. |
+| `experiment` | Validate, bind, prepare fresh components, adapt host calls and expose the selected fit. | A second run must start independently and a fitted answer must survive cleanup. |
+| `experiments/` | Supply study assumptions, components, comparison and research evidence. | A neighbour exposing a new input changes the evidence available to one method. |
 
 ## 5. Contracts between packages
 
-These are the only objects that cross package lines. Changing one is a design change; changing
-anything else is local.
+The following arrows describe runtime calls. The host never needs a reverse
+import to reach a prepared operation.
 
-| Contract | Made by | Used by | What it is |
-|---|---|---|---|
-| `Model` | `datamodel/` | catalogue, config checks and callers handling datasets | frozen description with optional physical mapping, usable before data access |
-| `Loaded` | `datamodel/` | callers handling values | the model paired with open data, accessed by logical name |
-| `Store` | `data/stores/` | `data/items/`, `data/fitted/` | model, layout, `read(key)`, fingerprint |
-| sample | `data/items/` | `data/views/`, `data/transforms/` | Named values selected for one [learning example](#73-source-items-and-learning-samples), possibly from several source items |
-| batch | `data/module.py` (through `pipeline.py`) | `ml/procedures/`, through `run/` | `{X, y, meta}`, by role; padded with a mask when ragged |
-| build arguments | `DataModule.shapes()`, passed on by `run/` | `ml/models/` | input shape and output shape (channels, grid size, number of classes or output channels), grid edges, a `Box` |
-| `Box` | `DataModule.box()` (from `virtual_points.py`) | `ml/costs/residuals.py`, through `run/` | names, bounds, periods, units, measure |
-| loaders | `DataModule.train_dataloader()` and its siblings | `TrainerModule.train_model`, through `run/` | Grain iterators of batches; the trainer receives loaders, never the DataModule |
-| algorithm | `run/runner.py`, from the config | `ml/procedures/` | a `TrainerModule` built from the configured model, cost and optimiser (or a closed-form procedure), trained with `train_model(train, val, test)` |
-| fitted result | `data/fitted/` | `data/transforms/`, `run/records.py` | numbers, the train split's fingerprint, availability |
-| predictions | `ml/evaluation/evaluate.py` | `plotting/`, in notebooks | a `Loaded` with `y`, `y_hat` (derived from `y`) and `meta` |
-| figure input | any caller | `plotting/` | a `Loaded` (units, labels and colours from its specs) or plain arrays (those supplied by the caller) |
-| `Logger` | defined in `ml/procedures/logger.py` | implemented in `run/loggers/` | metrics, hyperparameters, artifacts, final status |
-| registry entry | each registry | `run/config.py`, `tests/` | a thing, its options (from its signature), its metadata |
-| `Config` | `run/config.py` | `run/` | names and settings. Representation remains open (question 6). |
+```text
+research declaration
+        |
+        v
+experiment  --> problem + representation + catalogue
+        |            |
+        |       resolved requirements
+        |            v
+        +-----> data access --> keyed readings --> adapter --> numerical method
+        |                                           |                |
+        |                                    keys and masks     numerical output
+        |                                           |                |
+        |                                           +--> decoded answers --> evaluation
+        v
+run.execute(job) --> prepared operations, providers and events
+        |
+        +--> execution record --> experiment --> public run and fitted answer
+```
 
----
+The draft [Phase 2 interfaces](jrt-v3/Specifications/JRT-v3-phase-2-interfaces.md)
+name observable results. Put a contract with its consumer. Use plain values
+or a small callable when a dedicated shared type would create a reverse import.
+
+| Boundary | Contract |
+|---|---|
+| Binding to reader | `experiment` compiles the problem into reader requirements. `data` accepts resolved fields, keys, eligibility, partition, reference access and transforms through its own interface. It need not interpret a problem object. |
+| Reader to numerical method | The adapter retains source and answer maps on the host. Supply only requested arrays, alignment indices, masks, weights and numerical context. Identifiers used for joining can reveal a target if sent as features. |
+| Numerical method to host | The adapter turns a solve result or numerical step into a host report. ML supplies step status, update counts, draw counts, diagnostics and reducible contributions. The host owns the progress counters and event format. |
+| Answer to evaluation | Use the same selected inference and decoding path as a researcher. Pass labelled values, keys, units, validity, expected population and independently permitted references. |
+| Providers to host | The adapter exposes named owners. The host coordinates a common boundary. Each provider describes, captures, checks and restores its own state. |
+| Host to caller | Export is opaque to the host. `experiment` assembles a public `Run` with metrics, history, artifacts, retained predictions or a reason for absence, and a `Fitted` result. |
 
 ## 6. One run, end to end
 
-**Decided** (2026-12-11). Check every constraint available from the
-configuration and catalogue before building components. Checking
-declarations builds nothing. **Decided** (2026-12-11): configs can be read and changed from Jupyter.
+The planned entry point is `jrt.experiment.Experiment`. A declaration can
+come from Python or a named YAML document. Both paths use the same validation
+and preparation. The [example configurations](jrt-v3/Specifications/JRT-v3-phase-2-examples.yaml)
+are design fixtures until their registered components exist.
 
-```
-config.yaml
-   │
-   ├─ 1. check the config: shape, every key, registry options        builds nothing
-   ├─ 2. check it against the data models and itself: variables       builds nothing;
-   │     exist, units compatible, inputs available at t, the item      model YAMLs and
-   │     kind fits the source, the view's output model checks; model,  registry metadata
-   │     cost, procedure and metrics fit together (8.2)                only
-   ├─ 3. build data: DataModule.setup("fit"): open stores, check       reads data
-   │     fingerprints, build splits, fit statistics on train, build
-   │     the pipelines and the Box
-   ├─ 4. build the TrainerModule: the model from dm.shapes(), the       initialises
-   │     optimiser and the cost from the config
-   ├─ 5. start the logger; write the run record (section 11)
-   ├─ 6. train_model: fit on train, monitor on validation, reserve test for evaluation
-   ├─ 7. evaluate: predictions over each split, as a Loaded
-   ├─ 8. log the metrics; keep the predictions for notebooks (section 9)
-   └─    close the record: finished, failed (with the error) or stopped
-```
+1. **Describe and validate.** Show known defaults, selected roles, assumptions
+   and deferred checks without constructing a model, opening an observation
+   source, taking a draw or starting a logger. See [§10](#10-registry-and-configs).
+2. **Prepare.** Bind a snapshot, establish the requested population and
+   partition, resolve evidence, fit training-only transformations and
+   initialise the required components. Confirm effective precision, dimensions,
+   parameter ownership and supported operations. Close opened resources on
+   failure. A restore uses the [restore path](#restoration) before consuming data.
+3. **Inspect.** Each preparation owns fresh mutable state. Descriptions and
+   state summaries read existing information. Show [what remains available
+   after cleanup](#prediction-retention-and-recomputation) before the researcher
+   relies on recomputation. Derive shapes from declarations
+   or a separate, replay-safe preview. Compare the next key and draw with
+   an independent expected schedule as well as an untouched preparation.
+4. **Execute once.** Open an active run record only after successful preparation.
+   Dispatch a direct job to `solve()` exactly once. An iterative job supplies
+   `batches(epoch)` and `step(batch)` to the host Trainer. The prepared job
+   carries the control schedule. Passive callbacks receive read-only events.
+5. **Select and evaluate.** Keep test evidence out of selection, stopping and
+   schedules. Preserve the latest resumable state before switching
+   to the selected state. Evaluate the designated final split and export that
+   same selection. Recompute the score from the export as a control.
+6. **Close.** Preserve success, stopping reason or failure. An invalid mask
+   during a step must produce `STEP_FAILED`, mark the run failed and preserve
+   the last good checkpoint. Release owned resources even on failure. Closing
+   twice is harmless. A consumed or closed preparation cannot run again. Calling the
+   original declaration's `run()` prepares afresh.
 
-Step 2 can inspect [declared attribute shapes](#attribute-axes) and
-reject a reading that needs a missing axis. Step 3 checks actual shapes,
-layout and any category counts that require observations. Complete
-these checks before starting the logger.
-Record failures before the logger starts in the study's failed-run log. A later
-failure closes the run record as failed. The notebook sketch uses the immutable
-configuration proposal (question 6).
+The host owns epochs, completed logical steps, validation, patience and
+checkpoint cadence. Each update rule owns its optimiser and schedule counter.
+The owner of each random stream records its position. Keep device contributions
+buffered until reporting or control requires them. Check invalid numerical
+results before accepting a transition or publishing state.
 
-```python
-cfg = load_config("experiments/<group>/<experiment>/configs/fit.yaml")   # steps 1 and 2
-cfg = cfg.set("algorithm.procedure.optimiser.weight_decay", 1e-4)   # a new config, checked now
-cfg.table()                                                # each setting and its source
-result = run(cfg)                                          # steps 3 to 8; config saved as YAML
-```
+A step limit counts completed logical steps across epochs. Reject an epoch
+budget on an unbounded stream. An empty required group fails before updating
+unless a declared skip rule applies. A skip records consumption and reason
+without advancing the affected optimiser or completed-step count. Fail a
+finite epoch with no completed step unless already stopped. An unbounded
+stream that can skip forever needs an explicit progress policy (§15).
 
-In the notebook, the settings table shows what the researcher changed. The catalogue
-table shows what that change means for the dataset. For example, moving the decision
-time from `month` to `month+1M` makes monthly totals available once calendar support lands (guide §3.1). Recompute the preview
-from the current settings and the same model. These steps leave the data unopened.
-
-Inside `run(cfg)`, the data side and the ML side meet only here (sketch):
-
-```python
-dm = DataModule(cfg.data)                 # data/: names only, nothing read
-dm.setup("fit")                           # stores, splits, fitted statistics, pipelines, Box
-trainer = TrainerModule(cfg.algorithm, shapes=dm.shapes(), box=dm.box())   # ml/
-trainer.train_model(dm.train_dataloader(), dm.val_dataloader(), dm.test_dataloader())
-```
-
----
-
-## 7. The data side: the dataset specification
-
-**Decided** (the user, 2026-12-15): the `DataModule` is the interface and orchestrator for the
-data, in the style of Lightning's. Nothing outside `data/` calls a store, a view or a split: `run/`
-builds a DataModule from the data config, calls `setup`, and hands its loaders, shapes and `Box`
-to the trainer. Inside, the DataModule composes the leaves of 4.6 in the order the sections below
-describe. Three points are settled:
-
-- **The trainer receives loaders, not the DataModule.** Lightning's usual `trainer.fit(model, dm)`
-  would link `ml/` to `data/` side to side; `run/` passing loaders keeps the layers, and the UvA
-  `train_model` already takes loaders.
-- **The config check reads data models only.** A DataModule's `__init__` stores names; the data
-  model's restrictions (variables, units, availability, topologies, views) are what steps 1 and 2
-  of section 6 check, so no data is read before `setup`.
-- **Statistics are fitted in `setup`, Lightning's default** (for now; the user will revisit once
-  more familiar with the trade-offs). In a run over several processes, `setup` runs on each, so
-  each fits the same statistics from the same train split.
+## 7. From observations to readings
 
 ### 7.1 Stores
 
-**Decided** (2026-12-11): jrt prescribes no physical layout. File format, chunking, encoding
-and compression are chosen by whoever builds a dataset. A store must:
+Reuse `Dataset.bind()` for accessible sources. Add physical adapters for
+specific formats when required. The reader owns opening, physical indexing,
+resource lifetime and snapshot verification. An explicit-key scan is a useful
+correctness reference. Repeated full scans for each item in a large epoch
+justify a snapshot-specific index. Compare indexed results with keyed scans.
 
-| A store must | Why |
-|---|---|
-| give back its data model | one pair, always (guide rule 1) |
-| report the format and layout, using the physical mapping in the model document when supplied | readers locate the same variables as a notebook using the open data directly |
-| read the variables of one item from its key | what `data/items/` calls |
-| identify itself by a fingerprint covering the source, version, file hashes, physical mapping, step and inputs | the data's identity for provenance, run records and reuse |
-
-The model fingerprint covers the scientific description (guide §3.2). Repacking a field
-from NetCDF into NPZ or rechunking it preserves that fingerprint when the description
-is unchanged. A run records both fingerprints. A store runs a full `check()` when it
-is built, and readers report when they check a sample on load.
-
-In a notebook the researcher may open the source directly, for example with NumPy for
-NPZ, xarray for NetCDF or Zarr, or Zarr itself. `Loaded` uses the same logical names in
-each case. The data pipeline uses stores for opening sources and reading items.
-
-Whole-array work (an SVD, statistics) reads the same store with dask; item reads do not use
-dask (it would start a thread pool in every Grain worker).
+Preserve the logical description, physical layout, source version or digest,
+and correspondence as distinct information. A repack can change the file
+digest while preserving every observation. A change of units or reassignment
+of a label can change the study even if array shapes match. Fully check a
+store when building it. Identify the scope of any sample check on later reads.
+A declared location is descriptive in the current API. Reader-specific
+locator and relative-path rules remain a separate choice.
 
 ### 7.2 Views
 
-**Decided 2026-12-15.** A View arranges existing values. The experiment
-chooses how a model sees them. Moving or merging axes and appending
-available coordinates preserve measurements. Interpolation, a Fourier
-transform or deriving time relative to cyclone genesis changes values
-and needs its own operation, specification and provenance. A relative
-time depends on both timestamps, including their availability.
+A pure view maps a **destination address back to the source**. A bijection
+on the declared addresses recovers the original layout. More general mappings
+can retain a relation or auxiliary information. Choose the guarantee before
+selecting a representation.
 
-A reader resolves stored positions before the View chooses channel order.
-Swapping two stored indices and updating the mapping must leave configured
-channels unchanged. A lossless View records how to recover the source
-layout. For example, the inverse of flattening needs axis names and order
-as well as lengths. Retain units, support and any prior normalisation.
-An image of cell means still contains cell means when presented as points.
-
-**Proposed implementation.** Use `datamodel/ops/reshape.py` to share
-transpose, stack and flatten. Check the declared form, required axes and
-structures before reading data. A View can then expose a derived model
-and apply its arrangement to each selected sample. Cache expensive
-results only when the dataset author chooses to. The entries below are
-examples for review.
-
-| Reading | What is already selected | Arrangement and consequence |
+| Promise | Example | What to compare |
 |---|---|---|
-| Image | One image or frame with a spatial grid | Keep height, width and channels for a CNN. The grid declaration determines periodicity. |
-| Flatten | One fixed-shape image | Put all values in one row for an MLP or SVD. The vector alone hides neighbourhoods. |
-| Points | Pixels and two chosen coordinates per pixel | Put positions beside values for an implicit model. Querying between observations needs an explicit modelling or reconstruction choice. |
-| Patches | One image and patch extents that divide it | Split the spatial axes into patch indices and within-patch positions for attention. |
-| Frames | A window of frames | Preserve time, height, width and channel axes for a video model. |
-| Tokenise | The same window | Flatten each frame separately for attention across time. |
-| Channels | Compatible stored or derived attributes | Gather them in experiment order. Scaling each quantity remains a separate choice. |
+| Exact recovery | Flatten a labelled grid, rearrange channels or form non-overlapping patches. | Invert the mapping for every key, value, component, unit and convention in scope. |
+| Approximate recovery | Truncate a fitted basis. | Bound the error under a stated metric and domain. |
+| Sufficiency for a question | Store degree for a degree query. | Derive that answer. Equal degrees can conceal different neighbours. |
+| Estimation | Reconstruct an hourly position between reports. | Compare with independent evidence and retain the method and uncertainty of the claim. |
 
-The [guide example](datamodel-guide.md#61-views) gives concrete shapes.
-Building graph edges from a neighbourhood rule creates a relationship.
-Where to generate those edges remains question 16.
+Record whether structure is measured, chosen, derived or learned. A reversible
+learned permutation can induce unhelpful neighbours. Reversibility alone
+cannot validate a geometric prior.
+
+**First consumer.** The [digit tutorial](../notebooks/tutorials/01_datamodel.ipynb)
+uses one-based pixel names. For row `r`, column `c` and width `W`, the array
+index is `(r−1, c−1)` and the row-major offset is `k = (r−1)W + c−1`.
+Recover the name using `r = floor(k/W)+1` and `c = (k mod W)+1`.
+The notebook grid assigns one-based coordinates to those zero-based indices.
+
+| Name | Index | Coordinate | Offset at width 28 | Training row 0 |
+|---|---|---|---:|---:|
+| `6x13` | `(5, 12)` | `(6, 13)` | 152 | 3 |
+| `13x6` | `(12, 5)` | `(13, 6)` | 341 | 0 |
+
+Preserve archive identity, member, split, row key and label separately from
+features. Recover the original keyed pixels under a vector, image and shuffled
+coordinate–value pairs. A different convention works when declared with
+its inverse. The [consumer check](build-map.md#independent-digit-check)
+leaves the public mapping syntax open.
 
 ### 7.3 Source items and learning samples
 
-A source item belongs to an item set. The experiment selects or combines
-items into a learning sample. The [vocabulary](datamodel-guide.md#vocabulary)
-uses these names to keep the two levels visible even where the planned
-`ITEMS` registry calls a sample kind an item.
+A reading can group several observations into one forecast window, one image
+into many pixels, or one system into several independent request groups.
+Keep ordered source and answer keys, their correspondence, references by role,
+units, validity, layout and exclusion reasons. Different groups can have
+different lengths. The heat coefficient has one key per system even when
+the field has many point keys.
 
-```text
-source items             one selected sample          possible View
-images and labels   ->   one image and its label  ->   flat vector + label
-video frames        ->   eight chosen frames      ->   eight tokens
-station readings    ->   observations for a fix   ->   positions and values
-```
+| Situation | Required interpretation |
+|---|---|
+| No observation | Absent address. A lookup can raise `KeyError`. |
+| Observation with unavailable measurement | Existing key with a declared validity convention. Decode a sentinel only if unambiguously reserved. |
+| Recorded zero | Valid observation with value zero. |
+| Padded position | No source occurrence and zero contribution. |
 
-Choosing which eight frames belong together determines which observations
-the model receives. A View applied to one frame cannot supply the other
-seven. Similarly, selecting one patch and rearranging every pixel into
-patches are different requests. These examples distinguish the decisions
-without fixing an implementation for windows and patches.
-
-| Reading | What identifies a sample | What can vary |
-|---|---|---|
-| Table row | Row key | Attribute values |
-| Ordered group or window | Group and, for a window, start | Group length |
-| Grid frame or patch | Time and any patch origin | Selected region |
-| Object-following frames | Track and time | Window and position |
-| Point cloud | Observation group | Number of points |
-| Graph or subgraph | Graph identifier and any chosen node | Node and edge counts |
-
-A supervised sample with one target needs an explicit correspondence.
-For example, several weekly observations can form one sample with a
-monthly target. The researcher supplies the week-to-month grouping
-and how to handle a week across a boundary. Keeping the sequence and
-computing its mean give different inputs. Equal array lengths alone
-cannot establish a pairing.
-
-The sample reader declares which structures it uses and whether sample
-lengths vary. Check compatibility before opening the store where the
-catalogue permits it. Grain receives the resulting examples. A configured
-padding length and mask concern a batch. They cannot establish the
-original shape of a variable-length observation (question 24).
+Start with explicit validity in the binding where needed. A separate validity
+relation avoids widening every scalar attribute. Reject ambiguous duplicate
+addresses. Distinguish replicated observations by their source key and sampled
+repetitions by occurrence. Drawing A, C, A from values 3 and 7 gives mean
+`13/3`. Deduplicating before reduction gives 5.
 
 ### 7.4 The pipeline (Grain)
 
-**Decided** (2026-12-11): loaders are built on Grain. Grain 0.2.19 names, checked against its
-documentation on 2026-12-11:
+Keep `DataModule` as the reader's preparation and teardown interface. Its
+constructor can hold names and options. Setup binds the resolved reading,
+partition and preprocessing for the preparation. Restore saved transforms
+without refitting. A direct solver can consume an in-memory design without
+workers. Check it against the same eligible, ordered stream of unshuffled rows.
 
-```
-item source ───► MapDataset ──to_iter_dataset()──► IterDataset ──iter()──► DatasetIterator
-(__len__,        random access: ds[i], len(ds),     a stream: batch,        a position:
- __getitem__)    shuffle, map, random_map, seed,    prefetch, mp_prefetch   get_state, set_state
-                 repeat, slice                      (worker processes)      (saved with checkpoints)
-```
-
-```python
-# sketch (jrt/data/pipeline.py)
-kind = ITEMS.get(cfg.item)                                   # checked against the topologies
-ds = grain.MapDataset.source(ItemSource(store, kind.index(loaded, split), kind.read))
-ds = ds.map(view)                                            # deterministic
-ds = ds.map(normalise)                                       # statistics fitted on train
-ds = ds.random_map(augment_or_subsample)                     # seeded np.random.Generator
-ds = ds.map(to_batch_item)                                   # {X, y, meta} by role; pad to pad_to
-if train:
-    ds = ds.seed(seed).shuffle().repeat(n_epochs)
-ds = ds.to_iter_dataset().batch(batch_size, drop_remainder=train)
-ds = ds.mp_prefetch(grain.MultiprocessingOptions(num_workers=n))
-```
-
-- **Views and transforms are `.map` steps**; anything random is a `.random_map`.
-- **Fixed structure stays out of the batch.** A fixed grid's edges are built once from the
-  topology and passed to the model as a build argument. Only structure that changes per item
-  rides in the batch, padded with a mask.
-- **Select by index, not by `.filter`** (it leaves holes; lengths and checkpoint positions break).
-- **Ragged items are padded to `pad_to`** from the config, with a mask, so jit compiles once.
-- **Channels last.** Items are (H, W, C).
-- **Mixing datasets** must state its weights in the config.
-- **One seed:** `ds.seed(seed)` once; the same seed initialises the model. The iterator's state is
-  saved beside each checkpoint, so a resumed run continues the same order.
-- `arrays(split)` runs the same `MapDataset` unshuffled and collects it, so closed-form fits and
-  whole-array work see exactly the transforms the trainer sees.
+For iterative reading, keep Grain as the planned pipeline backend. The host
+requests **one traversal for an explicit epoch**. The reader owns the ordering,
+sampling, tail policy, padding and prefetch within it. Repeating three items
+twice before batching by two can mix the end of one epoch with the beginning
+of another. Verify the actual occurrence sequence, epoch boundaries, dropped
+items and next unread position. A prefetch cursor can be ahead of consumption.
+A worker failure must propagate to the run.
 
 ### 7.5 Splits and fitted statistics
 
-- **Groups:** a group holdout keeps groups whole. For a time holdout specify how groups spanning the boundary are handled.
-- **Time:** **Proposed:** the minimum gap is derived from the footprints of the chosen inputs and
-  labels; a smaller gap is refused.
-- **Event-anchored labels near a time boundary (Open 3):** the split builder finds the items whose
-  label's event falls in another split and reports how many.
-- **Fitted results** depend on the last required training observation and
-  completion of the fit. The planned check compares this cutoff to the
-  decision point. A gap or a group assignment alone cannot establish timing.
-- **SVD outputs** (**Decided** 2026-12-15): modes are a dataset keyed by `mode`; reprojected to
-  fields they carry each channel's unit, signed as anomalies. Scores are a dataset keyed by
-  `(item, mode)` and leave `data/` as plain features.
-- **The statistics pass:** one pass over the train `MapDataset` with normalisation off. A declared
-  `data_range` needs no pass. Subsampling it is Open 4.
+- Partition logical keys. Keep grouped holdouts intact. For chronological
+  studies check the footprint of each input, derived feature, target and
+  fit. An event beyond the boundary needs the study's policy (Q3).
+- Retain the split manifest or a reproducible rule and key ordering. The
+  [housing layouts](jrt-v3/Worked-example/README.md) reverse row order
+  and rearrange columns. Compare membership independently of
+  the seed. For exact replay also compare occurrence order.
+- Fit statistics, categories, class weights and bases only on permitted
+  training evidence. Record the fitted values, supporting keys, units and
+  time of availability. A transform fitted later can leak information even
+  when all raw features predate the cutoff.
+- Keep the identity of the **fitted transformation** with the layout and
+  completed stages. Equal feature order with two different training means
+  must fail an encoded-input compatibility check. Raw and matching encoded
+  inputs should each reach a single decode. REG-01 maps 0.5 back to CAD 425,000
+  using mean 400,000 and scale 50,000.
+- Check the estimand separately from invertibility. For equally likely prices
+  1 and 9, exponentiating the mean log price yields 3. The arithmetic mean
+  is 5. That difference requires a scientific decision.
+
+For SVD, the numerical decomposition belongs in `maths/linalg`. A fitted
+preprocessor keeps the training mean, basis, scaling, rank and channel map.
+Scores have item and mode identities. Restore units when projecting back
+to physical fields. A learned basis belongs with its numerical model.
+
+For data larger than memory, consult the [SVD-ROM implementation
+reference](https://svdrom.readthedocs.io/en/stable/contents/svd.html)
+(documentation checked 28 December 2026). It illustrates how a Dask-backed
+Xarray array can retain named dimensions through a truncated SVD. Its
+direct and randomised methods have different chunking and approximation
+constraints. Keep those choices visible to the consumer. This reference
+leaves JRT's backend and dependencies open.
 
 ### 7.6 Virtual points
 
-**Decided** (2026-12-15): `data/` describes the domain, the cost draws the points, and the
-bounds and the sampling measure come from the config, with no default.
+Record the target measure and draw law separately. For values 0 and 10,
+a uniform population has mean 5. Sampling with probabilities 0.9 and 0.1
+gives an expected unweighted mean of 1. Any correction needs adequate
+support and an explicit estimator. A deliberate change to the training
+criterion must be visible alongside the evaluation measure.
 
-```
-Field.domain + config (bounds, measure) ──data/virtual_points.box()──► Box ──run/──► cost
-                                                                                     │
-                     maths/sampling/domain.draw(step_key, box, n) ◄──────────────────┘ each step
-                     or a host-drawn LHS set, once per epoch
-```
+| Purpose | State owner | Control |
+|---|---|---|
+| Select eligible observations | Reader or observation sampler | Preserve occurrence identity and the partition. |
+| Approximate a domain integral | Numerical estimator | Specify bounds, coordinate order, units, target measure, proposal and refresh schedule. Generated coordinates are separate from measured records. |
+| Sample a model | Model sampler or estimator | Preserve chain state where required. Check the transition itself and the stationary target assumptions. |
+| Evaluate a fitted model | Evaluation procedure using the fitted sampler | Use independent starts or streams as declared. Leave training chains, statistics and draws unchanged. |
 
-- Uniform draws run on the device inside the jitted step, keyed by the step, so resume is exact.
-- LHS calls scipy on the host and cannot run under jit: it is drawn once per epoch outside the step.
-- Your MCMC and Langevin samplers are further ways of drawing points; how they enter is open
-  question 12.
-- What the `Box` fixes in `spatial.py`: one output convention (an `(n, d)` array in the Box's
-  order and units, replacing `(lons, lats)` in degrees against `(lat, lon)` in radians); boxes
-  across the antimeridian (not handled today); area-uniform LHS (the latitude column mapped
-  through arcsin after the draw keeps the strata); any number of axes.
+A numerical sampler can serve several roles. It acquires no authority to
+choose the scientific measure. The heat residual uses generated points.
+The persistent negative phase advances model particles. Their stream
+positions and state have different meanings.
 
 ### 7.7 Where it runs
 
-**Decided** (2026-12-11): experiments run on a Linux server; the Windows PC is for testing.
+Keep host reading, fitted preprocessing and worker imports independent of
+device initialisation. Transfer numerical leaves at the main-process boundary.
+Use string identifiers on the host unless explicitly encoded. Test Linux
+parallel reading, Windows spawn and prefetch, string IDs through batching,
+and deterministic continuation with a partly consumed epoch before claiming
+portability. Whole-array work may justify a separate backend later.
 
-- Linux: check that Grain's worker processes read the store in parallel at the expected speed.
-- Windows (to check, section 15): whether `mp_prefetch` works under spawn; if not, tests there run without
-  worker processes.
-- Both (to check, section 15): whether string ids in `meta` survive `batch()`.
+### 7.8 Forecast example
 
----
+For a six-hour forecast at 09:05, request `(station, issue 09:05, valid 15:05)`.
+An 08:00 reading publishes as 284 K at 09:00 and 290 K at 09:15. Under
+`published_at ≤ issue_time`, select the earlier revision. Change the later
+value alone. Eligible inputs, fitted features available at issue and the
+fixed-method prediction must stay unchanged. Move the issue to 09:15 to
+check inclusion. Retain both revisions in the archive.
 
-## 8. The ML side: the algorithm in four parts
+In the six-station fixture the four selected neighbours for D are A, B, C
+and E. Use the agreed example direction **from selected neighbour into the
+forecast station**. All five other stations select D among their four nearest.
+Reversing the edges can give D five incoming messages and still pass a
+permutation test. Check incoming identities, the distance tie, consistent
+permutation of keys, masks and edges, and a deliberately mismatched key.
+Other studies choose their own geometry and direction.
 
-**Decided** (2026-12-15). Goodfellow, Bengio and Courville (*Deep Learning*, MIT Press, 2016,
-section 5.10, "Building a Machine Learning Algorithm") describe nearly every learning algorithm
-as four parts: a dataset specification, a cost function, an optimisation procedure and a model.
-jrt gives each part its own home and registry, and a config picks one of each. Metrics are not a
-part: they judge the result (principle 9).
+A graph that gains neighbouring evidence unavailable to a table method
+changes the comparison. Establish the permitted evidence for both methods
+before comparing them. The time grid, tied revisions, final reference and
+history policy for a real archive require explicit study choices (§15).
 
-| Part | Home | Registry | Regularisation that lives there |
-|---|---|---|---|
-| dataset specification | the data model (describes) + `data/` (reading, split, transforms; chosen by the config) | `DATASETS`, `ITEMS`, `VIEWS` | augmentation |
-| cost | `ml/costs/` | `LOSSES`, `PENALTIES` | weight decay and other penalties |
-| optimisation procedure | `ml/procedures/` | `PROCEDURES`, `OPTIMISERS`, `SCHEDULES` | early stopping |
-| model | `ml/models/` | `MODELS` | dropout, architecture constraints |
-| (evaluation, outside the algorithm) | `ml/evaluation/` | `METRICS` | |
+## 8. Learning and evaluation
 
-### 8.1 An algorithm config follows the recipe
+### 8.1 What a method must specify
 
-```yaml
-# experiments/<group>/<experiment>/configs/fit.yaml (names and options are placeholders)
-tier: 1                                   # 1 runs, 2 small real subset, 3 reported
-data:                                     # dataset specification
-  dataset: <DATASETS entry>
-  reading: {item: <ITEMS entry>, view: <VIEWS entry>, inputs: [...], labels: [...]}
-  split: {...}
-  transforms: {normalise: {...}}
-algorithm:
-  model:     {_target_: <MODELS entry>, ...}
-  cost:      {loss: {_target_: <LOSSES entry>}, penalties: [...]}
-  procedure: {_target_: trainer, optimiser: {...}, schedule: {...}, early_stopping: {...}}
-evaluation:                               # judges the algorithm; not part of it
-  metrics: [<METRICS entries>]
-monitor:                                  # figures during training; none drawn after the run
-  figures: [{preset: <presets entry>, items: [...], every: <epochs>}]
-```
+A model supplies a candidate computation. A cost defines the criterion.
+An estimator supplies the requested value or derivative and describes its
+approximation. An optimiser changes selected variables. A procedure orders
+these operations or solves directly. A supervised preset can supply the
+ordinary estimator. An explicit estimator replaces that default. A direct
+solve needs no optimiser.
 
-Ridge regression in this shape: model `linear`, cost `squared` with an `l2` penalty, procedure
-`least_squares` (closed form) or `trainer` (iterative). An SVD: model a linear subspace, cost the reconstruction error,
-procedure the fit in `data/fitted/svd.py` (it is a fitted statistic of the dataset as well as an
-algorithm). A network: model an `architectures` entry, the cost its loss and penalties, procedure
-`trainer`.
-
-**Decided** (the user, 2026-12-16): numerical precision depends on the experiment, so each
-config chooses it; there is no global policy. JAX's defaults are 32-bit (`float32`, and
-`complex64`, whose two parts are float32); 64-bit types (`float64`, `complex128`) need
-`jax_enable_x64` and are used when an experiment needs them. The run record keeps the choice.
+For any computation identify the participating indices, units, interaction,
+boundary convention and order of reduction. For example, a centre at 293 K
+and neighbours at 291, 292 and 295 K give an equally weighted RMS difference
+of `√3 K`. With horizontal spacing 10 m and vertical spacing 20 m, a spatial
+derivative needs distances and a different unit. Make that a separate
+operation. See [framework pp. 10–15](jrt-v3/JRT-v3-mathematical-framework.md#10-quantities-and-operations).
 
 ### 8.2 The parts declare what they need
 
-Each registry entry carries metadata, checked at registration, so `run/config.py` can check at
-step 2 that the four fit together, without building anything:
-
-| Part | Declares | A check it allows |
-|---|---|---|
-| model | its input and output shapes (regression, or classes from the label's resolved categories), linear or not, the build arguments it takes, the unit each encoding expects | a classification loss with a regression output is refused; an encoder expecting radians gets a position the units can convert |
-| cost | what it needs: the label's `value_type`, a mask, a `Box`; whether it is differentiable | a residual cost without a `Box` is refused |
-| procedure | what it requires of the model and cost | `least_squares` with a non-linear model or a non-squared cost is refused; `trainer` with a non-differentiable cost is refused |
-| metric | what it needs (precursors' `needs`) | AUC on a quantitative label is refused |
+A component exposes the input and output roles, supported representations,
+precision, required state, effects and adjustable variables relevant to its
+caller. Resolve only the contracts needed by the chosen method. Reject a
+known nonlinear model with least squares before constructing it. Verify
+dimensions and live variable ownership when they become available. A
+classification loss receives logits with the intended vocabulary. Decode
+probabilities once when answering. Reorder vocabulary and columns together
+to check that named probabilities survive.
 
 ### 8.3 Fitting and using
 
-A procedure fits; using a fitted model (predicting with it, or drawing from it) belongs to the
-model. Fitting and using stay apart, so a procedure never doubles as an inference routine.
+For the controlled linear fixture, let `n = 3` observations have scalar
+features `x = (0,1,2)` and responses `y = (3,5,7)`. Let `X` be the `n × 2`
+design with columns `1` and `x`, and `θ = (b,w)` the intercept and slope.
+For nonnegative penalty weight `λ`, minimise
 
-Procedures come in two kinds (**Decided** 2026-12-15). A **closed-form** procedure computes the
-solution directly from a formula, here in one pass over the data: least squares and ridge solve
-(XᵀX + λI)w = Xᵀy from sums. An **iterative** procedure starts from initial parameters and
-updates them repeatedly until a stopping rule (a number of epochs, early stopping): the trainer,
-with its optimisers and checkpoints. The two agree on ridge, which is the trainer's known-answer
-test.
+$$
+J(\theta)=\frac{1}{n}\lVert X\theta-y\rVert_2^2+\lambda w^2.
+$$
+
+Use **reduced QR factorisation** for the first full-rank direct solve.
+For `p` independent columns of an `n × p` design, `X = QR` with orthonormal columns of the
+`n × p` matrix Q and upper triangular `p × p` matrix R. Solve `Rθ = Qᵀy`.
+This avoids forming `XᵀX`, which squares the condition number in the
+2-norm. Normal equations can accumulate small sufficient statistics over
+a stream but require separate stability and scaling checks.
+
+For ridge, append the row `[0, √(nλ)]` to X and a zero to y before QR.
+The intercept remains unpenalised. Centering gives `b = 5 − w` and
+`w = 4/(2 + 3λ)`.
+
+| Case | Intercept | Slope | Prediction at 4 | Training objective |
+|---|---:|---:|---:|---:|
+| Ordinary least squares | 3 | 2 | 11 | 0 |
+| Ridge, λ = 2/3 | 4 | 1 | 8 | 4/3 |
+
+These are analytic targets. Adding `λ` to the slope diagonal of the
+unnormalised equations gives 1.5 instead. Penalising a standardised slope
+also changes the objective. For `z = (x−1)/√(2/3)`, the same weight on the
+squared z coefficient gives raw slope 1.2 and prediction 8.6. Record the
+penalised variables, coordinate space and reduction. Optimiser weight decay
+needs its own interpretation.
+
+LIN-01–04 compare direct and iterative fits with this **unscaled** design.
+RUN-01 uses a separate, full-rank housing design with three transformed
+features. A rank-deficient design needs an explicit solution policy.
+Choosing SVD for a different task commits nobody to a particular rank
+threshold or minimum-norm solution.
 
 ### 8.4 Models
 
-`models/core/` never reads specs; `models/nets/` uses only `core/`; `models/architectures/` builds
-full models and is the only place a factory takes build arguments. Fix the latent bugs of
-section 14 (issues 1, 2, 3, 12, 14) before anything is built on them.
+Use Flax NNX first for new numerical modules. Establish compatibility with
+a small supervised transition, evaluation and state recovery before porting
+older code (Q17). Preserve reusable numerical primitives and test custom
+model implementations independently. Each new preparation gets fresh
+mutable variables, statistics, optimiser state and randomness.
 
-**Encodings are modelling choices** (**Decided** 2026-12-15). How a position is presented to a
-model (raw, scaled, as multi-frequency Fourier features, as a spherical encoding) changes the
-function family the model can learn, so it is chosen in the config like any other part of the
-model, and nothing applies one by default. Each encoding declares the unit it expects, so the
-configuration check can convert a position or refuse it.
-
-**Cyclic variables get their own treatment** (**Decided** 2026-12-15). A variable that wraps (day
-of year, hour of day, longitude, a season) does not go through the processing of ordinary
-variables. How it is encoded, reduced or normalised has its own considerations and is specified
-in the config, per variable. The data model only says that it wraps (`period`); an operation or
-transform refuses a periodic variable whose treatment the config does not name. How that
-treatment is structured is open question 9; the user has the set of candidate encodings in mind.
+Use live identity to identify a shared variable. Record stable owner and
+alias paths for restoration. Equal arrays may belong to different owners.
+If an encoder uses W and a decoder its transpose, summing all entries of
+both gives derivative 2 per entry. SGD at 0.1 must subtract 0.2 **once**.
+Require one checkpoint entry with restored sharing. Reject unordered
+competing writers before training, naming the conflicting selections
+(STATE-01–02).
 
 ### 8.5 Procedures
 
-**Decided** (2026-12-11, restated by the user 2026-12-15): the gradient procedure keeps the
-Lightning-style trainer of the UvA notebooks, revamped: a `TrainerModule` as in Guide 4 ("Research
-Projects with JAX"), which builds a simpler version of a PyTorch Lightning trainer. The four-part
-recipe fills it rather than replacing it: the configured model goes to `init_model`, the
-configured optimiser and schedule to `init_optimizer`, and the configured cost to the default
-`create_functions`, which returns the train and eval steps. An experiment that needs a different
-step subclasses `TrainerModule` and overrides `create_functions` (or `run_model_init`, or a
-callback), registered as an entry in an allowlisted module. Its partner on the data side is the
-`DataModule` (section 7); `run/` passes the DataModule's loaders to `train_model`. UvA's
-`eval_model` averages batch values weighted by batch size, which is issue 6; how that changes
-waits on open question 8.
+`ml.TrainerModule` performs one logical numerical transition. A custom
+operation can supply its own update sequence without inheriting a host
+training loop. The module returns contributions and diagnostics. The host
+`run.Trainer` handles iteration and controls described in [§6](#6-one-run-end-to-end).
 
-Keep: buffer donation; cost stacks with model terms; step callbacks; the profiler hook; best and
-latest checkpoints; the run manifest.
+| Procedure | What moves and what stays fixed | Control |
+|---|---|---|
+| Supervised | Differentiate a scalar estimate once for selected parameters. Preserve inactive state. | Change padding values, including invalid values, and compare valid statistics and gradients (KEY-04). |
+| Heat | Take coordinate derivatives of the callable field, then differentiate the criterion in parameter space. Generated points have no optimiser state. | Four constant residuals 1, 2, 3, 4 give a sum of separate mean squares of 30 even when generated points double. Keep the reference coefficient out of training (HEAT-03–06). |
+| Adversarial | Reuse one real batch for five discriminator updates then one generator update. Draw fresh noise each time. Preserve inactive parameters and differentiation through the discriminator input. | At generator output zero with discriminator logit twice the input, the specified generator derivative is −1 (GAN-03). |
+| Persistent energy | The estimator owns negative chains. The kernel advances points with parameters fixed. Hold negatives fixed for the parameter gradient. Consume that gradient once. | Separate means give `0.5 − 0.375 = 0.125`. SGD from 1 at rate 0.1 gives 0.9875 (EBM-01–02). A surrogate cannot establish a measured likelihood. |
 
-Fix while rewriting: resume no longer returns the latest state as best (issue 7); no host sync
-every step (issue 10); checkpoints written before the old one is removed (issue 11);
-`hparams.json` merges every call (issue 13); the data iterator's state saved with each
-checkpoint; checkpoints serialised without pickle.
-
-**Decided** (2026-12-15): algorithms that JAX handles well are written in JAX and use the same
-pipeline and procedures. One `Linear` model covers least squares, ridge, logistic regression and
-a linear SVM through the cost alone. Algorithms outside JAX (XGBoost and the like) are Deferred:
-they bundle model, cost and procedure in one object and read data their own way, so how they fit
-the recipe is left for later. (XGBoost can read batches from a user iterator, `xgboost.DataIter`,
-should that loader be written.)
+Inspect model statistics, stochastic layers and training streams before and
+after evaluation. An observational validation may consume its own randomness.
+It must leave the next training transition and subsequent scheduled selection
+unchanged. Use separately identified streams when these draws affect control.
 
 ### 8.6 Evaluation
 
-| Kind | Examples | Whole-set value |
-|---|---|---|
-| a mean over samples | MSE, accuracy, unweighted cross-entropy | average batch values by batch size: exact |
-| a ratio of totals | precision, recall, F1, weighted losses | keep the totals, divide at the end: exact |
-| needs every score at once | ROC AUC, average precision, ECE | collect all predictions, compute once |
+Keep evaluation usable for direct, iterative and non-learning answers.
+Compare by request and complete key, resolve the reference relation, check
+units and labels, then enforce [coverage](#the-population-to-account-for).
+Detect duplicates across batches and workers. Resolve invalid positions
+before arithmetic. Multiplying a NaN by zero can still spoil a result.
 
-Averaging batch values fails for the second kind: precision 1/1 in one batch and 1/3 in another
-average to 0.67; the true value is 2/4 = 0.5.
+For eligible observations with scalar errors `eᵢ` and nonnegative weights
+`wᵢ`, merge the sums `Σ wᵢ eᵢ²` and `Σ wᵢ`. With positive weight, divide
+once and take the square root. With equal station weighting, accumulate
+those totals **per station**, average station MSEs and take one square
+root. FC-04 gives `√50` by station and `√(100/101)` by observation. Moving
+the singleton station into the last batch must preserve both quantities.
+Enforce the requested empty-station rule, including stations without any
+remaining row. An exact metric needing all scores must specify how to
+collect them.
 
-**Open** (the user, 2026-12-15: it depends; more thought needed): how each metric's whole-split
-value is computed. Which of the three rows fits depends at least on the metric's kind, on how
-large and dense the predictions are, and on whether the value is needed during fitting (early
-stopping, patience) or only at the end.
+The forecast example deliberately trains per observation and scores per
+station. Record both choices. Count a system coefficient once even if a
+display repeats it at every field point. Compare generated and observed
+populations without joining draw IDs to observed IDs. Matching means and
+covariances alone cannot establish sample quality.
 
-**Open** (the user, 2026-12-15): how metrics are organised. Naming each metric and linking it to
-specific tasks grows with every metric that serves several tasks, so that part needs rethinking.
-Open question 8 lays out the directions.
+Use only validation metrics for metric-based selection or early stopping.
+The draft schedule validates at finite epoch end unless a step interval
+is specified. A monitored unbounded stream needs an explicit interval.
+Keep the earlier best on ties.
+Without a monitor export the last successful state. Capture improvements
+even between periodic checkpoint writes. A monitor with no possible
+observation needs a declared policy before use (§15).
 
-**Decided** (2026-12-11): precursors' metrics move to jrt, with their aliases inside the registry.
-Every metric figure shows two bounds (commandment 8): the metric's no-skill `baseline` and its
-best value (from `range` and `better`).
+### 8.7 External reproduction
 
-**Decided** (2026-12-15): `evaluate` returns the predictions as a `Loaded` whose `y_hat` specs
-derive from the labels' (`derived_from: [y]`), so notebooks use the same operations
-and frame as any other dataset.
+The researcher's first external application is to reproduce their existing
+results in the **Precursors repository**. The researcher owns the reference
+results, inputs, evaluation and evidence there. The external study and JRT's
+internal acceptance programme can proceed independently. The earlier
+`cyclone_jax` reproduction requirement is retired. Historical failures
+remain useful [regression examples](#14-known-issues).
 
-### 8.7 Reproduction before new experiments
-
-**Decided** (2026-12-15, commandments 6 and 7): before any new experiment, one existing
-cyclone_jax config is run on jrt v3. The differences from the old run are listed in that
-experiment's README and limited to the fixes of section 14; a result that differs is traced to
-one of them before anything else is concluded. Tier 2 first, then tier 3.
-
----
+The [track example](jrt-v3/JRT-v3-architecture-update.md#5-what-the-precursors-study-would-test)
+illustrates a separate design question. Keep native reports and revisions,
+ERA5 values and conventions, proposed track associations and requested
+hourly positions distinguishable. An hourly axis supplies requests. It
+cannot establish the intervening positions. Withholding a report also
+requires excluding inputs derived from it. A retrospective reconstruction
+using later anchors and an issue-time forecast use different evidence.
+The example sets no protocol for the external reproduction.
 
 ## 9. Plotting
 
+```text
+labelled observations or answers --> prepare --> frame --> cells --> marks
+                                                            |
+                                                          camera
 ```
-Loaded ──prepare (ops)──► Loaded ──frame──► cells ──marks──► artists
-                                              │
-                                           camera: how each cell's axes see it
-```
 
-- **prepare:** a list of named operations from `datamodel/ops`. The frame selects each cell's
-  subset first; panel-level operations then run on that subset.
+Preserve the earlier division of work. The frame selects subsets. Apply
+panel-level operations to those subsets. Marks display the values. Camera
+settings control the projection or view angles without altering observations.
+Use declared labels, units, keys and provenance or require them from a caller
+supplying plain arrays. A valid-looking map with shuffled locations is still
+wrong. Compare rendered positions and panel values with keyed examples.
 
-  ```yaml
-  prepare: [{op: reduce, how: mean, over: time}]           # figure level
-  panels:
-    - {draw: field_map, x: lon, y: lat, encode: {fill: q},
-       prepare: [{op: convert, var: q, unit: g kg-1}]}      # panel level
-  ```
+Keep physical bounds, normalisation ranges and display limits distinct.
+For a class contrast check the two subsets, the sign and unit of their
+difference, finite colour limits in the presence of missing values and
+the diverging centre. A metric figure includes the approved baseline and
+best value. Label tier 1 and 2 figures “not for conclusions”.
 
-- **frame:** layout, subsets, derived rows, shared scales, letters, headers, legend, hindsight
-  daggers, footer notes, provenance (`facet_grid`, as built). **Decided** (2026-12-15): a figure
-  accepts either a dataset or plain arrays. With a dataset, units, labels and colours come from
-  its specs; with plain arrays they come from the caller, and nothing is filled in automatically.
-- **marks:** `draw(ax, cell)`; any matplotlib.
-- **camera:** a map projection for map cells (cartopy), or pitch, yaw and roll for 3D cells. The
-  camera never changes the data.
-
-**Decided** (the user, 2026-12-15): no figures are drawn automatically after a run. Plotting is
-for evaluating the results of a trained model, so those figures are made afterwards, in
-notebooks, from the predictions `evaluate` returns, with the presets. `run/reporters/` is dropped.
-Whether a run saves its predictions or a notebook recomputes them from the best checkpoint is
-open question 14.
-
-An image set, a slice through a volume or a video segment can all help
-inspect a test result. The experiment chooses the examples. An automatic
-post-training gallery would require revisiting the notebook decision.
-
-Figures during training are the exception: some are worth watching while a model trains,
-typically one fixed set of reconstructions logged at intervals, for image generation. The config
-names them (`monitor.figures`: a preset, the items, how often), with no defaults; the names
-`monitor` and `every` are placeholders. `run/figures.py` turns them into a trainer callback
-(`on_validation_epoch_end`) that draws them with the current model and logs each through the
-logger. `ml/` never imports `plotting/`: the callback is built in `run/`, the one layer that sees
-both, and handed to the trainer.
-
-Every figure from a tier 1 or tier 2 run carries "tier N: not for conclusions" in its footer
-(commandment 7): training figures take the tier from the run; notebook figures from the
-predictions' provenance, where `evaluate` writes the run's tier (Proposed). A metric figure,
-wherever it is drawn, shows the metric's no-skill baseline and best value from its registry entry
-(commandment 8). The class contrast and the truth-against-prediction figure are the same preset:
-two subsets and their difference, whose spec (delta unit, diverging around 0) is derived by
-`ops/arith.difference`.
-
----
+Researchers make post-run figures in notebooks. For a requested training
+figure the experiment supplies a prepared callback with the chosen preset,
+items and cadence. The host schedules it. The numerical method and host
+need no plotting import.
 
 ## 10. Registry and configs
 
-The registry stores the declarations for models, data and functions. It checks each entry
-at registration and uses the same signature for configuration validation and discovery.
-
-| Feature | Why |
-|---|---|
-| Strict options: unknown -> error with the valid list and the closest match; missing required -> error naming them; every problem at once | a typo must never become a silent default |
-| Registered functions and classes must expose an inspectable signature without `**kwargs`. Pass backend settings in a named mapping. | JRT can catch misspelled options while the backend handles its own settings. |
-| A metadata schema per registry, checked at registration (with `utils/schema.py`) | a metric's `needs`, a cost's needs, a procedure's requirements, an item kind's `topologies`, a view's input and output |
-| A contract per registry: the parameters every entry must take | stops entries drifting from their callers |
-| Aliases inside the registry, collisions checked | no second home beside it |
-| The factory's signature is the config schema | deletes hand-synced key sets |
-| `register()` requires a new name. Only `replace()` can update an existing entry. | Rerunning a notebook cell cannot silently change the implementation of an experiment. |
-| The registry imports the modules that fill it on first lookup, from an allowlist only (jrt's packages and `experiments/`) | a config file must not decide what code runs (engineering principle 9) |
-| Planned documentation and tests generated from application registries | detect stale names and option lists |
-| An entry's module, name, options and the jrt commit go into the run record | "which `mlp` was this?" has one answer |
+Retain the [existing registry](../src/jrt/utils/registry.py) and
+[Python schema helpers](../src/jrt/utils/schema.py). Each package describes
+its components. `experiment` coordinates validation and binding. A new
+compatible implementation needs a registration and a configuration change.
+An ordinary function used internally needs neither.
 
 ### Registry and schema invariants
 
-**Decided 2026-12-18.** Apply the same name check at registration and
-selection so a stored name can always serve as a selector. Reject empty,
-whitespace-only and non-string names and aliases. Preserve the spelling
-of accepted names.
-
-Function registries reserve the leading positional parameters for runtime
-inputs in contract order. A name-only check permitted swapped arguments
-and options that occupied an input position. Factory contracts continue to
-check names because their configurable options are passed by keyword.
-
-A nested write can claim a name after the outer registration has checked it.
-Block same-registry writes while collecting caller-supplied iterables, inspecting
-signatures and validating metadata. Other registries remain independent.
-Perform pending discovery for replacement before preparing the candidate.
-See the [registry tests](../tests/utils/test_registry.py).
-
-Direct edits to `Schema.rules` could bypass the conversion of bare types
-to fields. Each schema exposes a read-only snapshot of its rule bindings.
-Fields store the sequence of permitted choices as a tuple. To vary a rule,
-[construct another schema](guides/schema.md#extend-a-schema). See the
-[schema tests](../tests/utils/test_schema.py).
+- Require nonblank unique names and aliases, inspectable signatures and
+  explicit options. Reserve leading runtime inputs in contract order for
+  functions. A signed error exposes reversed `y_true` and `y_pred` where
+  squared error cannot. Use the agreed truth-first convention.
+- Keep registration atomic. A validator or caller-supplied iterable cannot
+  write to the same registry mid-operation. Validate metadata at registration.
+  Check option **values** separately when resolving a declaration. A negative
+  width can satisfy a Python signature.
+- Keep schema rules read-only and registry and schema independent. Pass
+  validators from the caller. Check the [registry tests](../tests/utils/test_registry.py)
+  and [schema tests](../tests/utils/test_schema.py).
+- Limit discovery to trusted modules. The current registry can import
+  modules on lookup. Arrange discovery explicitly before pure validation.
+  The configuration cannot name arbitrary modules to import. A study
+  registers from its own entry point, respecting any module allowlist.
 
 ### Registry selection
 
-**Decided 2026-12-17.** A configuration selects a registered entry using
-`_target_`. Its value is a registry name or alias. Only registry code chooses
-which modules to import. An option such as `name: ERA5` reaches the selected
-constructor. The previous use of `name` for both purposes could overwrite a
-nested selection when a constructor supplied a default name.
+Only `_target_` selects an entry. `name` remains a normal option. The current
+`resolve()` fills defaults and canonicalises declared children, omitting the
+root selector. It passes ordinary mappings through, and mutable defaults
+can be shared. `build()` resolves again, builds children first and either
+calls a factory or binds a function's options. See the
+[resolution tests](../tests/utils/test_registry_build.py).
 
-`resolve()` returns the root options without the selector. It keeps the canonical
-`_target_` in each declared component so `build()` can find the child. Ordinary
-mappings pass through untouched. See the [dataset example](guides/registry.md#give-a-dataset-its-own-name).
+The experiment must also canonicalise the root, walk role maps and lists
+at the appropriate slots and own the effective options, including nested
+values. Preserve source paths for diagnostics. Use a deferred callable
+for a model needing `(input_spec, output_spec, rngs)` at preparation.
+Record intentional sharing in a composite factory. Repeating a declaration
+creates independent instances. Do not allow a late keyword override to
+silently change a resolved experiment.
 
 ### Notebook experiments and explicit replacement
 
-**Decided 2026-12-17.** Give each variant a distinct name while comparing losses.
-Registering an occupied name or alias raises an error suggesting a new name or an
-explicit replacement, even when the module and qualified name match.
+**Changing settings.** Edit a study by replacing its immutable declaration
+with a new one. For example, replace the hidden widths `[128, 128]` with
+`[64, 64]` and validate the resulting study. The original declaration, its
+prepared objects and its record must still describe the first widths. A
+rejected edit leaves the original usable. No registry write is necessary.
 
-```python
-losses.register("physics_v1", original_loss, aliases=("baseline",))
-losses.register("physics_v2", experimental_loss)
-losses.replace("physics_v1", corrected_loss, description="Corrected weighting")
-```
+**Changing an implementation.** Register variants under distinct names.
+Only the registry's `replace()` may update an
+entry. It preserves the canonical name and omitted fields. Supplying aliases,
+metadata or child components replaces the corresponding field as a whole.
+Previously built instances retain their bindings.
 
-Replacement accepts a canonical name or alias and preserves the canonical name.
-It inherits omitted fields. Supplying `description`, `metadata`, `components` or
-`aliases` replaces that entire field. An empty string, mapping or tuple clears
-the corresponding field if validation permits it. The registry checks the caller,
-signature, component links, metadata and name collisions before swapping the entry.
-One callable still belongs to one entry per registry. Previously built objects
-and bound functions keep their original bindings. Build again to use the update.
+An experiment owns an immutable snapshot of the supplied settings. Compare
+effective component versions and identities at preparation with those
+validated. A changed registration requires fresh resolution and validation
+before use. Test a modified nested width list and a replaced entry between
+validation and preparation. Never attribute changed behaviour to the old
+resolution. An explicit Python factory must declare runtime requirements
+and fresh construction. Expose any limit on reconstruction before asking
+for replay.
 
 ### Backend options
 
-**Decided 2026-12-17.** Each registered wrapper names the options JRT owns. If users
-need to supply additional backend settings, the wrapper declares a mapping parameter
-for them. For example, a dataset wrapper can declare `path` and `backend_options`.
+A wrapper names JRT options explicitly and can expose a mapping for a
+backend's own settings. The registry checks the outer name, the owning
+wrapper or backend checks nested settings. Keep them in the resolved
+record after sanitising sensitive information.
 
-```yaml
-_target_: netcdf
-path: era5.nc
-backend_options:
-  chunks:
-    time: 24
-  decode_times: false
-```
+### Configuration stages
 
-The registry checks the outer option names and keeps the mapping in the resolved config.
-A misplaced outer `chunks` or misspelled `backend_optinos` is an error. The wrapper calls
-`backend(path, **backend_options)`, and the backend interprets the nested keys.
-The same convention works for a plot wrapper with `plot_options`. These parameter names
-are examples. The registry gives them no special meaning.
+Use the [Phase 2 schema](jrt-v3/Specifications/JRT-v3-phase-2.schema.json)
+as the single structural specification for version `3.0-draft.2`. The current
+Python helpers cover a different job. Validator choice and installation
+require approval. A Python declaration and a file should resolve to the same
+scientific settings when they describe the same study.
 
-### Registries and configuration
+| Stage | Contract and discriminating failure |
+|---|---|
+| Parse | Safe YAML, string keys and duplicate detection before conversion. Select one document by unique name. Ambiguous or missing names fail with `CONFIG_SOURCE`. |
+| Shape | Apply Draft 2020-12 to the parsed document. Both budgets, both update forms or an invalid test monitor must give `CONFIG_SHAPE` at the original path or containing rule. Preserve all CFG-02 variants. |
+| Resolve | Check every registered selector, default, option and child. A misspelled learning rate gives `REGISTRY_OPTION`. Retain the canonical identity and reapply the built-in structural constraints to known aliases. |
+| Compatibility | Match roles, batch sums, keys, requests, units, output meaning, estimators and validation monitors. Known incompatibilities fail with `INCOMPATIBLE` before any factory. |
+| Prepare | Resolve deferred source and state facts as soon as available. Report missing mappings as `BINDING` and competing updates as `STATE_CONFLICT`. Close acquired resources. |
 
-- **dataset specification:** `DATASETS` (filled from a folder of model YAMLs: a catalogue),
-  `STORES`, `ITEMS`, `VIEWS`, `TRANSFORMS`, `FITTED`, `SPLITS`;
-- **algorithm:** `MODELS` (and the layer registries of `models/core/`), `LOSSES`, `PENALTIES`,
-  `PROCEDURES`, `OPTIMISERS`, `SCHEDULES`;
-- **evaluation and figures:** `METRICS`, `OPS`, drawers, presets.
+The schema's custom procedure branch accepts selectors other than literal
+`trainer` and `least_squares`. An alias could therefore bypass the trainer's
+exclusive budgets or multi-model update requirements. Apply those rules on
+the canonical declaration too. Repeat NEG-07 with a registered alias and
+preserve the path to the user's edit. Check test exclusion for all selection
+controls, including early stopping.
 
-The current `utils/registry.py` supports two kinds of registry. In a `factory` registry,
-`build` calls the entry with its options; in a `function` registry (metrics, losses), `build`
-binds the options and leaves the contract parameters (`y`, `score`) for the caller. The
-allowlist is checked against the module that calls `register`, so a library function
-(`optax.adam`) can be registered from an allowlisted jrt module.
+`describe()` and repeated `validate()` must leave factory, source, draw and
+logger counters at zero. Collect independent issues with stage, stable code,
+original path, expected and actual values and a useful hint. Redact secrets.
+Name when each deferred check will run. Follow the [Phase 2 diagnostics](jrt-v3/Specifications/JRT-v3-phase-2-interfaces.md#9-diagnostics-and-extensions).
 
-Only `_target_` selects an entry in a configuration passed directly to
-`Registry`. The proposed `op`, `preset` and `draw` examples are domain
-sketches. Their translation to registry calls is still open.
-
-**Proposed:** configs are immutable objects edited by `set` (Open 6), and the run folder always
-gets the resolved config as YAML, so a notebook edit is recorded with the run it produced.
-
----
+The draft requires a positive batch size even for QR. Honour that schema.
+A direct reader can use it for chunking without implying training batches.
+Relaxing the field would require an explicit schema revision.
 
 ## 11. Run records
 
-**Decided** (2026-12-11): the model's and the data's information are saved with every run, so a
-run can be understood and repeated from wandb alone. Recorded at step 5 of section 6, through the
-logger's interface, so the null and TensorBoard loggers write the same files to the run folder.
+Distinguish four capabilities when describing a result.
 
-| Record | Contents | As |
+| Capability | What must survive | Verification |
 |---|---|---|
-| the resolved config | every setting after notebook edits and overrides, including `tier` | run config and a YAML artifact |
-| each dataset | name, data model (full YAML), the model's fingerprint, the store's fingerprint | short fields; the model YAML as an artifact |
-| the reading | item kind, view and its settings, inputs and labels with their effective `available` | config fields |
-| the split | items and groups per split, a fingerprint of each index | config fields; the index as an artifact |
-| fitted results | method per variable, declared ranges used, fitted numbers with the split they came from | config fields and an artifact |
-| the algorithm | model, cost and procedure: registry entries (module and name), options, parameter count | config fields |
-| training figures | each figure logged during training, with its step and provenance | artifacts |
-| the environment | the jrt commit; versions of the pinned dependencies; the backend. Never environment variables (they can hold keys) | config fields |
-| the outcome | status (`finished`, `failed`, `stopped`) and, for a failure, the error | config fields, written when the run ends |
+| Reload fitted inference | Selected parameters and mutable inference statistics, fitted encoders and decoders, vocabulary, units, mappings and any inference sampler. | Reload in a fresh process after reader cleanup. Compare keyed predictions or seeded draws, and report `CAPABILITY` for unsupported calls. |
+| Rerun an experiment | Effective declaration, component code, accessible source, partition, stream derivation and environment. | Start from the original ridge run record and fit again. Compare the design, keys, objective, answers and scores. |
+| Restart from weights | Selected parameters and a reference to their origin. | Record a new run with fresh optimisation state and an explicit parent. |
+| Resume exactly | A complete consistent checkpoint and compatible deterministic environment. | Compare the next unread input and actual transition with uninterrupted execution. |
 
----
+### Prediction retention and recomputation
+
+The researcher chooses whether to keep keyed predictions when storage
+allows or regenerate them from the selected fit. Storage pressure alone
+must never change that choice. Show the consequences for each requested
+answer before discarding any output.
+
+| Later task | What the researcher needs |
+|---|---|
+| Inspect the original predictions | Retained values with request keys, validity, units and class or layout information. |
+| Recompute predictions without refitting | The selected inference artifact, fitted transforms and key maps, recoverable inputs for the original requests, and a compatible execution environment. For stochastic answers, include the sampler, seed or stream position and context. |
+| Recompute a score | Retained or reproducible answers plus the original reference values, population, eligibility, weights and metric definition. Some existing scores can also be recovered from sufficient statistics alone. |
+
+At declaration time, show known limits and identify checks that require
+binding. During preparation, report what the reader and planned export can
+reproduce, what remains unverified and why. For example, a temporary input
+stream with no durable copy can support evaluation today while preventing
+regeneration tomorrow. A fingerprint alone cannot restore those inputs.
+Make the limitation visible while the researcher can still choose retention.
+
+Record the chosen policy and the actual outcome. When `run.predictions` is
+absent, explain why and list the prerequisites for recomputation or what
+prevents it. Recheck those prerequisites on use. Never substitute a newer
+snapshot or the latest training state for the original inputs or selected
+fit. Retain output identities, coverage and metric records under either
+policy. [Phase 2 §8](jrt-v3/Specifications/JRT-v3-phase-2-interfaces.md#8-keyed-answers--separate-fitting-from-use)
+describes the result. The draft schema leaves the public choice of retention
+policy unspecified.
+
+### Run contents
+
+The local run folder is the common evidence source for all logging backends.
+Keep an effective configuration and manifest with the run ID, revision and
+local changes, dependency versions, device, requested and effective precision,
+tier and deterministic settings. Include component identities, source and
+catalogue fingerprints, physical mappings, partition membership, eligibility,
+ordered features, fitted state and provenance, draw laws and stream derivation.
+A digest identifies an input. Rerunning still requires access to its contents.
+
+Retain progress, selection history, exclusions, actual counts and weights,
+metrics with sufficient statistics where available, outcome, failures and
+artifact references. Preserve hyperparameters across logger calls. Record
+retention limits explicitly. Keep credentials and environment variable dumps
+out of records. A future Optuna trial is one identified run with its own
+effective settings. Keep the study's hypothesis, interpretation, comparisons
+and next steps in the [experiment record](../experiments/README.md).
+
+### Consistent snapshots
+
+Each provider owns its mutable state. The experiment presents a read-only
+inventory with stable names, aliases, shapes, dtypes, writers, lifetimes
+and export policy. Capture shared state once. Never keep a second mutable
+copy for inspection.
+
+1. Finish all numerical substeps and required checks. Apply due validation,
+   selection, scheduling and stopping decisions. A partial GAN step cannot
+   become a resume point.
+2. Capture model statistics, parameters, optimiser moments, estimator state,
+   particles, fitted transforms, streams, next unread occurrence, pending
+   buffers or their reconstruction, and host progress at this boundary.
+   Include patience, partial reductions and the next control events.
+3. Protect snapshots from later mutation or buffer donation. Write versioned,
+   data-only payloads without pickle. Publish a complete manifest and latest
+   pointer atomically. An interrupted write must preserve the previous
+   complete checkpoint and the independent best reference.
+
+### Restoration
+
+Check the manifest, source identity, partitions, provider versions, precision,
+stream scheme and sharing layout before applying state or reading a batch.
+A repack can preserve logical observations while invalidating exact cursor
+replay. Report `RESUME_MISMATCH` for incompatible inputs. Reconstruct into a
+fresh preparation, restore every owner and discard it if a provider fails.
+Leave the parent's record intact. If exact continuation is unsupported,
+report the limit and label any weight-only restart separately.
+
+For validation scores `[4, 2, 2, 3]` in min mode, retain epoch 2 as best
+and epoch 4 as latest. Resume from 4 and export 2 if nothing improves.
+The [recovery cases](jrt-v3/Specifications/JRT-v3-phase-3-acceptance.md#8-state-and-recovery--prove-continuation)
+also require a fresh-process comparison with prefetch and a long deterministic
+energy-model run.
 
 ## 12. Repository plan
 
-The rebuild starts on `v3-layer0` at `28b805d` in this repository (2026-12-17).
-The earlier plan named `jrt_version_2_drafting`. The porting notes below also refer to
-`jrt-cyclone-v1`, which contains the `cyclone_jax` experiment needed for reproduction.
-
-### Where today's code goes
-
-| Today | v3 |
-|---|---|
-| precursors `datamodel.py` | `datamodel/` (the leaves of 4.4) |
-| `facet_grid.py` | `plotting/frame.py`; `select` to `datamodel/ops/select.py`; unit helpers to `datamodel/units.py` |
-| `class_term_grid_spec.py` | `plotting/presets/contrast_grid.py`, `plotting/scales.py`, `plotting/marks/field_map.py`; `difference_spec`, `spec_in_unit` to `datamodel/ops/arith.py` |
-| precursors `models/decompose.py` | `data/fitted/svd.py`; its small math to `maths/linalg.py`; `reconstructions` to `datamodel/ops/reconstruct.py` |
-| precursors metrics, `utils/schema.py`, `utils/parallel.py` | `ml/evaluation/metrics.py`, `utils/schema.py`, `utils/parallel.py` (deferred) |
-| jrt `core/` | `ml/models/core/`, `ml/models/nets/` |
-| jrt `training/` (trainer, losses, model terms) | `ml/procedures/iterative/trainer.py` (`TrainerModule`), `ml/costs/losses.py`, `ml/costs/penalties.py` |
-| jrt `training/logger.py` | `ml/procedures/logger.py` (protocol), `run/loggers/` (backends) |
-| jrt `training/prefetch.py` | removed: Grain replaces it |
-| jrt `utils/registry.py` | `utils/registry.py`, rewritten |
-| jrt `utils/geoscience/` | `geoscience/` |
-| jrt `utils/jax_core/` | `ml/jax_core/` |
-| jrt `utils/sampling/spatial.py` | `maths/sampling/box.py`, `maths/sampling/domain.py` |
-| your MCMC and Langevin code | `maths/sampling/mcmc.py`, `maths/sampling/langevin.py` |
-| jrt `utils/normalise.py` (`StatsAccumulator`) | math to `maths/stats.py`; the fit to `data/fitted/stats.py`; methods to `data/transforms/` |
-| jrt `utils/plotting/` (`fields.py`, `geo.py`, `_style.py`) | `plotting/marks/`, `plotting/camera.py`, `plotting/scales.py` |
-| jrt `datasets/` (`splitting.py`, `class_weights.py`) | `data/splits.py`, `data/fitted/class_weights.py`; the DataModule reworked into `data/module.py`; NpzDataset and ArrayLoader removed (Grain replaces them) |
-| `experiments/cyclone_jax`, `tc_perceiver_io` | kept in the tag; their store, `variables.py`, `inputs.py`, `normalise.py` are superseded by `data/`; one config reproduced first (8.7) |
-
 ### Migrating names from the original design
 
-Use this table when adapting older examples. The first row records a
-planned change to the current rebuild. Keep working examples on the
-available API until that change lands.
-The [variable guide](datamodel-guide.md#4-describing-one-variable-ten-questions)
-uses the names accepted by [`Spec`](../src/jrt/datamodel/spec.py).
+The [current public API](datamodel-guide.md) and [migration walkthrough](guides/datamodel.md#moving-from-the-previous-jrt-declarations)
+govern today's calls. No automatic conversion of old YAML is assumed.
 
-| Original spelling | Replacement | What to change |
-|---|---|---|
-| `Grid(items, dims=...)`, `grid.dims` | `Grid(items, axes=...)`, `grid.axes` (planned) | Today use `dims`. When the rename lands, update constructor calls and attribute reads together. The new name keeps the grid's logical axis order. Draft YAML already uses `axes`. |
-| `Table(..., key="position")` | `Table(..., key="index")` | Omit `key` or use `"index"` for the implicit row index. Update comparisons with `table.key`. Explicit column keys such as `("position",)` and spatial positions are unchanged. |
-| `topology` in draft YAML | `structures` | Keep each declaration under its own name, matching `Model.structures`. Whole-model YAML I/O is planned. |
-| `kind` on a variable | `value_type` | Keep `categorical`, `ordinal` or `quantitative`. Topologies still use `kind`. |
-| `jrt.datamodel.structure.ItemSet` | `jrt.datamodel.itemset.ItemSet` | Update the import. Keys, additional variables and membership work as before. |
-| `reference_time="time"` and `t+1H` | `time+1H` | Remove the argument and use the actual anchor in declarations and queries. Keep `t` if the anchor is named `t`. |
-| `part: keys`, `part: positions`, `part: attributes` | Omit `part` | Declare each variable's value type. Identify items with their key and describe spatial relationships through the relevant topology. |
-| `structural_role` or the `StructuralRole` enum | Removed | Drop this field from variable mappings. Replace `Spec("quantitative", "position", unit="m")` with `Spec("quantitative", unit="m")`. All arguments after `value_type` are keyword-only. |
-| `key: [station_id, time]` | `key: [station_id, time]` | Keep the [item-set declaration](datamodel-guide.md#51-item-sets) unchanged. The pair uniquely identifies one observation. |
-
-### Carrying models over from precursors' data model
-
-jrt's data model starts its own version count (`datamodel: 1`, guide section 13), so files
-written for precursors' data model are refused rather than misread. Remap each by hand, or with
-a one-off script kept outside the package:
-
-| precursors (`schema_version: 1` or `2`) | jrt (`datamodel: 1`) |
+| Earlier term | Current or intended responsibility |
 |---|---|
-| `schema_version: 1` or `2` | `datamodel: 1` |
-| `grid: false` (v1) | `form: table` (or leave `form` out) |
-| `grid: true` (v1) | `form: array` plus a grid topology. Verify which axes actually join across the boundary. A coordinate's period alone does not imply a periodic grid. |
-| `key: [...]` | unchanged for one item set; an `items:` block with a key each for several |
-| `known_at: always` (v1) | `available: always_known` |
-| `known_at: row` (v1) | `available: time` for a timestamp named `time` |
-| `known_at: [row, 6h]` (v1) | `available: time+6H` (`30min` becomes `time+30min`, `1d` becomes `time+1D`) |
-| `known_at: <event>` (v1) | `available: <event>`, with the event variable modelled |
-| units in pint's spelling (`m s**-1`) | the CF spelling (`m s-1`) |
-| `bounds` meant as a colour floor or a normalisation range | Reserve `bounds` for physical limits. Use `display_range` for colours and `data_range` for a separate reference interval. |
-| `features(at='row')` (v1) | Query timing with `available_at('time')` for that anchor and select inputs in the experiment. |
-| `symmetries()` | `domain_symmetries()` (name Open) |
-| `anchor` | `display_anchor` (its use was the centre of diverging colours); add `data_anchor` where normalisation needs one |
-| `inferred` | not part of `datamodel: 1`: say how a spec was drafted in `derivation` or `meta` |
-| file `units` attributes checked by `check()` (v1) | a vocabulary profile's job (guide P1) |
+| `Spec`, variable `kind`, `StructuralRole` | Use `Attribute(value_type, meaning=...)` for supported scalar semantics. Keys and structures establish roles. Richer declarations remain subject to Q18–24. |
+| `ItemSet`, `Model`, `Model.structures` | A `Table` states granularity and ordered keys. `Dataset.parts` holds named declarations. Names can be local to a part. |
+| `key="position"` | Use `key="index"` or omit it for implicit rows. An explicit column named position still uses `("position",)`. |
+| `Graph`, `Tree(Graph)` | Use `Network` and `Tree` with node and link table names and ordered endpoints. |
+| `Grid.dims` and draft grid topologies | `Grid.uniform` takes ordered `axes`, origin, signed step, frame and unit. A `Field` associates named arrays with the grid. |
+| `Loaded`, `available_at`, `reference_time` | Use `Dataset.bind()` for data. Record clocks as attributes. Eligibility belongs to the problem and its applied reading. A row offset needs a known relation to elapsed time. |
+| `Loaded → Loaded` operations | Preserve labelled correspondence and provenance. Place reusable numerical work with its dependencies and derived study choices with their consumer. |
+| `ml.evaluation`, monolithic TrainerModule, `run(cfg)` | Use independent `evaluation`, a numerical step in `ml`, a host in `run` and assembly in `experiment`. These are planned interfaces. |
 
-Review each variable using the [name mapping](#migrating-names-from-the-original-design).
-Storage type alone cannot determine `value_type` or item keys.
-Move input and target roles into the experiment. Give every referenced
-coordinate or event `is_anchor: true` and explicit timing.
-Use the declared anchor name in each expression. A time-invariant value
-may still be reported late, so check the meaning of old static flags.
-
-For example, after confirming an observation clock and a six-hour reporting
-delay, the planned file uses the following declarations. A legacy row offset
-only has this meaning if it represents elapsed hours.
-
-```yaml
-datamodel: 1
-name: observations
-title: Hourly measurements
-items:
-  observations: {key: [time], variables: [temperature]}
-specs:
-  time: {value_type: quantitative, tz: UTC, is_anchor: true, available: self}
-  temperature: {value_type: quantitative, unit: K, available: time+6H}
-```
+Legacy formats may contain additional assumptions about timing anchors,
+physical ranges, complex values, unit vocabularies and layout. Preserve
+these requirements when migrating a real use case. A whole-model YAML
+reader, a generic operation hierarchy and automatic scientific inference
+from a file type would each need separate justification.
 
 ### Dependencies
 
-The catalogue workflow in §4.4 must install and run without NumPy, pandas, xarray,
-Dask or Zarr. Keep libraries for specific data representations optional and check
-transitive dependencies too. YAML support is needed to read model files. [Package configuration](../pyproject.toml)
-pins the build backend, PyYAML at runtime and pytest in the test extra.
-The transitive lock file and additional optional groups remain pending.
-
-**Decided** (2026-12-15, engineering principle 10): every dependency is pinned to a known-good
-version in a lock file kept in the repository, preferring releases out for at least a week;
-installing or upgrading anything needs the user's approval. Two ways to hold the pins: exact
-versions in the `jrt` environment's file, exported from the environment in which the tier-1 tests
-pass; or a lock file generated by a resolver. Known so far: Grain 0.2.19 (released 2026-11-13)
-and Optuna (for the tuner; version to choose). The unit parser (Open 1) is added only once chosen.
-
-### Historical porting notes
-
-The earlier transformer docstring, whiteboard and untracked `v3_plan.md`
-belong to the earlier work. Use the tracked decisions here, the data model
-guide and the build map to continue development.
-
----
+Keep catalogue use free of optional data and numerical stacks. The
+[project metadata](../pyproject.toml) specifies Python 3.12+, PyYAML,
+a build backend and an optional test extra. Draft 2020-12 validation,
+JAX, Flax, Optax, Grain, plotting and storage backends need their own
+approved dependency choices before use. Preserve the intent to lock
+known-good versions, including transitive dependencies, from a verified
+environment. Review optional imports and worker startup as well as pins.
 
 ## 13. Build order
 
-The [build map](build-map.md#3-the-order-layer-by-layer) owns step numbers,
-scope and completion checks. Use the [layer rules](#3-layers-and-the-tree)
-to check imports and the [research workflow](#the-research-workflow) to
-ask which consumer benefits from the next leaf.
-
-The first end-to-end run (M1) tests the data, fitting and recording
-contracts on a small table. The [reuse examples](build-map.md#checks-on-reuse)
-exercise different claims, such as whether a model swap requires a new
-reader. They remain proposals. The [cyclone reproduction](#87-reproduction-before-new-experiments)
-is still required before new research experiments.
-
----
+The [build map](build-map.md#3-the-order-layer-by-layer) owns sequencing,
+case assignments and evidence. Start with one consumer and its negative
+control. A useful first end-to-end result is a reloaded QR fit. The original
+M1 additionally requires matching ridge procedures and a fresh rerun from
+the record. Wider applications should exercise a new constraint or failure
+mode before expanding shared abstractions.
 
 ## 14. Known issues
 
-### Historical review of the pre-v3 JRT code
+The [historical issue tables](archive/2026-12-28-pre-reformulation/jrt-v3-design.md#14-known-issues)
+preserve the original 19 pre-v3 findings and the earlier Precursors grades,
+including unverified claims. The old proposed destinations have changed.
+Use the following as counterexamples when a corresponding consumer arrives.
 
-The 2026-12-11 review predates this branch. It reported 1,545 passing
-tests and six skips. The first two issues survived that suite. These rows
-identify cases to check when porting code. See the [build map](build-map.md#current-handoff)
-for current results.
+| Earlier failure | Check on the new design |
+|---|---|
+| Shape inspection consumed an epoch in the old cyclone stream. | Compare the first occurrence against an independently derived seed and epoch schedule. Two equally shifted preparations could agree (LIFE-01). |
+| The old trainer averaged batch summaries by batch length. | Move a high-error singleton group between batches and compare against a whole-population calculation (FC-04). |
+| Resume could treat latest as best. Replacing a checkpoint could delete the last good one. | Assert the actual selected predictions after resume and interrupt publication (SAVE-01–02). |
+| Positional encoding could collapse permutations of coordinates. A spherical conversion could lose radius. | Check distinct inputs with the same coordinate sum and a non-unit vector round trip. |
+| A colour range, missing-value convention or repeated time offset could silently change interpretation. | Preserve zero, check whole-period selections, combine availability of all inputs and apply each reporting delay once. |
 
-| # | Where | Issue | Fixed in |
-|---|---|---|---|
-| 1 | `core/embeddings.py:188-191` `GENERAL_POSITIONAL` | encodes the sum of the coordinates when `input_dim > 1` | `ml/models/core/` |
-| 2 | `core/norms.py:68` `BatchNorm(momentum=0.1)` | PyTorch's convention under flax's opposite rule | `ml/models/core/` |
-| 3 | `core/nets/mlp.py:547, 592` real `WIRE`, `WIRE_FINER` | complex init cast to float; will raise on a JAX upgrade | `ml/models/nets/` |
-| 4 | `utils/geoscience/coordinates.py:243` | `cartesian_to_spherical` wrong for non-unit vectors | `geoscience/` |
-| 5 | `utils/plotting/_style.py:29, 48` | one NaN makes the colour limits NaN | `plotting/scales.py` |
-| 6 | `training/trainer.py:573-579` | evaluation averages per-batch means | `ml/evaluation/` (how: Open 8) |
-| 7 | `trainer.py:842` | after `resume=True`, best is the latest state | `ml/procedures/iterative/trainer.py` |
-| 8 | `training/prefetch.py` | a crashed worker still signals "done" | removed (Grain) |
-| 9 | `utils/registry.py` | unknown options warned about and dropped | `utils/registry.py` |
-| 10 | `trainer.py:483` | host sync every step | `ml/procedures/iterative/trainer.py` |
-| 11 | `trainer.py:604-608` | checkpoint deleted before the new one is written | `ml/procedures/iterative/checkpoints.py` |
-| 12 | `core/embeddings.py:108` | the Gaussian Fourier matrix lives outside the parameters | `ml/models/core/` |
-| 13 | `training/logger.py:213-219` | `hparams.json` keeps only the first call | `ml/procedures/logger.py` |
-| 14 | `core/embeddings.py` Sphere2Vec | `r_max=1.0` default; expects radians while inputs may be scaled | `ml/models/core/` (an encoder declares the unit it expects) |
-| 15 | `utils/sampling/spatial.py` | (lons, lats) in degrees against (lat, lon) in radians | `maths/sampling/domain.py` (the Box) |
-| 16 | `cyclone_jax/configs/data/generalise.yaml:53` | `val:md` does not parse | kept in the tag |
-| 17 | READMEs | name entries that do not exist | generated from the registry |
-| 18 | `utils/sampling/spatial.py` | a box across the antimeridian is not handled (the output with `minval > maxval` is unchecked: jax is not installed where this was written) | `maths/sampling/domain.py` |
-| 19 | `utils/sampling/spatial.py` | LHS in a lon/lat box is uniform in degrees, not area (checked 2026-12-15: 50.0 % of points in 15-30 N against an area share of 48.2 %) | `maths/sampling/domain.py` |
-
-Several homes for one thing, collapsed by v3: degrees to radians (4 places) into
-`datamodel/units.py`; min-max scaling (4) into `data/transforms/normalise`; unit factors in
-`met_conversions` beside pint in `facet_grid` into `datamodel/units.py`; identical `SirenInit`
-and `FinerInit` into one entry.
-
-### In precursors' data model code
-
-Each claim made about `datamodel.py` and the figure files was tried with a script on 2026-12-15
-(`check_claims.py`), or graded by reading where the packages it needs are not installed in the
-workspace. Grades follow commandment 10.
-
-| Claim | Grade | How | In the rebuild (2026-12-16) |
-|---|---|---|---|
-| Complex values pass `check()` unchecked (no dtype or bounds error) | verified | script: complex data under a float64 spec with bounds [0, 1], no problem reported | fixed: a complex family, ranges on the modulus (A14, `test_complex_family`) |
-| Two fields giving one variable time support shift its `available` twice | verified | script: `t` became `t+2H` | refused when the model is built (A13, `test_single_support`) |
-| `t+6H` with a start-labelled `[sum, 1M]` support raises | verified | script: "cannot combine calendar and fixed offsets" | still refused, and the error names the variable (A11, `test_compound_offsets`) |
-| `check()` is silent on a centre label over a calendar window, while `feature_table()` raises | verified | script | `check()` reports the unresolved timing (A12). The experiment excludes the variable from inputs until timing is known. |
-| A new access date in provenance changes the fingerprint | verified | script | fixed: the fingerprint covers the description only (A19) |
-| `Mesh(fill_value=0)` reads back as -1 | verified | script | fixed: only defaults are omitted (A3, `test_falsy_values_survive_roundtrip`) |
-| `period: 360` and `360.0` fingerprint differently | verified | script | fixed: numbers stored as floats (A2) |
-| A variable in no item set is accepted silently | verified | script | refused when the model is built (A7) |
-| `key` is ignored when `items` is given | verified | script | refused (A8) |
-| A regional spherical grid gets no `translation(lon)` | verified | script | fixed: translation along any uniform longitude (A10) |
-| A frozen `Grid`'s nested dicts can be changed | verified | script | fixed: frozen all the way down (A1) |
-| `_mask` with `[0, 360]` or `[-180, 180]` keeps only the start value | partly verified | script on a copy of the expression; `facet_grid` not imported (pint not installed) | fixed: a whole period selects everything (A16) |
-| `difference_spec` keeps only the last unsafe selector's `available` | verified by reading | the loop overwrites `available` | fixed: every input's availability combined (A17) |
-| `check()` on a zarr store loads all of it | verified by reading | `np.asarray(ds[var].values)`; not run (xarray not installed) | a sample is checked and the notes say so (A5; tested on a stand-in, xarray not installed) |
-| The rule "averaging a periodic variable the ordinary way is refused" is not enforced | verified by reading | no reduction exists in `datamodel.py` | still open: `ops/reduce.py` is not built (A15) |
-| `delta_unit`, `convert` raise on CF spellings | unverified here | checked 2026-12-11; pint not installed now | plain pint kept for now (the user); A18 marked as expected to fail |
-| Files written without an encoding fail on `Δ` under cp1252 | unverified here | Windows only; this workspace is Linux | files read and written as utf-8 (A4); not run on Windows |
-
----
+Source inspection of historical revision `a27ba38` located the training
+preview at `jrt/training/trainer.py` line 825 and epoch advancement at
+`jrt/experiments/cyclone_jax/data/interface.py` lines 124–127. The earlier
+trainer's reductions, save order and resume selection are at lines 570–579,
+604–608 and 836–842. These observations concern older code. The current
+checkout has no training implementation.
 
 ## 15. Open questions
 
-The [decision table](#what-changed-since-design-v2-2026-12-11) records
-settled choices. Keep question numbers stable so a deferred check can
-point back to its reason. The current attribute review relates to
-questions 18 and 21–24. None blocks the first ordered-shape example.
+The numbers preserve the earlier decision history. This table incorporates
+the researcher's review of 28 December 2026. The middle column records what
+JRT can rely on. The last column identifies what still needs a consumer,
+evidence or a study decision. Only work depending on that choice needs to wait.
 
-1. **The unit parser** behind `datamodel/units.py`.
-   - cf-xarray's registry provides pint with CF handling and would bring in xarray for that path. This option remains unverified.
-   - pint with the two UDUNITS preprocessors written into `units.py`: nothing new to install
-     beyond pint; the preprocessors become ours to maintain.
-   - MetPy's registry: works (checked 2026-12-11), but brings MetPy into the core.
-   - `cf-units`: the UDUNITS C library itself, exactly what CF expects; needs that library
-     installed (not checked).
+| Q | Agreed direction | Remaining choice or evidence |
+|---|---|---|
+| 1 | **Units.** Preserve source spellings. | Compare a CF-aware parser with a maintained conversion layer for geoscience. Check compatibility and seek lab input for other disciplines. |
+| 2 | **Calendars.** Distinguish elapsed durations from discrete steps. | Defer month and year arithmetic until the calendar and support convention are explicit. |
+| 3 | **Boundary labels.** Report affected keys and require the study's rule. | Dropping, reassigning or enforcing a gap changes which events count. |
+| 4 | **Statistics pass.** Record the method and supporting observations. | The study chooses a full permitted pass, a recorded seeded subset or declared physical ranges where appropriate. |
+| 5 | **Symmetries.** Separate intrinsic facts from chosen priors. | The first consumer determines which facts belong in catalogue and representation reports. |
+| 6 | **Configuration.** [Replace immutable declarations](#notebook-experiments-and-explicit-replacement) when editing a study. | Verify that a nested change or rejected edit leaves earlier preparations intact. |
+| 7 | **Plotting names.** Confirm public names with the researcher. | At the first port, retain compatibility or document the rename in the migration table. |
+| 8 | **Metrics.** Align by key and reduce over the declared population. The study chooses metrics and baselines. | Evaluate reusable terms, capability descriptions or versioned suites against actual consumers. |
+| 9 | **Cyclic values.** Preserve the declared period or cyclic order. | Encoding, distance, scaling and reduction are separate choices. Compare explicit per-variable choices with a reusable treatment when needed. |
+| 10 | **Clocks.** Leave eligibility unresolved without a validated relation between clocks. | A study may supply an agreed lag or a per-item mapping. |
+| 11 | **Other algorithms.** Defer non-JAX integration. | A concrete consumer must establish fitting, input and export requirements. |
+| 12 | **MCMC and Langevin.** The energy fixture requires persistent model sampling. | Defer the transition convention for a focused sampling review. Adaptive sampling of a residual domain is a separate question. |
+| 13 | **Uncertainty.** Leave the method to the study. | Group or time-block resampling, perturbations and repeated runs quantify different effects. |
+| 14 | **Predictions.** The researcher [chooses retention or recomputation](#prediction-retention-and-recomputation) with recovery limits visible. | Verify each path and record the outcome. Decide how to expose the choice when the first consumer needs it. |
+| 15 | **Decompositions.** Keep SVD as a reusable numerical primitive. Consult [SVD-ROM for out-of-core work](#75-splits-and-fitted-statistics). | Rank, weighting and preprocessing belong with the use. FFT scope, backend and any common interface remain open. |
+| 16 | **Generated edges.** Keep observed links separate from chosen connectivity. Preserve the forecast fixture's neighbour-to-recipient direction. | Defer a general edge-building interface until a concrete view establishes what needs reuse. |
+| 17 | **Flax.** Use NNX first for new modules. | Verify variable sharing, compiled transitions, statistics, evaluation and recovery before deciding whether to migrate older Linen components. |
+| 18 | **Physical layout.** Check the digit correspondence before choosing public syntax. | One packed array can share an axis order. Separate arrays may require per-variable references and fixed indices. |
+| 19 | **Stored networks and trees.** Keep bound endpoint checks and both tree orientations. Require distinct field names at the M01 boundary. | Extending the restriction to the general constructor or supporting composite endpoints requires a separate decision. |
+| 20 | **Cross-item anchors.** A shared column name cannot establish correspondence. | Repeating a local value simplifies access. A keyed relationship must define missing and ambiguous matches. |
+| 21 | **Scalar and incomplete declarations.** Scalar shape is `()`. Declared axes need lengths. | Whether omitted axes assert a scalar or leave shape unknown remains open. |
+| 22 | **Cardinality and identity.** Empty and unspecified counts differ. Preserve table keys and single-node trees. | Independent arrays still need a declared alignment or keyed correspondence. |
+| 23 | **Grid and attribute axes.** Preserve mapping direction and distinguish dependency from component order. | Decide whether the consumer must address a separate pixel collection or axes of a particular attribute. |
+| 24 | **Variable length.** Grouped frames with explicit membership and order can represent variable clips. Padding concerns batching. | A new source declaration must establish what can be checked before reading. |
 
-   Whichever is tried, guarantee A18 (every supported physical unit in the examples parses) decides it.
+### Decisions needed by particular consumers
 
-   **Deferred** (the user, 2026-12-16): units beyond geoscience need a lab discussion before
-   anything is fixed. Astronomy writes units in its own conventions (FITS headers, astropy), and
-   the CS lab's datasets bring others; the UDUNITS spelling of rule 13 was chosen for geoscience.
-2. **A `calendar` field and calendar arithmetic** (deferred 2026-12-18).
-   Revisit calendar choice and month or year offsets after fixed physical
-   durations and discrete simulation steps (guide P9).
-3. **Event-anchored labels near a time-split boundary** (7.5). Drop the items from train; move
-   them to the split their event falls in; or require a gap long enough. Whether the config must
-   always name the choice, or a default exists, is part of the question.
-4. **The statistics pass** (7.5). Always a full pass; a fraction given in the config, recorded
-   with its seed; or declared `data_range` wherever possible, so no pass is needed.
-5. **Reporting domain symmetries** (guide 5.4). The experiment chooses geometric
-   priors. Where should JRT report structural properties that suggest them?
-   - Keep them in the data model as reported facts, used only when a config names them.
-   - Move them to a separate module that maps symmetries to architecture options.
-   - Leave them out of version 1 and return when an architecture needs them.
-   - Attach them to views: each view declares what its output keeps, gains and loses (7.2), and
-     the data model reports only facts of the stored data, such as a grid's metric and periods.
-6. **Configs.** Immutable objects edited by `set`, so a typo fails in its notebook cell; or plain
-   dictionaries, checked once when a run starts.
-7. **Plotting names.** Port under today's names and rename afterwards in one commit; or rename
-   during the port. The names are the user's.
-8. **Metrics** (8.6). Naming each metric and linking it to tasks grows with multi-use metrics.
-   - Metrics declare what they need (label `value_type`, score kind, weights, mask), and which tasks they
-     fit is derived from those declarations; no metric names a task.
-   - Named, versioned suites per kind of task, fixed before results are seen; configs name a
-     suite and any extras.
-   - Metrics composed from an elementwise term, a weighting or mask, and a reduction, so variants
-     (masked, weighted, per region) are compositions rather than new entries. The reduction's
-     kind (mean over samples, ratio of totals, all scores at once) would also settle how the
-     whole-split value is computed, which stays open with this question.
-9. **Cyclic variables** (8.4; the user is still thinking, with the candidate encodings in mind).
-   - A `cyclic:` section of the config naming, per variable, its encoding, its reduction and its
-     scaling.
-   - A registry of cyclic treatments (encodings and circular reductions), chosen per variable.
-   - How to describe wrapping categories such as seasons. Quantitative variables
-     such as longitude already express cyclicity through `period`.
-10. **Comparing availability anchors** (guide Q7). The data model identifies the
-    coordinate behind each anchor. Converting steps to elapsed time requires a known
-    relationship. How to supply that relationship across different coordinates
-    (solver iteration and physical time, or forecast issue time and valid time) is open.
-    - Compare per item, from the data, in `check()`.
-    - Declare a fixed lag between the two variables, checked against the data.
-    - Refuse a feature anchored on another time variable until one of these is chosen.
-11. **Algorithms outside JAX** (8.5): Deferred, noted here so it is not lost.
-12. **MCMC and Langevin for points in space-time** (7.6). The user is reading on their uses.
-    - Draw virtual points from a density over the `Box` that is known only up to a constant, for
-      example one that grows with the PDE residual, so points gather where the fit is worst
-      (Wu et al. 2023 compare such residual-based schemes with uniform, LHS and
-      quasi-random sampling).
-    - Keep them as standalone samplers in `maths/`, tied to nothing in training.
-    - Leave them out of v3 until a use is chosen.
-13. **Uncertainty on metrics** (8.6; not decided). Design v2 proposed bootstrap intervals by group;
-    precursors' `bootstrap` works by perturbation (according to design v2; not read here).
-    - No intervals in v3: each metric is reported with its no-skill baseline and best value
-      (commandment 8), and uncertainty is revisited later.
-    - Port precursors' `bootstrap` as it is, after reading what it perturbs.
-    - Resample with a unit named in the config (items; groups such as storms or years; blocks
-      of time). The intervals then depend on that unit, so it is an evaluation choice recorded
-      with the run.
-    - Report the spread over repeated runs (seeds, splits) instead of resampling one run's
-      predictions.
-    How a chosen method is checked belongs to the question: a coverage test on synthetic data
-    only confirms the assumptions built into the generator, so it cannot settle it.
-14. **Predictions for notebooks** (9). The evaluation figures are drawn in notebooks from a
-    run's predictions.
-    - The run saves the predictions with its record: nothing is recomputed, but large fields
-      cost storage.
-    - A notebook recomputes them from the best checkpoint: nothing extra is stored, but the
-      notebook needs the data and the model.
-15. **Spectral transforms and decompositions** (7.2; the user: a rough edge, more thinking
-    needed). The FFT and its tools (`maths/spectral.py`, my addition) wait on this, and the SVD's
-    place (`data/fitted/svd.py`, `maths/linalg.py`) may move with it. In the user's first framing,
-    a decomposition can serve inside layers or as a preprocessing step before a model.
-    - Code the FFT and similar tools as needed, where an experiment needs them.
-    - Rethink decomposition as a whole, so the SVD, the FFT and the like share one place and one
-      contract.
-16. **Generating a graph from a grid** (7.2). The neighbourhood rule and
-    resulting structure belong to the derived model. Where should the
-    construction run? This choice is independent of declaring stored links.
-    - Keep it as a view that also builds its edges.
-    - Treat it as `points` plus an operation that adds the edges.
-17. **The Flax API** (8.5). jrt's `core/` and the UvA trainer are written in Linen (stateless
-    modules; variables from `init` kept apart, in a `TrainState`); the user expects to move to
-    NNX (modules that hold their own state). The choice shapes `TrainerModule` and what lab
-    members learn.
-    - Write new code in NNX and port `core/`; `nnx.bridge` lets Linen and NNX modules run
-      together during the move.
-    - Keep Linen.
-18. **Physical layout in a model document** (guide §3.2). The mapping must work for
-    named variables, packed arrays and separate coordinate sources. Its syntax and the
-    way a notebook supplies the corresponding objects are open.
-    - A shared axis order and an index per variable keep a single packed array concise.
-      Multiple arrays with different axes would need a way to override that order.
-    - Per-variable references to a source array, axes and any fixed indices can
-      describe different shapes but repeat information when many variables share axes.
-    - A notebook could supply a mapping from source names to open arrays, or pass a
-      native dataset whose own names resolve those references. The first accommodates
-      separate arrays in memory. The second avoids rebuilding an existing collection.
-19. **Graph declarations and trees.** Resolved 2026-12-19 for
-    [stored graphs](#stored-graphs) and [undirected trees](#trees).
-    Verification against stored values awaits `Loaded`. Generating
-    connectivity remains a separate decision in question 16.
-20. **Anchors across item sets.** A station's installation timestamp may
-    occur once per station or be repeated in each observation. Requiring a
-    local anchor simplifies lookup but may force repetition. Allowing a
-    reference through a declared relation needs a way to match rows and
-    handle missing or ambiguous matches. A shared key name alone does not
-    resolve this. Keep observation quality and experiment eligibility
-    separate from the earliest time a value can be known.
-
-21. **Scalar and incomplete declarations.** A scalar has shape `()`.
-    Should omitting axes assert a scalar or leave the shape unspecified?
-    The first gives every legacy spec a definite shape. The second
-    preserves partial catalogues but needs a way to declare a scalar
-    explicitly. Every declared axis needs a length in either case.
-    Check compatibility with existing exports before settling the spelling,
-    validation of lengths and handling of repeated names.
-22. **Item identity and cardinality.** A researcher can assert that image
-    and label at position 42 belong together. How should that correspondence
-    be declared? A shared positional index works for aligned arrays until
-    one is reordered independently. Named keys support joins but may require
-    identifiers absent from the source. The current `ItemSet` requires a key.
-    An actual dataset should contain items. Requiring every set to be
-    populated would also rule out a single node with an empty link set.
-    Allowing empty related sets preserves that tree case. A catalogue
-    alone cannot verify counts.
-23. **Grid and attribute axes.** A grid over pixels already names an
-    item set. Referring directly to an image attribute's spatial axes
-    could share that declaration but needs a way to identify the attribute.
-    A separate pixel set makes pixels addressable in their own right but
-    needs an explicit correspondence with the image. For coordinates,
-    listing names may express just dependencies or also a component
-    order. Only the latter makes reversing names a change of meaning.
-    Keep [the agreed mapping direction](#grid-axes-and-coordinates).
-24. **Variable-length observations.** Videos can share a schema and have
-    different numbers of frames. Fixed-length attribute axes cover a
-    fixed clip. Grouping separate frames can represent different lengths
-    but needs frame membership and order. A future variable-length
-    declaration would need rules for what readers can check before
-    opening data. Leave this open until a sample needs it. Padding a
-    batch cannot resolve the source description.
-
-Unverified claims in this document (commandment 9; grade them before relying on them):
-
-- `jax.numpy` implements the array API (numpy 2.5.3 does: checked 2026-12-15).
-- What `jax.random.uniform` returns when `minval > maxval` (section 14, row 18).
-- Grain: `mp_prefetch` under Windows spawn; string ids through `batch()` (7.7); both to be
-  written as tier-1 tests in build step 6.
-- XGBoost reading batches through `xgboost.DataIter` from a Grain stream (its documentation
-  read, nothing run).
-- pandas 3.1 deprecating `H` and refusing `M` as offsets (checked 2026-12-11, not rechecked).
-
----
+| Before | Choice and consequence |
+|---|---|
+| Opening a configured source | Define its locator and how relative paths are resolved, including the base for a Python mapping supplied without a file. |
+| Fitting outside the full-rank fixture | Choose rejection or an explicitly specified solution for non-unique designs. |
+| Running a monitored or skippable stream | For a budget of two steps with validation every three, decide between a required final validation and rejecting the schedule. Define a progress bound or failure rule for unbounded skips. |
+| Applying the forecast beyond its fixture | Resolve tied publications, history anchoring, reference revisions and the meaning of a 15:05 request on an hourly archive. Unobserved times require an explicit method. |
+| Evaluating heat or generation | Specify the residual target measure independently of its sampler. Set the Langevin drift and noise convention, repeated overshoot handling, discrepancy norms and covariance convention before interpreting these comparisons. |
+| Designing a track study | Association criteria, competing matches, gaps, issue-time evidence, baseline and scoring protocol remain research decisions outside JRT acceptance. |
 
 ## 16. Sources
 
-- Tamara Munzner (2014). [*Visualization Analysis and Design*](https://www.cs.ubc.ca/~tmm/vadbook/).
-  A K Peters Visualization Series, CRC Press. Chapters 2 and 3 distinguish data
-  abstraction from task abstraction. JRT applies that distinction by separating
-  the catalogue from the experiment.
-- Michael M. Bronstein, Joan Bruna, Taco Cohen and Petar Veličković (2021).
-  [*Geometric Deep Learning: Grids, Groups, Graphs, Geodesics, and Gauges*](https://arxiv.org/abs/2104.13478).
-  arXiv:2104.13478. The authors' treatment of [signals on geometric domains](https://geometricdeeplearning.com/book/geometricpriors.html)
-  informs how JRT Views represent structure and arrange values in channels.
-- `datamodel-guide.md`, `datamodel.py`, `facet_grid.py`, `class_term_grid_spec.py`,
-  `decompose.py`, `spatial.py`, `research-commandments.md`, `engineering.md`: the user's files,
-  2026-11-14 to 2026-12-15.
-- `check_claims.py` (2026-12-15): the script behind the grades of section 14.
-- The whiteboard plan of 2026-12-15 and the conversation that revised it.
-- `jrt-design.md` v2 (2026-12-11), which this replaces; its review of jrt branch `jrt-cyclone-v1`.
-- C. Wu, M. Zhu, Q. Tan, Y. Kartha, L. Lu, "A comprehensive study of non-adaptive and
-  residual-based adaptive sampling for physics-informed neural networks", *Computer Methods in
-  Applied Mechanics and Engineering* 403 (2023) 115671, doi:10.1016/j.cma.2022.115671;
-  arXiv:2207.10289 (abstract read 2026-12-15).
-- I. Goodfellow, Y. Bengio, A. Courville, *Deep Learning*, MIT Press, 2016, section 5.10,
-  "Building a Machine Learning Algorithm" (section title and the four parts checked 2026-12-15).
-- UvA Deep Learning tutorials: https://uvadlc-notebooks.readthedocs.io/en/latest/index.html;
-  Guide 4, "Research Projects with JAX" (its `TrainerModule`, read 2026-12-15):
-  https://uvadlc-notebooks.readthedocs.io/en/latest/tutorial_notebooks/guide4/Research_Projects_with_JAX.html
-- Lightning's DataModule (hooks `prepare_data`, `setup`, the dataloaders, `state_dict`,
-  `transfer_batch_to_device`; read 2026-12-15): https://lightning.ai/docs/pytorch/2.1.0/data/datamodule.html
-- Grain: https://pypi.org/project/grain/ and https://google-grain.readthedocs.io/en/latest/
-  (version 0.2.19, read 2026-12-11).
-- XGBoost external memory and `DataIter`:
-  https://xgboost.readthedocs.io/en/latest/tutorials/external_memory.html (read 2026-12-15).
+- [Frozen definitions](jrt-v3/Specifications/datamodel-v0.1.md) and
+  [mathematical framework](jrt-v3/JRT-v3-mathematical-framework.md), especially
+  pp. 4–9 for identity and recovery, 10–19 for computation and sampling,
+  20–23 for problems and 32–34 for state.
+- [Reformulation brief](jrt-v3/REFORMULATION.md), [engineering review](jrt-v3/JRT-v3-review.md)
+  and [specification index](jrt-v3/Specifications/README.md). The agreed
+  amendments and original alternatives are indexed in the
+  [decision table](#what-changed-since-design-v2-2026-12-11).
+- [Original bibliography and dated reading notes](archive/2026-12-28-pre-reformulation/jrt-v3-design.md#16-sources).
+  External library behaviours discussed in the earlier design still need
+  checks against the versions chosen for implementation.
