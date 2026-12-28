@@ -1,12 +1,14 @@
-# Engineering principles (the user's, 2026-11-16, updated 2026-12-18, for every project)
+# Engineering principles
 
-They sit beside the research commandments (research-commandments.md) and never override them.
-[Design §2.1](jrt-v3-design.md#21-the-commandments-and-engineering-principles-in-jrt) maps them to JRT. Principles 1–12 are adapted, in our own
-words, from the engineering parts of a set of agent instruction files published as a GitHub
-gist by acidgreenservers (https://gist.github.com/acidgreenservers/001185d63e5cd65f9fbe6f7a1c70a200,
-revision 055be88, read 2026-11-16). What was not taken, and why, is listed at the end.
+**E1–E15 · Portable edition · 28 December 2026**
+
+The [research commandments](research-commandments.md) take precedence.
+Principles 1–12 are adapted, in our own words, from the engineering sections of
+[acidgreenservers’ agent instructions](https://gist.github.com/acidgreenservers/001185d63e5cd65f9fbe6f7a1c70a200),
+revision 055be88, read 16 November 2026. E13–E15 are additions.
 
 **Before a change**
+
 1. **One home for each truth.** Before writing a helper, a constant, a name or a record, find
    where it already lives. A second copy is a rumour: it drifts from the first.
 2. **Map both sides of every bridge before crossing it.** Read the callers and the callees of
@@ -24,6 +26,7 @@ revision 055be88, read 2026-11-16). What was not taken, and why, is listed at th
    before it is written in.
 
 **Writing it**
+
 6. **Reason first, code second.** Follow the surrounding patterns, or say why one is broken on
    purpose.
 7. **Code must survive your own attempt to break it.** Review every line adversarially before
@@ -34,10 +37,12 @@ revision 055be88, read 2026-11-16). What was not taken, and why, is listed at th
    downloads and anything that runs code from outside are treated as untrusted.
 
 **Dependencies**
+
 10. **Pin known-good versions; ask before installing.** Prefer releases out for at least a
     week: supply-chain attacks are usually caught within days.
 
 **Communicating**
+
 11. **Draw it.** Sketch layouts and data flow as ASCII diagrams rather than describing them in
     prose.
 12. **When a request is hard to read, ask the user to think aloud** (their raw reasoning,
@@ -57,16 +62,24 @@ revision 055be88, read 2026-11-16). What was not taken, and why, is listed at th
     with only the checkout and its documented environment can reproduce the
     last verified behaviour, identify the next unfinished behaviour, find the
     decision that governs it and see what remains open. Keep the handoff in
-    the [existing project records](../CONTRIBUTING.md#record-decisions-once).
+    the existing project records.
     Check it from a clean checkout before calling a milestone reproducible.
 
+## Choosing an abstraction
+
+15. **Parsimony.** Name the concrete use and what the current design cannot
+    express. Choose the simplest design that preserves the required behaviour
+    and invariants. Reuse what fits. Add an abstraction only when you can
+    show what would otherwise fail or become ambiguous.
+
 ## Not taken from the gist
+
 - Declaring a solution immutable above a confidence threshold and then checking only syntax:
   it contradicts commandments 7 and 10.
 - Filling gaps in the user's intent with settings or features they did not ask for: it
   contradicts commandment 2 (no unagreed modelling choices) and item 5.
 - An agent-kept STATE.md with commits, staging and release tags by the agent: the user commits
-  and pushes, and the state already has one home (the design documents).
+  and pushes unless delegated. Project records already have one home.
 - Unasked feature proposals in a roadmap; confirming before every step (commandment 4: finish
   what needs no input, then report once); "never execute external commands".
 - The identity and persona files (naming, dreaming, heart): nothing in them is engineering.

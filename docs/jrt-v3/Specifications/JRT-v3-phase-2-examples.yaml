@@ -1,0 +1,405 @@
+# JRT v3 · Phase 2 design examples. Select one document by name.
+---
+# Case 1
+schema_version: 3.0-draft.2
+name: housing_linear
+seed: 42
+precision: float64
+tier: 1
+data:
+  dataset: {_target_: housing}
+  split: {_target_: random, train: 0.8, validation: 0.1, test: 0.1}
+  batch_size: 64
+problem:
+  evidence: {_target_: paired, inputs: [area, bedrooms, age], reference: price}
+  requests:
+    prediction:
+      quantity: price
+      key: [house_id]
+      estimand: mean
+      measure: {_target_: uniform_items}
+      unit: CAD
+representation:
+  inputs: {_target_: vector, standardize: [area, bedrooms, age]}
+  targets:
+    prediction: {_target_: identity}
+algorithm:
+  model: {_target_: linear, intercept: true}
+  cost:
+    loss: {_target_: mse}
+  procedure: {_target_: least_squares, solver: qr}
+evaluation:
+  split: test
+  metrics:
+    rmse:
+      answer: prediction
+      metric: {_target_: rmse}
+    mae:
+      answer: prediction
+      metric: {_target_: mae}
+
+---
+# Case 2
+schema_version: 3.0-draft.2
+name: housing_mlp
+seed: 42
+precision: float32
+tier: 1
+data:
+  dataset: {_target_: housing}
+  split: {_target_: random, train: 0.8, validation: 0.1, test: 0.1}
+  batch_size: 64
+problem:
+  evidence:
+    _target_: paired
+    inputs: [area, bedrooms, location, age]
+    reference: price
+  requests:
+    prediction:
+      quantity: price
+      key: [house_id]
+      estimand: mean
+      measure: {_target_: uniform_items}
+      unit: CAD
+representation:
+  inputs:
+    _target_: vector
+    standardize: [area, age]
+    one_hot: [location]
+    unknown_category: error
+  targets:
+    prediction: {_target_: standardize}
+algorithm:
+  model: {_target_: mlp, hidden_dims: [128, 128], activation: {_target_: gelu}}
+  cost:
+    loss: {_target_: mse}
+  procedure:
+    _target_: trainer
+    module: {_target_: supervised}
+    optimiser: {_target_: adam, learning_rate: 0.001}
+    max_epochs: 100
+    checkpoint: {monitor: val/rmse, mode: min}
+evaluation:
+  split: test
+  metrics:
+    rmse:
+      answer: prediction
+      metric: {_target_: rmse}
+    mae:
+      answer: prediction
+      metric: {_target_: mae}
+
+---
+# Case 3
+schema_version: 3.0-draft.2
+name: digit_probabilities
+seed: 42
+precision: float32
+tier: 1
+data:
+  dataset: {_target_: digits}
+  split: {_target_: catalogue, partition: standard}
+  batch_size: 128
+problem:
+  evidence: {_target_: paired, inputs: [intensity], reference: digit}
+  requests:
+    prediction:
+      quantity: digit
+      key: [digit_id]
+      estimand: probabilities
+      measure: {_target_: uniform_items}
+representation:
+  inputs: {_target_: grid, axes: [row, column], channels: [intensity]}
+  targets:
+    prediction: {_target_: class_index}
+algorithm:
+  model: {_target_: cnn, channels: [32, 64], output: logits}
+  cost:
+    loss: {_target_: cross_entropy_logits}
+  procedure:
+    _target_: trainer
+    module: {_target_: supervised}
+    optimiser: {_target_: adam, learning_rate: 0.001}
+    max_epochs: 20
+evaluation:
+  split: test
+  metrics:
+    accuracy:
+      answer: prediction
+      metric: {_target_: accuracy}
+    negative_log_likelihood:
+      answer: prediction
+      metric: {_target_: negative_log_likelihood}
+
+---
+# Case 4
+schema_version: 3.0-draft.2
+name: station_forecast
+seed: 42
+precision: float32
+tier: 1
+data:
+  dataset: {_target_: weather_archive}
+  split: {_target_: chronological, by: valid_time, partition: study_periods}
+  batch_size: 8
+problem:
+  evidence:
+    _target_: forecast_history
+    inputs: [temperature, pressure]
+    history: 24h
+    horizon: 6h
+    available_by: issue_time
+    publication: published_at
+    incomplete_history: drop_window
+    reference: temperature
+  requests:
+    prediction:
+      quantity: temperature
+      key: [station_id, issue_time, valid_time]
+      estimand: mean
+      measure: {_target_: uniform_station, key: station_id, empty: error}
+      unit: K
+representation:
+  inputs:
+    _target_: station_graph
+    node_key: station_id
+    edges:
+      _target_: nearest_neighbours
+      count: 4
+      coordinates: [latitude, longitude]
+      distance: great_circle
+      tie_break: station_id
+      directed: true
+  targets:
+    prediction: {_target_: node_scalar, key: station_id}
+algorithm:
+  model: {_target_: temporal_gnn, hidden_dim: 64, layers: 2}
+  cost:
+    _target_: empirical_risk
+    loss: {_target_: mse}
+    weighting: per_observation
+  procedure:
+    _target_: trainer
+    module: {_target_: supervised}
+    optimiser: {_target_: adam, learning_rate: 0.001}
+    max_epochs: 50
+evaluation:
+  split: test
+  metrics:
+    rmse:
+      answer: prediction
+      metric: {_target_: rmse}
+
+---
+# Case 5
+schema_version: 3.0-draft.2
+name: forward_heat
+seed: 42
+precision: float32
+tier: 1
+data:
+  dataset: {_target_: unit_heat, observations: boundary_and_initial}
+  split: {_target_: catalogue, partition: physics}
+  batch_size: 64
+  sampler:
+    _target_: stratified
+    per_batch: {initial: 32, boundary: 32}
+problem:
+  evidence:
+    _target_: heat_observations
+    coordinates: [x, t]
+  requests:
+    field:
+      quantity: temperature
+      key: [system_id, x, t]
+      estimand: field_value
+      measure: {_target_: uniform_items}
+  constraints: [{_target_: heat_1d, diffusivity: 0.1}]
+representation:
+  inputs: {_target_: coordinates, order: [x, t]}
+  targets:
+    field: {_target_: identity}
+algorithm:
+  model: {_target_: mlp, hidden_dims: [64, 64], activation: {_target_: tanh}}
+  cost:
+    _target_: constrained_residual
+    terms: {initial: 1, boundary: 1, interior: 1}
+  procedure:
+    _target_: trainer
+    module: {_target_: gradient}
+    optimiser: {_target_: adam, learning_rate: 0.001}
+    max_steps: 5000
+    estimator:
+      _target_: residual_mean
+      sampler: {_target_: uniform_interior, count: 256, refresh: per_step}
+evaluation:
+  split: test
+  metrics:
+    field_rmse:
+      answer: field
+      metric: {_target_: field_rmse}
+
+---
+# Case 6
+schema_version: 3.0-draft.2
+name: inverse_heat
+seed: 42
+precision: float32
+tier: 1
+data:
+  dataset: {_target_: unit_heat, observations: boundary_initial_and_interior}
+  split: {_target_: catalogue, partition: physics}
+  batch_size: 64
+  sampler:
+    _target_: stratified
+    per_batch: {initial: 16, boundary: 16, observations: 32}
+problem:
+  evidence:
+    _target_: heat_observations
+    coordinates: [x, t]
+  requests:
+    field:
+      quantity: temperature
+      key: [system_id, x, t]
+      estimand: field_value
+      measure: {_target_: uniform_items}
+    coefficient:
+      quantity: diffusivity
+      key: [system_id]
+      estimand: parameter
+  constraints: [{_target_: heat_1d, diffusivity: unknown_positive}]
+representation:
+  inputs: {_target_: coordinates, order: [x, t]}
+  targets:
+    field: {_target_: identity}
+algorithm:
+  model:
+    _target_: heat_model
+    field: {_target_: mlp, hidden_dims: [64, 64], activation: {_target_: tanh}}
+    coefficient: {_target_: positive_scalar, initial_value: 0.2}
+  cost:
+    _target_: constrained_residual
+    terms: {initial: 1, boundary: 1, interior: 1, observations: 1}
+  procedure:
+    _target_: trainer
+    module: {_target_: gradient}
+    optimiser: {_target_: adam, learning_rate: 0.001}
+    max_steps: 5000
+    estimator:
+      _target_: residual_mean
+      sampler: {_target_: uniform_interior, count: 256, refresh: per_step}
+evaluation:
+  split: test
+  metrics:
+    field_rmse:
+      answer: field
+      metric: {_target_: field_rmse}
+    coefficient_error:
+      answer: coefficient
+      metric: {_target_: coefficient_error}
+
+---
+# Case 7
+schema_version: 3.0-draft.2
+name: digit_generation
+seed: 42
+precision: float32
+tier: 1
+data:
+  dataset: {_target_: digits}
+  split: {_target_: catalogue, partition: standard}
+  batch_size: 64
+problem:
+  evidence: {_target_: observed_samples, inputs: [intensity]}
+  requests:
+    draw:
+      quantity: intensity
+      key: [draw_id]
+      estimand: sample
+representation:
+  inputs: {_target_: vector, order: [row, column], scale: unit_interval}
+algorithm:
+  models:
+    generator: {_target_: mlp_generator, latent_dim: 128, output: unit_interval}
+    discriminator: {_target_: mlp_discriminator, output: logit}
+  costs:
+    generator: {_target_: non_saturating_generator}
+    discriminator: {_target_: logistic_discriminator}
+  procedure:
+    _target_: trainer
+    module:
+      _target_: adversarial
+      noise: {_target_: standard_normal}
+      discriminator_steps: 5
+      generator_steps: 1
+      real_batch: reuse_within_step
+    updates:
+      - parameters: {model: discriminator}
+        optimiser: {_target_: adam, learning_rate: 0.0004}
+      - parameters: {model: generator}
+        optimiser: {_target_: adam, learning_rate: 0.0001}
+    max_steps: 10000
+evaluation:
+  split: test
+  metrics:
+    mean_pixel_discrepancy:
+      answer: draw
+      metric: {_target_: mean_pixel_discrepancy}
+  draws: 1000
+
+---
+# Case 8
+schema_version: 3.0-draft.2
+name: point_generation
+seed: 42
+precision: float32
+tier: 1
+data:
+  dataset: {_target_: bounded_points}
+  split: {_target_: catalogue, partition: standard}
+  batch_size: 64
+problem:
+  evidence: {_target_: observed_samples, inputs: [point]}
+  requests:
+    draw:
+      quantity: point
+      key: [draw_id]
+      estimand: sample
+  constraints:
+    - _target_: bounded_domain
+      lower: [-2, -2]
+      upper: [2, 2]
+      base_measure: uniform
+representation:
+  inputs: {_target_: vector, order: [x, "y"]}
+algorithm:
+  model: {_target_: energy_mlp, hidden_dims: [64, 64], activation: {_target_: tanh}}
+  cost: {_target_: energy_likelihood, inverse_temperature: 1}
+  procedure:
+    _target_: trainer
+    module: {_target_: gradient}
+    optimiser: {_target_: adam, learning_rate: 0.0001}
+    max_steps: 10000
+    estimator:
+      _target_: persistent_negative_phase
+      sampler: {_target_: langevin, step_size: 0.005, boundary: reflect}
+      chains: 64
+      initialise: uniform
+      transitions_per_update: 20
+    checkpoint: {every_steps: 1000}
+evaluation:
+  split: test
+  metrics:
+    mean_vector_error:
+      answer: draw
+      metric: {_target_: mean_vector_error}
+    covariance_error:
+      answer: draw
+      metric: {_target_: covariance_error}
+  draws: 1000
+  sampler:
+    _target_: langevin
+    step_size: 0.001
+    boundary: reflect
+    initialise: uniform
+    transitions: 500

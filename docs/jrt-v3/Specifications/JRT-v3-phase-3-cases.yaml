@@ -1,0 +1,674 @@
+title: JRT v3 Phase 3 acceptance catalogue
+status: specification
+schema_version: 3.0-draft.2
+inputs:
+- JRT-v3-phase-1-architecture.md
+- JRT-v3-phase-2-interfaces.md
+- JRT-v3-phase-2.schema.json
+- JRT-v3-phase-2-examples.yaml
+rules:
+  scope: Every case is required. Case-specific tolerances supersede defaults. Reference numbers are
+    full-precision fixture values.
+  float64:
+    atol: 1.0e-10
+    rtol: 1.0e-09
+  float32:
+    atol: 1.0e-05
+    rtol: 1.0e-05
+  exact:
+  - keys
+  - validity
+  - counts
+  - status
+  - deterministic replay
+  status_values:
+  - pass
+  - fail
+  - blocked
+  - unrun
+  negative_variants: Apply each mutation independently under CFG-02. Add or replace the final field
+    on a fresh copy.
+  workflow: Apply section 9 overrides only to RUN cases. Do not shorten cases with explicit schedules.
+sections:
+  '1': What counts as a pass?
+  '2': Architecture and declaration checks
+  '3': Identities, readings and execution
+  '4': Regression · Confirm the objective
+  '5': Classification and forecasting · Check meaning
+  '6': Heat equation · Verify both derivative paths
+  '7': Generation · Check which variables move
+  '8': State and recovery · Prove continuation
+  '9': Public workflows · Exercise all eight declarations
+  '10': Evidence and release decision
+fixtures:
+  line:
+    train:
+    - - A
+      - 0
+      - 3
+    - - B
+      - 1
+      - 5
+    - - C
+      - 2
+      - 7
+    test:
+    - - D
+      - 4
+      - 11
+    ols:
+      intercept: 3
+      slope: 2
+      prediction: 11
+      mse_train: 0
+    iterative:
+      optimiser: sgd
+      learning_rate: 0.1
+      initial:
+      - 0
+      - 0
+      full_batch: true
+      steps: 1000
+    ridge:
+      lambda: 0.6666666666666666
+      penalise_intercept: false
+      normal_equation_penalty: 2
+      intercept: 4
+      slope: 1
+      prediction: 8
+      penalised_mean_loss: 1.3333333333333333
+  price:
+    train_cad:
+    - 350000
+    - 450000
+    ddof: 0
+    model_output: 0.5
+    reference: 450000
+    expected:
+      mean: 400000
+      scale: 50000
+      prediction: 425000
+      absolute_error: 25000
+  digits:
+    labels:
+    - 0
+    - 1
+    - 2
+    - 3
+    - 4
+    - 5
+    - 6
+    - 7
+    - 8
+    - 9
+    logits:
+    - 0
+    - 0
+    - 0
+    - 0
+    - 0
+    - 0
+    - 0
+    - 2.1972245773362196
+    - 0
+    - 0
+    truth: 7
+    expected:
+      p_true: 0.5
+      p_each_other: 0.05555555555555555
+      nll: 0.6931471805599453
+      accuracy: 1
+  stations:
+    groups:
+    - key: A
+      count: 100
+      error: 0
+    - key: B
+      count: 1
+      error: 10
+    expected:
+      per_station: 7.0710678118654755
+      per_observation: 0.9950371902099892
+    issue: 09:05
+    target: '15:05'
+    revision_publication:
+    - 09:00
+    - 09:15
+    temperatures_K:
+    - 284
+    - 290
+    eligible_K: 284
+  heat:
+    x: 0.5
+    t: 0.5
+    truth: 0.1
+    trial: 0.2
+    expected:
+      u: 0.6104980252657972
+      ut: -0.6025373997019674
+      uxx: -6.025373997019674
+      r_true: 0
+      r_trial: 0.6025373997019674
+      grad_log_alpha: 1.4522052721584338
+      field_parameters: 4417
+      joint_parameters: 4418
+  gan:
+    generator_scalar: 0
+    discriminator_scale: 2
+    expected_gradient: -1
+    logical_steps: 100
+    expected:
+      real_batches: 100
+      generator_updates: 100
+      discriminator_updates: 500
+      noise_batches: 600
+  energy:
+    observed:
+    - - 1
+      - 0
+    - - 0
+      - 1
+    detached_negative:
+    - - 0
+      - 0
+    - - 1
+      - 1
+    - - 1
+      - 0
+    - - 0
+      - 0
+    expected:
+      positive: 0.5
+      negative: 0.375
+      gradient: 0.125
+    parameter: 1
+    sgd_rate: 0.1
+    after_sgd: 0.9875
+  continuation:
+    chains: 64
+    per_step: 20
+    after_steps: 4000
+    per_chain: 80000
+    next_per_chain: 80020
+    selection:
+      mode: min
+      scores:
+      - 4
+      - 2
+      - 2
+      - 3
+      best_epoch: 2
+      latest_epoch: 4
+negative_variants:
+- id: NEG-01
+  document: housing_linear
+  path: /typo
+  value: 2
+  code: CONFIG_SHAPE
+- id: NEG-02
+  document: housing_linear
+  path: /precision
+  value: float16
+  code: CONFIG_SHAPE
+- id: NEG-03
+  document: housing_linear
+  path: /data/batch_size
+  value: 0
+  code: CONFIG_SHAPE
+- id: NEG-04
+  document: housing_linear
+  path: /algorithm/models
+  value:
+    x:
+      _target_: m
+  code: CONFIG_SHAPE
+- id: NEG-05
+  document: housing_linear
+  path: /algorithm/procedure/optimiser
+  value:
+    _target_: adam
+  code: CONFIG_SHAPE
+- id: NEG-06
+  document: housing_linear
+  path: /problem/requests/prediction/key
+  value:
+  - id
+  - id
+  code: CONFIG_SHAPE
+- id: NEG-07
+  document: housing_mlp
+  path: /algorithm/procedure/max_steps
+  value: 2
+  code: CONFIG_SHAPE
+- id: NEG-08
+  document: housing_mlp
+  path: /algorithm/procedure/max_epochs
+  value: -1
+  code: CONFIG_SHAPE
+- id: NEG-09
+  document: housing_mlp
+  path: /algorithm/procedure/module
+  value: {}
+  code: CONFIG_SHAPE
+- id: NEG-10
+  document: housing_mlp
+  path: /algorithm/procedure/checkpoint
+  value:
+    mode: min
+  code: CONFIG_SHAPE
+- id: NEG-11
+  document: housing_mlp
+  path: /algorithm/procedure/checkpoint
+  value:
+    mode: max
+    monitor: test/rmse
+  code: CONFIG_SHAPE
+- id: NEG-12
+  document: housing_mlp
+  path: /evaluation/metrics
+  value: {}
+  code: CONFIG_SHAPE
+- id: NEG-13
+  document: housing_mlp
+  path: /algorithm/costs
+  value:
+    role:
+      _target_: m
+  code: CONFIG_SHAPE
+- id: NEG-14
+  document: digit_generation
+  path: /algorithm/procedure/optimiser
+  value:
+    _target_: adam
+  code: CONFIG_SHAPE
+- id: NEG-15
+  document: point_generation
+  path: /evaluation/draws
+  value: 0
+  code: CONFIG_SHAPE
+cases:
+- id: ARC-01
+  section: 2
+  criterion: Inspect every explicit import, including relative, local, type-checking and initialiser
+    imports. Reject forbidden package edges and module cycles. A deliberate run → ml edge and a two-module
+    cycle within one package must each fail independently.
+- id: ARC-02
+  section: 2
+  criterion: Execute a direct job and an iterative job supplied as ordinary callables with a finite
+    iterator. The host needs only utils inside JRT. Importing catalogue, problem and representation
+    declarations must leave the device runtime uninitialised.
+- id: CFG-01
+  section: 2
+  criterion: Parse each of the eight YAML documents by unique name. Validate against the Draft 2020-12
+    schema. Check answer references, monitor names, model roles and declared batch sums. Each named
+    document must be selectable independently.
+- id: CFG-02
+  section: 2
+  criterion: Apply NEG-01 through NEG-15 independently to fresh copies. Each must violate the structural
+    schema. The JRT validator must emit CONFIG_SHAPE with a path to the affected field or containing
+    rule.
+- id: CFG-03
+  section: 2
+  criterion: Duplicate a YAML mapping key. Separately load the whole multi-document file without a
+    name, then request a missing name. Require CONFIG_SOURCE before constructing a declaration in
+    each case.
+- id: CFG-04
+  section: 2
+  criterion: In housing_mlp replace learning_rate by learning_rae. The general schema permits selector
+    options. The registered Adam signature must reject this spelling with REGISTRY_OPTION and name
+    the valid option.
+- id: CFG-05
+  section: 2
+  criterion: Pair QR with a known nonlinear MLP. Separately point RMSE at a missing request and bind
+    an energy estimator to ordinary MSE. Require INCOMPATIBLE for each before construction.
+- id: CFG-06
+  section: 2
+  criterion: Validate the same declarations twice with counters on factories, source opens, seed draws
+    and logger starts. All counters remain zero. Alias and canonical selectors resolve to equivalent
+    entries. Deferred checks state when they will run.
+- id: KEY-01
+  section: 3
+  criterion: Use waves A, B and C with events s1 A→B, s2 A→B and s3 A→C. Three distinct events survive
+    row reversal. The binary view has two links and the count view has weights 2 and 1. Reconstruct
+    event IDs from retained records.
+- id: KEY-02
+  section: 3
+  criterion: For the proposed graph contract, omit direction and expect undirected. Use an invalid
+    endpoint field and require catalogue failure without reading data. Then supply an event ending
+    at an unknown node. Bound validation identifies that event.
+- id: KEY-03
+  section: 3
+  criterion: Read the same keyed values from two physical layouts. Distinguish a recorded zero, an
+    unavailable measurement and a missing key. Duplicate addresses require an occurrence ID or declared
+    multiplicity. Reject ambiguous alignment.
+- id: KEY-04
+  section: 3
+  criterion: Use errors [0, 2, 1000] with validity [true, true, false]. Expect count 2, MAE 1 and
+    RMSE sqrt(2). Change the padded value and require identical statistics and gradients.
+- id: LIFE-01
+  section: 3
+  criterion: Prepare twice with the same settings and snapshot. Initial values agree. Updating one
+    preparation leaves the other unchanged. Inspect the first twice and compare its next key and draw
+    with an untouched control.
+- id: LIFE-02
+  section: 3
+  criterion: Run once, then attempt a second execution of that preparation. Require rejection without
+    consuming data. Closing twice is harmless. A fresh preparation remains available. A fitted export
+    still works after its source closes.
+- id: LIFE-03
+  section: 3
+  criterion: Introduce an unavailable coordinate mapping. Preparation fails with BINDING, closes opened
+    resources and starts no logger. Inject an invalid mask during a later run. Require STEP_FAILED,
+    a failed run record and preservation of the prior checkpoint.
+- id: LIFE-04
+  section: 3
+  criterion: Mask the entire required group. Default behaviour fails before any update. With a declared
+    skip rule, record the reason and consumption, advance no optimiser or completed-step count, and
+    fail an entirely skipped finite epoch.
+- id: LIN-01
+  section: 4
+  document: housing_linear
+  fixture_group: line
+  criterion: Fit by QR. Expect intercept 3, slope 2, training MSE 0 and prediction 11 at D. Require
+    absolute error at most 1e−10 on each. Count zero optimiser constructions, training steps and trainer
+    callbacks.
+- id: LIN-02
+  section: 4
+  document: housing_linear
+  fixture_group: line
+  criterion: Replace the direct procedure by full-batch SGD. Start both parameters at zero. Minimise
+    mean squared error with learning rate 0.1, no momentum and 1,000 updates. Match the QR coefficients
+    and D prediction within 1e−4 absolute.
+- id: LIN-03
+  section: 4
+  document: housing_linear
+  fixture_group: line
+  criterion: Fit ridge by both paths with λ = 2/3 on the squared slope only. Expect intercept 4, slope
+    1, prediction 8 and penalised training objective 4/3. Use the same direct and iterative tolerances
+    as above.
+- id: LIN-04
+  section: 4
+  document: housing_linear
+  fixture_group: line
+  criterion: Refit with D’s reference changed to 1,100. Compare parameters, train statistics, stop
+    step and D prediction to the original run. All remain unchanged. The evaluation error must change.
+- id: REG-01
+  section: 4
+  document: housing_mlp
+  fixture_group: price
+  criterion: Fit the target transform on CAD 350,000 and 450,000 using population variance. Expect
+    mean 400,000 and scale 50,000. Inject model output 0.5. Return CAD 425,000 and absolute error
+    CAD 25,000 against 450,000. Tolerance is CAD 0.01 absolute.
+- id: REG-02
+  section: 4
+  document: housing_mlp
+  fixture_group: price
+  criterion: Fit the input vocabulary on three cities. Verify six features in resolved order from
+    three numeric inputs and three indicators. An unseen city raises the configured error. A test-only
+    city never enters the vocabulary.
+- id: REG-03
+  section: 4
+  document: housing_mlp
+  fixture_group: price
+  criterion: Submit an already encoded batch with a matching layout ID. Inspect the adapter to verify
+    one encoding and one decode in total. Reject a conflicting layout. Reload a fitted export in a
+    fresh process and compare keyed CAD answers.
+- id: CLS-01
+  section: 5
+  document: digit_probabilities
+  fixture_group: digits
+  criterion: Use classes 0 through 9. Set the logit for class 7 to ln(9), all others to zero. Give
+    truth 7. Expect probability 1/2 for 7, 1/18 for every other class, accuracy 1 and negative log
+    likelihood ln(2). Probabilities sum to 1.
+- id: CLS-02
+  section: 5
+  document: digit_probabilities
+  fixture_group: digits
+  criterion: Permute class columns and the vocabulary together. The named probabilities and winning
+    class stay fixed. A nine-output model against ten known classes fails compatibility checking.
+    The loss receives original logits.
+- id: CLS-03
+  section: 5
+  document: digit_probabilities
+  fixture_group: digits
+  criterion: Reorder the 784 keyed pixels and reconstruct the original 28 by 28 grid. Remove the position
+    mapping and require rejection before a model runs. The feature count alone cannot select an arrangement.
+- id: FC-01
+  section: 5
+  document: station_forecast
+  fixture_group: stations
+  criterion: For the same observation, two revisions publish at 09:00 and 09:15 with 284 K and 290
+    K. At 09:05 choose 284 K. Predict for 15:05. Alter only the late revision. Neither eligible input
+    nor fixed-model prediction changes.
+- id: FC-02
+  section: 5
+  document: station_forecast
+  fixture_group: stations
+  criterion: Use six stations at longitudes 0, 1, 2, 4, 6 and 8 degrees on the equator, IDs A–F. Choose
+    four nearest other stations by great-circle distance, breaking ties by ID. For D, A and F tie
+    for the last place. Require A, B, C and E as its neighbours.
+- id: FC-03
+  section: 5
+  document: station_forecast
+  fixture_group: stations
+  criterion: Reorder all station rows, remap the directed edges and permute keys and masks consistently.
+    A permutation-equivariant model must preserve keyed forecasts. Use distinct features and verify
+    that deliberately mismatching one key is detected by the comparison.
+- id: FC-04
+  section: 5
+  document: station_forecast
+  fixture_group: stations
+  criterion: A has 100 errors of zero. B has one error of 10. Expect station-weighted RMSE sqrt(50)
+    and observation-weighted RMSE sqrt(100/101). Repeat with B alone in a final batch and with shuffled
+    partitions. Require both exact counts and the respective numerical values.
+- id: FC-05
+  section: 5
+  document: station_forecast
+  fixture_group: stations
+  criterion: Remove a required history value and verify the configured window drop. Report exclusions.
+    When a requested station loses every eligible reference, apply the declared error policy before
+    reporting a population score.
+- id: HEAT-01
+  section: 6
+  document:
+  - forward_heat
+  - inverse_heat
+  fixture_group: heat
+  criterion: At the controlled point expect u ≈ 0.61049803, time derivative ≈ −0.60253740 and second
+    spatial derivative ≈ −6.02537400. Require zero residual at α = 0.1 within the absolute tolerance.
+    Also check both zero boundaries and the initial sine profile.
+- id: HEAT-02
+  section: 6
+  document: forward_heat
+  fixture_group: heat
+  criterion: Draw 32 initial and 32 boundary records for the forward case. Generate 256 interior points
+    separately per step. Verify interior membership, fresh stream position and unchanged observation
+    keys. Coordinates receive no optimiser state.
+- id: HEAT-03
+  section: 6
+  document: inverse_heat
+  fixture_group: heat
+  criterion: For the inverse case use 16 initial, 16 boundary and 32 interior observations plus 256
+    generated points. Supply constant residuals 1, 2, 3 and 4 by term with unit weights. Sum the four
+    mean squares to get 30. Doubling the number of identical generated points leaves 30 unchanged.
+- id: HEAT-04
+  section: 6
+  document: inverse_heat
+  fixture_group: heat
+  criterion: At trial α = 0.2, expect residual ≈ 0.60253740 and derivative of its square with respect
+    to log diffusivity ≈ 1.45220527. Compare the derivative to the analytic value. The positive sign
+    must cause a small descent step to reduce α.
+- id: HEAT-05
+  section: 6
+  document:
+  - forward_heat
+  - inverse_heat
+  fixture_group: heat
+  criterion: With biases in the 2 → 64 → 64 → 1 network, require 4,417 adjustable field values. The
+    inverse model adds one log coefficient, giving 4,418. No reference coefficient enters the numerical
+    step.
+- id: HEAT-06
+  section: 6
+  document: inverse_heat
+  fixture_group: heat
+  criterion: Request three distinct points for one system. Return three keyed temperatures and one
+    positive diffusivity. Against truth 0.1 a controlled estimate 0.2 gives absolute error 0.1 with
+    count 1. Repeating field evaluations cannot increase that count.
+- id: GAN-01
+  section: 7
+  document: digit_generation
+  fixture_group: gan
+  criterion: Run 100 completed logical steps with five discriminator updates and one generator update
+    each. Expect 100 consumed real batches, 500 discriminator updates, 100 generator updates and 600
+    distinct noise draw events. Check the order within each step.
+- id: GAN-02
+  section: 7
+  document: digit_generation
+  fixture_group: gan
+  criterion: Capture parameter values at every substep. An update may touch only its selected group.
+    Each group must actually change under a controlled nonzero gradient. Verify independent optimiser
+    counters.
+- id: GAN-03
+  section: 7
+  document: digit_generation
+  fixture_group: gan
+  criterion: Use a scalar generator output g and discriminator logit 2g. At g = 0 the derivative of
+    the non-saturating generator loss log(1 + exp(−2g)) is −1. Hold discriminator parameters fixed
+    while preserving differentiation through its input.
+- id: GAN-04
+  section: 7
+  document: digit_generation
+  fixture_group: gan
+  criterion: Reload the generator export and draw with a fixed seed. Reproduce the keyed draws using
+    its noise law and decoder. The discriminator and training optimiser are unnecessary for this operation.
+- id: EBM-01
+  section: 7
+  document: point_generation
+  fixture_group: energy
+  criterion: For E(z, θ) = θ times half the squared norm, use observed points (1, 0), (0, 1) and fixed
+    negatives (0, 0), (1, 1), (1, 0), (0, 0). Compute means separately. Expect 0.5 minus 0.375, giving
+    gradient 0.125.
+- id: EBM-02
+  section: 7
+  document: point_generation
+  fixture_group: energy
+  criterion: Feed that gradient directly to plain SGD at θ = 1 with rate 0.1. Require θ = 0.9875 after
+    one update. The coefficient gradient holds negatives fixed. A surrogate value must never be reported
+    as measured likelihood.
+- id: EBM-03
+  section: 7
+  document: point_generation
+  fixture_group: energy
+  criterion: For the bounded square [−2, 2] per axis, inject an overshoot proposal (2.25, −2.5). Reflection
+    gives (1.75, −1.5). Check all real sampled points stay in support. Verify the next training step
+    starts from the previous final positions.
+- id: EBM-04
+  section: 7
+  document: point_generation
+  fixture_group: energy
+  criterion: Draw 1,000 evaluation points with fresh starts using the declared evaluation sampler.
+    Check unique draw IDs, 500 transitions per evaluation chain and unchanged training chain positions,
+    model state and training stream counters.
+- id: STATE-01
+  section: 8
+  criterion: Tie an encoder weight W to the transpose used by a decoder. Evaluate the scalar sum of
+    every entry of W and of its transpose. Each entry has gradient 2. SGD at rate 0.1 subtracts 0.2
+    once. Require one logical checkpoint entry and restored sharing.
+- id: STATE-02
+  section: 8
+  criterion: Select the same live variable through two aliases for unordered competing updates. Expect
+    STATE_CONFLICT before training, naming both selectors and the shared owner. Equal arrays owned
+    by independent objects remain distinct.
+- id: SAVE-01
+  section: 8
+  fixture_group: continuation
+  criterion: Present validation scores [4, 2, 2, 3] in min mode. Save each epoch. Best is epoch 2
+    by the earlier-tie rule. Latest is 4. Restore latest, retain 2 as best and export the state for
+    2. No test score enters the choice.
+- id: SAVE-02
+  section: 8
+  fixture_group: continuation
+  criterion: Interrupt writing after a new snapshot is captured but before publication. Reopen the
+    store. The last complete checkpoint and best pointer are usable. A partial GAN update cannot be
+    advertised as completed.
+- id: SAVE-03
+  section: 8
+  fixture_group: continuation
+  criterion: Change the data fingerprint, one provider version and the alias map in separate trials.
+    Require RESUME_MISMATCH before applying state or reading a batch. A provider failure during restore
+    discards the new preparation.
+- id: SAVE-04
+  section: 8
+  fixture_group: continuation
+  criterion: Insert one extra observational validation during training. With stopping and scheduling
+    unaffected, match the next training draw, batch keys, updates and parameters. Validation can advance
+    its own streams.
+- id: SAVE-05
+  section: 8
+  fixture_group: continuation
+  criterion: Interrupt the energy run after step 4,000. All 64 chains have made 80,000 transitions
+    each. Restore, complete step 4,001 and compare against uninterrupted execution. Expect 80,020
+    per chain and 4,001 Adam updates.
+- id: SAVE-06
+  section: 8
+  fixture_group: continuation
+  criterion: Repeat a short restore with prefetch enabled and a partially consumed epoch. Require
+    the same next unread keys, including ordering and multiplicity. If the source cannot replay, reject
+    exact resume and label any weight-only restart as a new run.
+- id: RUN-01
+  section: 9
+  document: housing_linear
+  criterion: housing_linear. Supply full-rank numerical houses. Fit QR without a trainer and return
+    one keyed price per held-out house. Match a separate least-squares reference on the identical
+    design.
+- id: RUN-02
+  section: 9
+  document: housing_mlp
+  criterion: housing_mlp. Verify training-only statistics, finite decoded CAD scores and validation
+    selection. The exported predictor accepts raw held-out rows after the reader closes.
+- id: RUN-03
+  section: 9
+  document: digit_probabilities
+  criterion: digit_probabilities. Use ten labelled classes and known pixel addresses. Return ten finite,
+    nonnegative probabilities per image, summing to one. Report accuracy and negative log likelihood.
+- id: RUN-04
+  section: 9
+  document: station_forecast
+  criterion: station_forecast. Supply complete eligible hourly histories across six stations. Produce
+    the requested station, issue and valid-time keys. Verify the station-weighted score from exported
+    predictions.
+- id: RUN-05
+  section: 9
+  document: forward_heat
+  criterion: forward_heat. Execute the coordinate and parameter derivatives, report finite residual
+    terms and return field values on independent evaluation points.
+- id: RUN-06
+  section: 9
+  document: inverse_heat
+  criterion: inverse_heat. Use interior evidence at positive times. Observe gradient connectivity
+    to the scalar, positive decoded diffusivity and separate point and system metrics.
+- id: RUN-07
+  section: 9
+  document: digit_generation
+  criterion: digit_generation. After two steps require 10 discriminator updates and two generator
+    updates. Draw the configured 1,000 examples and report the pixel discrepancy.
+- id: RUN-08
+  section: 9
+  document: point_generation
+  criterion: point_generation. After two steps require 40 transitions per training chain. Run independent
+    evaluation, report both moment errors and reject an unsupported class prediction with CAPABILITY.
+- id: REPORT-01
+  section: 10
+  criterion: For every case record ID, status, build revision, fixture or document, effective settings,
+    seed, precision, environment, expected and observed values, comparison rule and artifact reference.
+    A failed comparison identifies the first differing key or state path.
+- id: REPORT-02
+  section: 10
+  criterion: For expected failures record stage, issue code, original path and message where specified.
+    Check side effects against the case. A parser failure cannot satisfy a test intended to reach
+    the optimiser. Redact credentials and unrequested data.
+- id: REPORT-03
+  section: 10
+  criterion: Repeat the controlled suite in a fresh process. Check identical discrete outcomes, deterministic
+    replay and numerical limits. Summarise pass, fail, blocked and unrun cases separately. Missing
+    evidence never counts as a pass.

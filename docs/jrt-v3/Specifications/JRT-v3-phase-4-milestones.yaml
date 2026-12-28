@@ -1,0 +1,528 @@
+title: JRT v3 Phase 4 implementation milestones
+status: proposed
+baseline:
+  repo: https://github.com/mickyals/jax_research_template
+  branch: v3-layer0
+  reviewed_commit: ce7c1cfc091657629ad410a1fa2b07cb3c8041c8
+  schema_version: 3.0-draft.2
+inputs:
+- datamodel-v0.1.md
+- JRT-v3-phase-1-architecture.md
+- JRT-v3-phase-2-interfaces.md
+- JRT-v3-phase-2.schema.json
+- JRT-v3-phase-2-examples.yaml
+- JRT-v3-phase-3-acceptance.md
+- JRT-v3-phase-3-cases.yaml
+rules:
+  activation: The owner can request implementation directly in Codex. Follow the scope of that request.
+  sequence: Numeric order is the default. Start a milestone only after its listed prerequisites pass. A
+    blocked case keeps its milestone open.
+  scope: Paths are relative to the repository root. Areas identify primary owners. Include tests for each
+    behaviour and preserve the import policy.
+  coverage: Each Phase 3 case has one primary owner. Rerun affected cases downstream. CFG-02 includes 15
+    variants. M15 reruns the whole suite.
+  selectors: The deadline for real registry support by selector spelling in the eight example documents.
+    Resolve in the owning registry and slot. Additional fixture helpers may be needed.
+  workflow_overrides: Only RUN cases use the Phase 3 short-run overrides. SAVE-05 and GAN-01 retain their
+    full required schedules.
+  digit_view: The optional notebook mapping exercise can be delegated separately. It has no milestone credit
+    and changes no prerequisite.
+milestones:
+- id: M00
+  title: Baseline and import rules
+  requires: []
+  areas:
+  - tests/architecture.py
+  - tests/test_layers.py
+  - tests/acceptance
+  scope: Record the actual revision, local changes, environment and pre-change results. Read the build
+    map. The existing guard allows run to import ml. For the adopted Phase 1 policy, revise the guard and
+    its tests together. Keep the case ledger separate from the baseline.
+  acceptance:
+  - ARC-01
+  selectors: []
+  exit: Reject the forbidden edge and a separate cycle within one package independently. Retain unrelated
+    Layer 0 checks and explain prior failures separately.
+  evidence:
+  - Package guard
+  - baseline transcript
+  - 64-row unrun ledger
+  references: 01 §3, 03 §§2, 10
+  first_test: Document the existing permission. Under the new policy, isolate a run-to-ml import. Require
+    both packages and the source location in the diagnostic.
+- id: M01
+  title: Network identity and binding
+  requires:
+  - M00
+  areas:
+  - src/jrt/datamodel
+  - tests/datamodel
+  scope: Reuse Network, Tree and the bound tables. Preserve node and link keys in two layouts. Check declarations
+    before opening sources and node membership on the bound values.
+  acceptance:
+  - KEY-01
+  - KEY-02
+  - KEY-03
+  selectors: []
+  exit: Reverse events and preserve s1 and s2 separately. Recover all event IDs behind aggregate views.
+    Reject a missing field before I/O and an unknown node after binding. Distinguish zero, unavailable
+    and absent keys.
+  evidence:
+  - Catalogue diagnostics
+  - layout comparison and preserved event keys
+  references: 01 §7, 03 §3
+  first_test: Declare the network without direction and expect undirected. Use distinct endpoint fields
+    for a legal self-loop. Under the proposed M01 rule, reject a repeated field name before I/O.
+- id: M02
+  title: Declarations and static validation
+  requires:
+  - M00
+  areas:
+  - src/jrt/problem
+  - src/jrt/representation
+  - src/jrt/experiment
+  - tests/experiment
+  scope: Implement safe source selection, schema validation, request and mapping declarations, registry
+    resolution and a structured issue report. Use controlled metadata for components still awaiting their
+    implementations.
+  acceptance:
+  - CFG-01
+  - CFG-02
+  - CFG-03
+  - CFG-04
+  - CFG-05
+  - CFG-06
+  variants:
+  - NEG-01
+  - NEG-02
+  - NEG-03
+  - NEG-04
+  - NEG-05
+  - NEG-06
+  - NEG-07
+  - NEG-08
+  - NEG-09
+  - NEG-10
+  - NEG-11
+  - NEG-12
+  - NEG-13
+  - NEG-14
+  - NEG-15
+  selectors:
+  - observed_samples
+  exit: Resolve the eight named documents, reject all 15 independent mutations, and show zero builds, opens,
+    draws and logger starts during repeated validation. Exercise the actual registry.
+  evidence:
+  - Resolution reports
+  - mutation outcomes and side-effect counts
+  references: 02 §§1–3, 9, 03 §2
+  first_test: Select housing_linear from the multi-document file. Fail a duplicate name at parse time before
+    creating a dataset.
+- id: M03
+  title: Independent host runner
+  requires:
+  - M00
+  areas:
+  - src/jrt/run
+  - tests/run
+  scope: Define the host job interfaces, execution record, progress and cleanup. Drive a direct callable
+    and an iterative callable with a finite iterator. Add observational events and an in-memory recorder.
+  acceptance:
+  - ARC-02
+  selectors: []
+  exit: Execute both job kinds without imports from data, ml, evaluation or experiment. Confirm declaration
+    imports leave the device runtime uninitialised.
+  evidence:
+  - Import trace
+  - event order and cleanup record
+  references: 01 §3, 02 §§5–6
+  first_test: Pass a direct callable whose iterator and training hooks deliberately raise if touched. Check
+    that execution calls solve once.
+- id: M04
+  title: First end-to-end fit
+  requires:
+  - M01
+  - M02
+  - M03
+  areas:
+  - src/jrt/data
+  - src/jrt/ml
+  - src/jrt/evaluation
+  - src/jrt/experiment
+  - tests/integration
+  scope: Bind the housing reading and partitions. Implement a real iterator, training-only transforms,
+    direct QR solve, keyed metrics and a reloadable fitted export. Route execution through the host adapter.
+  acceptance:
+  - LIN-01
+  - LIFE-02
+  - RUN-01
+  selectors:
+  - housing
+  - identity
+  - least_squares
+  - linear
+  - mae
+  - mse
+  - paired
+  - random
+  - rmse
+  - uniform_items
+  - vector
+  - empirical_risk
+  exit: Return 11 at x = 4 on the one-feature fixture. Also run the separate full-rank housing workflow.
+    Consume each preparation once and predict after closing it.
+  evidence:
+  - QR reference comparison
+  - keyed predictions and reloaded artifact
+  references: 02 §§4–5, 8, 03 §§3–4, 9
+  first_test: Feed the three labelled points in shuffled order. Check prediction D through the public fitted
+    object after closing its source.
+- id: M05
+  title: Iterative equivalence and masks
+  requires:
+  - M04
+  areas:
+  - src/jrt/ml
+  - src/jrt/data
+  - src/jrt/evaluation
+  - src/jrt/run
+  - src/jrt/experiment
+  - tests/integration
+  scope: Build the NNX linear module, supervised estimator, optimiser updates, train and evaluation steps,
+    budgets, mask reductions and skip policy. Add ridge to both fitting paths.
+  acceptance:
+  - LIN-02
+  - LIN-03
+  - LIN-04
+  - KEY-04
+  - LIFE-01
+  - LIFE-04
+  selectors:
+  - supervised
+  - trainer
+  - gradient
+  exit: Hold the design fixed. Match predictions 11 and 8 for ordinary and ridge fits. Change only the
+    held-out reference. Check fresh preparations, read-only inspection and padded gradients.
+  evidence:
+  - Convergence table
+  - leakage comparison
+  - skip and counter traces
+  references: 02 §§4–6, 03 §§3–4
+  first_test: Set all data masks false. An invalid update must leave both parameter and optimiser state
+    unchanged.
+- id: M06
+  title: State and durable recovery
+  requires:
+  - M05
+  areas:
+  - src/jrt/run
+  - src/jrt/experiment
+  - src/jrt/ml
+  - src/jrt/data
+  - tests/recovery
+  scope: Bind state providers by identity, including iterator buffers and random streams. Capture consistent
+    boundaries, publish complete checkpoints, separate best from latest, and validate restoration in a
+    fresh process.
+  acceptance:
+  - STATE-01
+  - STATE-02
+  - SAVE-01
+  - SAVE-03
+  - SAVE-04
+  - SAVE-06
+  - LIFE-03
+  selectors: []
+  exit: Verify a tied matrix updates once. Restore epoch 4 while selecting epoch 2. Compare next unread
+    keys after prefetch. Inject binding and step failures, provider mismatches and a failed write.
+  evidence:
+  - Alias map
+  - checkpoint manifest
+  - fault-injection log and replay comparison
+  references: 02 §§5–7, 9, 03 §§3, 8
+  first_test: Mutate one preparation’s tied weight. Its decoder must see the change and a separate preparation
+    must remain unchanged.
+- id: M07
+  title: Housing MLP and fitted transforms
+  requires:
+  - M06
+  areas:
+  - src/jrt/data
+  - src/jrt/representation
+  - src/jrt/ml
+  - src/jrt/experiment
+  - src/jrt/evaluation
+  - tests/integration
+  scope: Register reusable MLP, GELU, tanh and Adam for downstream workflows. Fit the training vocabulary
+    and population scale. Carry layout identities through fitting, metric decoding, selection and export.
+  acceptance:
+  - REG-01
+  - REG-02
+  - REG-03
+  - RUN-02
+  selectors:
+  - adam
+  - gelu
+  - mlp
+  - standardize
+  - catalogue
+  - tanh
+  exit: Decode 0.5 once to CAD 425,000. Reject unknown cities and incompatible layouts. Match prices from
+    a reloaded artifact on raw inputs.
+  evidence:
+  - Transform inventory
+  - decoded price table and export round trip
+  references: 02 §§4, 8, 03 §§4, 9
+  first_test: Insert a test-only city and inspect the training vocabulary before fitting. Verify that the
+    new category cannot enter it.
+- id: M08
+  title: Image classification
+  requires:
+  - M07
+  areas:
+  - src/jrt/data
+  - src/jrt/representation
+  - src/jrt/ml
+  - src/jrt/evaluation
+  - tests/integration
+  scope: Add keyed pixel reconstruction, class vocabularies, the CNN, logits-based training and labelled
+    probability answers. Reuse the established supervised step.
+  acceptance:
+  - CLS-01
+  - CLS-02
+  - CLS-03
+  - RUN-03
+  selectors:
+  - accuracy
+  - class_index
+  - cnn
+  - cross_entropy_logits
+  - digits
+  - grid
+  - negative_log_likelihood
+  exit: Reconstruct shuffled pixels. Recover p(7) = 0.5 and NLL = ln(2) on the controlled logits. Preserve
+    class identity through column reordering.
+  evidence:
+  - Pixel map
+  - probability table and class-alignment failures
+  references: 02 §8, 03 §§5, 9
+  first_test: Permute the ten class labels with their logit positions. Check the probability for digit
+    7 by name.
+- id: M09
+  title: Station forecasting
+  requires:
+  - M07
+  areas:
+  - src/jrt/problem
+  - src/jrt/data
+  - src/jrt/representation
+  - src/jrt/geoscience
+  - src/jrt/ml
+  - src/jrt/evaluation
+  - src/jrt/experiment
+  - tests/integration
+  scope: Bind the publication cutoff, revision rule, history windows and topology. Implement neighbour
+    selection, the temporal GNN and mergeable per-station reduction. Restore answer keys after graph operations.
+  acceptance:
+  - FC-01
+  - FC-02
+  - FC-03
+  - FC-04
+  - FC-05
+  - RUN-04
+  selectors:
+  - chronological
+  - forecast_history
+  - nearest_neighbours
+  - node_scalar
+  - station_graph
+  - temporal_gnn
+  - uniform_station
+  - weather_archive
+  exit: Exclude the late reading. Check the distance tie and a consistent station permutation. Show both
+    population scores, drop counts and empty-station handling.
+  evidence:
+  - As-of trace
+  - edge list
+  - key alignment and sufficient statistics
+  references: 01 §4, 02 §§4, 8, 03 §§5, 9
+  first_test: Publish a revised measurement ten minutes after issue time. Confirm that only the earlier
+    revision supplies evidence.
+- id: M10
+  title: Forward heat equation
+  requires:
+  - M07
+  areas:
+  - src/jrt/maths
+  - src/jrt/problem
+  - src/jrt/data
+  - src/jrt/ml
+  - src/jrt/experiment
+  - tests/integration
+  scope: Supply the domain and stratified observation sampler. Add the smooth field model, callable residual
+    and generated-coordinate estimator. Separate coordinate derivatives from parameter updates.
+  acceptance:
+  - HEAT-01
+  - HEAT-02
+  - RUN-05
+  selectors:
+  - constrained_residual
+  - coordinates
+  - field_rmse
+  - heat_1d
+  - heat_observations
+  - residual_mean
+  - stratified
+  - uniform_interior
+  - unit_heat
+  exit: Match analytic derivatives and zero residual. Draw 32 initial and 32 boundary observations plus
+    256 fresh interior points. Leave coordinate values outside optimiser ownership.
+  evidence:
+  - Derivative comparison
+  - stream counts and held-out field answers
+  references: 02 §§2, 6, 03 §§6, 9
+  first_test: Evaluate an analytic field at the controlled interior point before fitting a network. Compare
+    each partial derivative independently.
+- id: M11
+  title: Inverse heat equation
+  requires:
+  - M10
+  areas:
+  - src/jrt/ml
+  - src/jrt/evaluation
+  - src/jrt/experiment
+  - tests/integration
+  scope: Compose the field with one adjustable log coefficient. Bind the interior observations and separate
+    field and coefficient requests. Reduce the four residual groups independently.
+  acceptance:
+  - HEAT-03
+  - HEAT-04
+  - HEAT-05
+  - HEAT-06
+  - RUN-06
+  selectors:
+  - coefficient_error
+  - heat_model
+  - positive_scalar
+  exit: Obtain loss 30 on constant residuals. Check the positive derivative near 1.45220527, 4,418 adjustable
+    values and one coefficient score per system.
+  evidence:
+  - Parameter filters
+  - analytic derivative comparison and both answer tables
+  references: 02 §§6, 8, 03 §§6, 9
+  first_test: Vary only the log coefficient with the analytic field fixed. Check the gradient sign and
+    magnitude before joint optimisation.
+- id: M12
+  title: Alternating adversarial updates
+  requires:
+  - M08
+  areas:
+  - src/jrt/ml
+  - src/jrt/experiment
+  - src/jrt/run
+  - tests/integration
+  - tests/recovery
+  scope: Bind generator and discriminator roles with independent optimisers. Implement the ordered update
+    schedule, noise law, generator-only export and interrupted checkpoint scenario.
+  acceptance:
+  - GAN-01
+  - GAN-02
+  - GAN-03
+  - GAN-04
+  - SAVE-02
+  - RUN-07
+  selectors:
+  - adversarial
+  - logistic_discriminator
+  - mean_pixel_discrepancy
+  - mlp_discriminator
+  - mlp_generator
+  - non_saturating_generator
+  - standard_normal
+  exit: Check 500 discriminator and 100 generator updates in 100 logical steps. Interrupt a substep and
+    a checkpoint write separately. Restore the prior complete boundary.
+  evidence:
+  - Phase-level change trace
+  - interruption evidence and generator reload
+  references: 02 §§6–8, 03 §§7–9
+  first_test: Take one generator substep. Check the scalar gradient of −1 while keeping the discriminator
+    weights fixed.
+- id: M13
+  title: Persistent energy estimation
+  requires:
+  - M07
+  areas:
+  - src/jrt/maths
+  - src/jrt/ml
+  - src/jrt/evaluation
+  - src/jrt/experiment
+  - tests/integration
+  scope: Add reflected Langevin transitions and estimator-owned persistent chains. Consume the direct gradient
+    once. Give the fitted sampler independent evaluation streams and implement population metrics.
+  acceptance:
+  - EBM-01
+  - EBM-02
+  - EBM-03
+  - EBM-04
+  - RUN-08
+  selectors:
+  - bounded_domain
+  - bounded_points
+  - covariance_error
+  - energy_likelihood
+  - energy_mlp
+  - langevin
+  - mean_vector_error
+  - persistent_negative_phase
+  exit: Check gradient 0.125 and one SGD update to 0.9875. Verify reflection, continuity and 1,000 independent-start
+    evaluation draws with training state unchanged.
+  evidence:
+  - Gradient trace
+  - support checks
+  - chain continuity and metric records
+  references: 02 §§6–8, 03 §§7, 9
+  first_test: Use two positive and four negative points. The separate means must yield a positive gradient
+    of 0.125.
+- id: M14
+  title: Long deterministic replay
+  requires:
+  - M13
+  areas:
+  - tests/recovery
+  scope: Run the original energy schedule through step 4,001 on a pinned reference environment. Restore
+    a checkpoint at 4,000 in a fresh process and repeat just the next transition.
+  acceptance:
+  - SAVE-05
+  selectors: []
+  exit: Match batch, draws, gradient, chain coordinates, moments, parameters and counters exactly. Require
+    80,020 transitions per chain. Preserve a first-difference report on failure.
+  evidence:
+  - Environment manifest and matched step 4,001 evidence
+  references: 02 §7, 03 §8
+  first_test: Trace a short uninterrupted and restored run to verify the comparison harness before paying
+    for the full schedule.
+- id: M15
+  title: Full-suite acceptance
+  requires:
+  - M09
+  - M11
+  - M12
+  - M14
+  areas:
+  - tests/acceptance
+  - tests/architecture
+  - tests/integration
+  scope: Replace temporary metadata controls on the public paths with real component registrations. Rerun
+    the full controlled suite and Layer 0 baseline from a clean checkout. Repeat in a fresh process.
+  acceptance:
+  - REPORT-01
+  - REPORT-02
+  - REPORT-03
+  selectors: []
+  exit: Collect every case and mutation, diagnostic paths and side effects. Verify the eight public workflows
+    and reproducibility rules. Distinguish unrun, blocked, pass and fail.
+  evidence:
+  - Complete case ledger
+  - clean-run transcripts and regression comparison
+  references: 01 §8, 02 §§9–10, 03 §§9–10
+  first_test: Remove one case result in a copy of the ledger. The reporting check must count it as unrun
+    and refuse a complete verdict.

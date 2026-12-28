@@ -1,0 +1,50 @@
+# Review proposal only. Requires a housing registration with path support.
+schema_version: 3.0-draft.2
+name: housing_mlp
+seed: 42
+precision: float32
+tier: 1
+data:
+  dataset: {_target_: housing, path: houses-a.csv}
+  bindings: {price: sale_price_cad}
+  split: {_target_: random, train: 0.8, validation: 0.1, test: 0.1}
+  batch_size: 64
+problem:
+  evidence:
+    _target_: paired
+    inputs: [area, bedrooms, location, age]
+    reference: price
+  requests:
+    prediction:
+      quantity: price
+      key: [house_id]
+      estimand: mean
+      measure: {_target_: uniform_items}
+      unit: CAD
+representation:
+  inputs:
+    _target_: vector
+    standardize: [area, age]
+    one_hot: [location]
+    unknown_category: error
+  targets:
+    prediction: {_target_: standardize}
+algorithm:
+  model: {_target_: mlp, hidden_dims: [64, 64], activation: {_target_: gelu}}
+  cost:
+    loss: {_target_: mse}
+  procedure:
+    _target_: trainer
+    module: {_target_: supervised}
+    optimiser: {_target_: adam, learning_rate: 0.001}
+    max_epochs: 100
+    checkpoint: {monitor: val/rmse, mode: min}
+evaluation:
+  split: test
+  metrics:
+    rmse:
+      answer: prediction
+      metric: {_target_: rmse}
+    mae:
+      answer: prediction
+      metric: {_target_: mae}
