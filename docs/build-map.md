@@ -2,7 +2,7 @@
 
 ## Current handoff
 
-**28 December 2026 · `v3-layer0` · M00 passed and reviewed · M01 next**
+**28 December 2026 · `v3-layer0` · M00 and M01 passed and reviewed · M02 next**
 
 A researcher can describe a dataset offline, bind available observations,
 check them and retrieve items by key. The [walkthrough](guides/datamodel.md)
@@ -12,20 +12,23 @@ The remaining Layer 0 package, `maths`, awaits its first numerical consumer.
 
 | Start here | Current state |
 |---|---|
-| [Latest evidence](#m00-verification-on-2026-12-28) | M00 retained all 327 baseline test IDs. Layer 0, the full suite and the wheel check each passed 336 tests. |
+| [Latest evidence](#m01-verification-on-2026-12-28) | The review corrections retained all 340 M01 test IDs and added a Boolean lookup regression. Layer 0, the full suite and the wheel check each passed 341 tests. |
+| [M01](#m01-verification-on-2026-12-28) | KEY-01–03 passed. Preserved event keys across layouts, separated field validation from node membership and read validity by key. |
 | [M00](#m00-baseline-and-import-rules) | ARC-01 passed. The guard rejects an acyclic `run → ml` import and a separate cycle inside `run`. |
 | [Independent first consumer](#independent-digit-check) | Recover all 784 named pixels, split, source key and label from the existing tutorial. Detect an undeclared transpose. |
-| [Programme](#3-the-order-layer-by-layer) | M01–M15 open. One of 64 implementation cases passed. The other 63, including eight RUN cases, and all 15 CFG-02 mutations remain unrun. |
+| [Programme](#3-the-order-layer-by-layer) | M02–M15 open. Four of 64 implementation cases passed. The other 60, including eight RUN cases, and all 15 CFG-02 mutations remain unrun. |
 | [First complete workflows](#first-fit-and-original-m1) | M04 delivers a reloaded QR fit. The original M1 extends through ridge equivalence and a fresh rerun from its record. |
 | [External use](jrt-v3-design.md#87-external-reproduction) | The researcher will reproduce existing results in the Precursors repository. JRT acceptance is independent of that work. |
 
 ### Next behaviour
 
 When delegated,
-[M01](jrt-v3/Specifications/JRT-v3-phase-4-implementation-plan.md#m01--network-identity-and-binding)
-starts under `tests/datamodel/`. Check distinct endpoint fields at catalogue
-validation, preserve legal self-loops and recover independent event keys
-across layouts.
+[M02](jrt-v3/Specifications/JRT-v3-phase-4-implementation-plan.md#m02--declarations-and-static-validation)
+starts under `tests/experiment/`. Select `housing_linear` from the
+[example documents](jrt-v3/Specifications/JRT-v3-phase-2-examples.yaml).
+A duplicate document name must fail at parse time before dataset construction.
+Check the [source and dependency decisions](jrt-v3-design.md#15-open-questions)
+before adding a file locator or a schema validator.
 The digit consumer is independent and advances no numbered milestone.
 
 Keep [architectural decisions](jrt-v3-design.md#what-changed-since-design-v2-2026-12-11)
@@ -345,6 +348,63 @@ its own evidence. None is an extra prerequisite for M00.
 | Layer 5 research | The researcher owns project-specific evidence. The [external reproduction](jrt-v3-design.md#87-external-reproduction) has its own scope outside the 64 cases. |
 
 ## 5. Testing, by kind
+
+### M01 verification on 2026-12-28
+
+**Tier 1 · Run `2026-12-28-m01`.** Started at `7c9ca16` with the reviewed,
+uncommitted [M00 work](#m00-verification-on-2026-12-28). The four M00
+test file digests matched. Used the same Linux Conda `jrt` environment
+without installing anything. See the [transcript](evidence/2026-12-28-m01/transcript.txt)
+for the starting state, first failure, controls and reruns.
+
+| Case | Expected and observed |
+|---|---|
+| [KEY-01](../tests/datamodel/test_network.py) | Reversing the event rows moved s3 from last to first. In both row and column storage, A→B retained s1 and s2, A→C retained s3. Two binary links, counts 2 and 1. The projected link records retained the three keys. |
+| [KEY-02](../tests/datamodel/test_network.py) | The omitted direction was undirected. Distinct fields containing 9 formed one legal loop. A missing field and a repeated name failed before binding. Only the bound check reported journey `j8`, field `destination`, unknown node 42. The original value remained readable. |
+| [KEY-03](../tests/datamodel/test_access.py) | With opposite row orders and identical stored zeros, the validity table marked (7, 0) available and (7, 1) unavailable. Lookup of (9, 1) raised `KeyError`. Conflicting flags at (7, 1) raised `ValueError` naming rows 0 and 1. Replicate IDs a and b distinguished 282 K and 283 K at one address. |
+
+**Failure and repair.** The initial catalogue accepted `("origin", "origin")`.
+The new test failed with `DID NOT RAISE` while the valid loop passed.
+[`Network.validate`](../src/jrt/datamodel/network.py) now checks distinct
+field names when a dataset resolves its references. Standalone construction
+and the [open choices in Q19](jrt-v3-design.md#15-open-questions) are unchanged.
+
+The additional controls matched all 144 combinations of node order, event
+order and physical layouts, then 144 combinations for values and validity.
+The examples use ordinary keyed tables. The consumer groups events and
+interprets the flag. An independently permuted column without its own
+keys still requires a source alignment guarantee.
+
+**Review corrections.** With two readings at `(1, 0)`, a lookup of the
+absent key `(True, 0)` reported a duplicate at rows 0 and 1.
+[`BoundTable.at`](../src/jrt/datamodel/access.py) now distinguishes Boolean
+labels from numbers before counting matches. The [regression](../tests/datamodel/test_access.py)
+also checks the reverse case with `False` and `0`. Real duplicates still
+report both rows. All 4,802 projected lookups across 686 small row and
+column snapshots agreed with the independent comparison. Full-table
+uniqueness checks are unchanged.
+
+The original 340 tests passed with three separate defects introduced
+in temporary copies of `Network.validate`. Restricting the rule to
+undirected networks, exempting trees or checking only `origin` each
+allowed a repeated field. The [endpoint test](../tests/datamodel/test_network.py)
+now includes a directed tree with `destination` in both roles. Each
+defect failed that test alone.
+
+| Verification | M00 | Initial M01 | After review |
+|---|---:|---:|---:|
+| Network and access tests | 36 | 40 | 41 |
+| Layer 0 and full suite, each | 336 | 340 | 341 |
+| [Offline wheel](../CONTRIBUTING.md#check-the-wheel) | 336 | 340 | 341 |
+
+Repeated the checks in a fresh local clone with M00 and M01 applied.
+All 13 Python files matched the wheel and loaded through it. No final
+failures, skips or expected failures. These are synthetic checks.
+
+| Evidence | Pass | Fail | Blocked | Unrun |
+|---|---:|---:|---:|---:|
+| [Implementation cases](evidence/2026-12-28-m01/acceptance-ledger.csv) | 4 including ARC-01 | 0 | 0 | 60 |
+| [CFG-02 variants](evidence/2026-12-28-m01/configuration-variants.csv) | 0 | 0 | 0 | 15 |
 
 ### M00 verification on 2026-12-28
 

@@ -176,10 +176,31 @@ keeps them open and stable. Index the binding by part name.
 | `observations.items(names=...)` | Yield (key, row) pairs in source order. Omit `names` to return every attribute. Iteration does not establish uniqueness. |
 | `observations.at(key, names=...)` | Return a fresh row mapping. A lookup by row index can stop at the requested row. An explicit lookup scans for a second match. |
 
-Unknown names and absent lookup keys raise `KeyError`. A repeated key
-raises `ValueError` with the key and row numbers. Full validation remembers
-explicit keys, so memory use grows with the number of distinct keys.
-Checking the example succeeds even though station 9 has no reading at hour 1.
+Unknown names and absent lookup keys raise `KeyError`. A repeated matching
+key raises `ValueError` with the key and row numbers. For example, if both
+rows have key `(1, 0)`, a lookup of `(True, 0)` raises `KeyError`. Lookup
+distinguishes Boolean labels from numbers even when checking for duplicates.
+
+Full validation remembers explicit keys, so memory use grows with the
+number of distinct keys. It rejects keys that collide as Python tuples,
+including `(True, 0)` and `(1, 0)` in the same table.
+The three readings above pass validation even though station 9 has no
+reading at hour 1.
+
+### Validity and repeated observations
+
+An existing key can have an unavailable measurement. For example, a source
+can supply a second table with a Boolean validity flag keyed by the same
+`(station, hour)`. Look up the flag by key, even if the tables have equal
+lengths. A stored zero with a true flag is a measurement. A false flag
+means the measurement is unavailable. An absent observation has no key
+in the readings table. The [access tests](../tests/datamodel/test_access.py)
+show these three cases in row and column layouts.
+
+The caller declares and interprets this convention. Each table checks its
+own keys. Binding does not infer a join or check coverage across arbitrary
+tables. To distinguish repeated observations, include a replicate ID in
+the key of each table that refers to a particular replicate.
 
 <a id="52-structures-optional-relations-among-items"></a>
 <a id="84-a-network"></a>
@@ -188,13 +209,19 @@ Checking the example succeeds even though station 9 has no reading at hour 1.
 
 `Network(nodes, links, endpoints, directed=False)` refers to two named
 tables. A node uses a single identifier or an implicit row index.
-The endpoint pair names two link attributes. Each link has its own table
-key, allowing several journeys between the same stations.
+Constructing a `Dataset` calls `Network.validate(parts)` and requires two
+distinct link attributes for the endpoint roles. A standalone `Network`
+can still be constructed with repeated names. Equal values in distinct
+fields form a legal network loop. Each link has its own table key,
+allowing several journeys between the same stations.
 
 `incident(node)` yields each touching link once. On a directed network,
 `outgoing(node)` uses the first endpoint as the source. Pass the node ID
 itself to these methods. Checking the dataset detects unknown endpoint
-IDs and permits isolated nodes in a general network.
+IDs and permits isolated nodes in a general network. Use
+`network.links.items()` on a bound network to retain each key, including
+an implicit row index that the row alone would omit. Preserve that index
+explicitly before reordering if it identifies the original link.
 
 `Tree` takes the same arguments and requires connectivity and no cycles.
 A directed tree has one root and one parent per other node. A single
@@ -248,7 +275,7 @@ The source owner keeps them stable during each operation.
 | Attribute | Levels retain their declared types and order in an owned tuple. | A value belongs to the vocabulary. | [`test_ordinal_levels_are_owned_and_checked_without_sorting`](../tests/datamodel/test_attribute.py) |
 | Table | An owned, ordered mapping and an implicit row index or a key of distinct declared names | Explicit keys are unique and the row count matches any declared cardinality. | [`test_cardinality_distinguishes_empty_from_unknown_and_checks_each_snapshot`](../tests/datamodel/test_inspection.py) |
 | Dataset | Named parts are read-only. Network references resolve within the declaration. | Each part and all relationships hold for the snapshot. | [`test_parts_are_local_names_and_network_requires_no_third_source`](../tests/datamodel/test_dataset.py) |
-| Network | The endpoint pair retains its order. | Both ends of each link identify nodes. | [`test_missing_destination_reports_network_journey_and_endpoint_without_repair`](../tests/datamodel/test_network.py) |
+| Network | The endpoint pair retains its order. Dataset validation requires distinct field names. | Both ends of each link identify nodes. | [`test_catalogue_rejects_one_field_in_both_endpoint_roles` and `test_missing_destination_reports_network_journey_and_endpoint_without_repair`](../tests/datamodel/test_network.py) |
 | Tree | The declaration adds a tree constraint to the network. | Connectivity, edge count and any directed parent constraints hold. | [`test_tree_needs_more_than_an_edge_count`](../tests/datamodel/test_network.py) |
 | Grid | Positive axis lengths, finite origins and nonzero steps determine positions offline. | No observations are needed for grid arithmetic. | [`test_grid_preserves_axis_order_and_owns_nested_inputs`](../tests/datamodel/test_spatial.py) |
 | Field | Ordered vector components name quantitative attributes with matching units. | Each measured array covers the grid in axis order. | [`test_full_check_descends_every_branch`](../tests/datamodel/test_spatial.py) |

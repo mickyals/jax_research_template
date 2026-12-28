@@ -4,7 +4,7 @@ from dataclasses import replace
 
 import pytest
 
-from jrt.datamodel import Attribute, Dataset, Network, Table, Tree, columns
+from jrt.datamodel import Attribute, Dataset, Network, Table, Tree, columns, rows
 
 
 ID = Attribute("categorical", meaning="Station identifier")
@@ -45,13 +45,63 @@ def test_parallel_journeys_directed_loops_and_isolates():
     assert JOURNEYS.time_keys == ()
 
 
+def test_wave_events_survive_reversal_and_aggregation():
+    """KEY-01 keeps the keys behind each directed pair in both layouts."""
+    wave = Attribute("categorical", meaning="Wave ID")
+    relation = Network("waves", "events", ("parent", "child"), directed=True)
+    catalogue = Dataset("static", {
+        "waves": Table("Wave", {"wave": wave}, key=("wave",)),
+        "events": Table("Event", {
+            "event": Attribute("categorical", meaning="Event ID"),
+            "parent": wave, "child": wave,
+        }, key=("event",)),
+        "network": relation,
+    })
+    nodes = [{"wave": "A"}, {"wave": "B"}, {"wave": "C"}]
+    events = [
+        {"event": "s1", "parent": "A", "child": "B"},
+        {"event": "s2", "parent": "A", "child": "B"},
+        {"event": "s3", "parent": "A", "child": "C"},
+    ]
+
+    def packed(records):
+        return columns({name: [row[name] for row in records] for name in records[0]})
+
+    for layout in (rows, packed):
+        for order in (events, events[::-1]):
+            data = catalogue.bind(waves=layout(nodes), events=layout(order))
+            data.check()
+            network = data["network"]
+            assert [key for key, _ in network.nodes.items()] == [("A",), ("B",), ("C",)]
+            links = list(network.links.items(names=relation.endpoints))
+            assert [key for key, _ in links] == [(row["event"],) for row in order]
+
+            by_pair = {}
+            for (event,), link in links:
+                pair = link["parent"], link["child"]
+                by_pair.setdefault(pair, []).append(event)
+            assert set(by_pair) == {("A", "B"), ("A", "C")}
+            assert {p: len(ids) for p, ids in by_pair.items()} == {("A", "B"): 2, ("A", "C"): 1}
+            recovered = sorted((event, pair) for pair, ids in by_pair.items() for event in ids)
+            assert recovered == [("s1", ("A", "B")), ("s2", ("A", "B")), ("s3", ("A", "C"))]
+
+
 def test_endpoint_names_are_owned_and_revalidated_on_replacement():
     endpoints = ["origin", "destination"]
     source = transport(replace(ROUTES, endpoints=endpoints))
     endpoints.reverse()
-    with pytest.raises(ValueError, match="routes.*destination"):
+    with pytest.raises(ValueError, match="routes.*Missing endpoint 'destination'.*journeys"):
         replace(source, parts={**source.parts, "journeys": Table("Trip", {"origin": ID})})
     assert source.parts["routes"].endpoints == ("origin", "destination")
+
+
+def test_catalogue_rejects_one_field_in_both_endpoint_roles():
+    for routes in (
+        Network("stations", "journeys", ("origin", "origin")),
+        Tree("stations", "journeys", ("destination", "destination"), directed=True),
+    ):
+        with pytest.raises(ValueError, match=f"routes.*distinct.*{routes.endpoints[0]}.*journeys"):
+            transport(routes)
 
 
 @pytest.mark.parametrize("fields, message", [
@@ -70,14 +120,30 @@ def test_one_endpoint_cannot_refer_to_half_a_composite_key():
 
 
 def test_missing_destination_reports_network_journey_and_endpoint_without_repair():
-    data = bind([7, 9], [(7, 9), (9, 42)])
-    with pytest.raises(ValueError, match=r"routes.*journeys.*1.*destination.*42"):
+    """KEY-02 identifies the event by its source key, independently of row position."""
+    trips = [
+        {"journey": "j1", "origin": 7, "destination": 9, "duration": 12},
+        {"journey": "j8", "origin": 9, "destination": 42, "duration": 13},
+    ]
+    scans = []
+
+    def scan(names):
+        scans.append(names)
+        return rows(trips)(names)
+
+    data = transport().bind(stations=columns({"station": [7, 9]}), journeys=scan)
+    assert not scans
+    with pytest.raises(ValueError, match=r"routes.*journeys.*'j8'.*destination.*unknown node 42"):
         data.check()
-    assert data["journeys"].at((1,))["destination"] == 42
+    assert data["journeys"].at(("j8",))["destination"] == 42
 
 
 def test_undirected_incidence_has_no_source():
-    routes = bind([7, 9], [(7, 9), (9, 9)], replace(ROUTES, directed=False))["routes"]
+    relation = Network("stations", "journeys", ("origin", "destination"))
+    assert relation.directed is False
+    data = bind([7, 9], [(7, 9), (9, 9)], relation)
+    data.check()
+    routes = data["routes"]
     assert [r["journey"] for r in routes.incident(9)] == [0, 1]
     with pytest.raises(ValueError, match="directed"):
         list(routes.outgoing(9))

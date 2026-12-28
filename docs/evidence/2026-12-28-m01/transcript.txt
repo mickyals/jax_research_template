@@ -1,0 +1,210 @@
+JRT M01    2026-12-28-m01    Linux Mint 22.3 x86-64
+Command excerpts. Python 3.12.16, pytest 9.2.0, setuptools 84.2.1,
+PyYAML 6.0.5, editable JRT in Conda jrt. No installations or overrides.
+The M00 test digests matched the final four in ../2026-12-28-m00/transcript.txt.
+
+Starting checkout
+$ git status --short --branch -uall
+## v3-layer0...origin/v3-layer0 [ahead 2]
+ M CONTRIBUTING.md
+ M docs/build-map.md
+ M docs/jrt-v3-design.md
+ M tests/architecture.py
+ M tests/conftest.py
+ M tests/test_layers.py
+?? docs/evidence/2026-12-28-m00/acceptance-ledger.csv
+?? docs/evidence/2026-12-28-m00/configuration-variants.csv
+?? docs/evidence/2026-12-28-m00/transcript.txt
+?? tests/acceptance/test_arc_01.py
+$ git rev-parse HEAD
+7c9ca1640ef3dd4d14b629de7110baa47eb9d736
+$ python -m pytest tests/datamodel/test_network.py tests/datamodel/test_access.py -rs
+36 passed in 0.16s
+$ python -m pytest --layer 0 -rs
+336 passed in 1.94s
+$ python -m pytest -rs
+336 passed in 1.91s
+
+First check with a legal loop and a repeated field name
+$ python -m pytest tests/datamodel/test_network.py -k 'undirected_incidence or both_endpoint_roles' -q
+test_catalogue_rejects_one_field_in_both_endpoint_roles
+Failed: DID NOT RAISE ValueError
+1 failed, 1 passed, 18 deselected in 0.16s
+After the catalogue validation change the network file passed all 20
+tests at that stage. Subsequent checks added the wave example.
+
+Final working checkout
+$ python --version
+Python 3.12.16
+$ python -m pip check
+No broken requirements found.
+$ python tests/architecture.py
+Direct package imports within JRT: 0 used, 41 permitted
+External projects may import all 12 library packages
+$ python -m pytest tests/datamodel/test_network.py tests/datamodel/test_access.py -rs
+40 passed in 0.15s
+$ python -m pytest tests/datamodel -rs
+123 passed in 0.35s
+$ python -m pytest tests/test_documentation.py -rs
+14 passed in 0.16s
+$ python -m pytest --layer 0 -rs
+340 passed in 2.01s
+$ python -m pytest -rs
+340 passed in 2.07s
+The Layer 0 and full --collect-only -q runs contained the same 340 IDs.
+No pre-existing ID missing. Four new IDs.
+
+Additional in-memory controls, separate from pytest, repeated in the clone
+Six node orders x six event orders x two layouts for each table.
+For validity, independently permute the value and flag tables the same way.
+KEY-01 144 node/event order and row/column combinations, s1 and s2 A -> B, s3 A -> C, counts 2 and 1
+KEY-02 Network network: Expected distinct endpoint fields, got ('parent', 'parent') on 'events'.
+KEY-02 Network network: Missing endpoint 'missing' on 'events'.
+KEY-02 Tree network: Expected distinct endpoint fields, got ('parent', 'parent') on 'events'.
+KEY-02 Tree network: Missing endpoint 'missing' on 'events'.
+KEY-02 scans during validation, binding and inspection: 0
+KEY-02 network: events ('s8',) endpoint 'child' references unknown node 'Z'.
+KEY-01 implicit keys 0, 1, 2 materialised before reordering and recovered exactly
+KEY-03 144 independent orders and layouts, valid zero, unavailable zero, valid 9 and absent key
+KEY-03 both conflicting flag orders rejected at lookup and full check
+
+Fresh local clone of 7c9ca1640ef3dd4d14b629de7110baa47eb9d736
+The clone started clean. Copied only the uncommitted M00 and M01 changes.
+$ python --version
+Python 3.12.16
+$ python -m pip check
+No broken requirements found.
+$ python tests/architecture.py
+Direct package imports within JRT: 0 used, 41 permitted
+External projects may import all 12 library packages
+$ python -m pytest tests/datamodel/test_network.py tests/datamodel/test_access.py -rs
+40 passed in 0.16s
+$ python -m pytest tests/datamodel -rs
+123 passed in 0.37s
+$ python -m pytest tests/test_documentation.py -rs
+14 passed in 0.17s
+$ python -m pytest --layer 0 -rs
+340 passed in 1.98s
+$ python -m pytest -rs
+340 passed in 2.07s
+A separate full run verified all 13 modules came from the clone's src/.
+
+Offline wheel built from the clone following CONTRIBUTING.md
+$ python -m pip wheel --no-cache-dir --no-deps --no-build-isolation --no-index -w "$wheel_dir" .
+Used python -I and pytest -o pythonpath= -rs with the wheel first.
+13 Python files match the source byte for byte
+340 passed in 2.79s
+13 JRT modules loaded through the wheel
+
+M01 source, tests and examples
+$ sha256sum src/jrt/datamodel/network.py src/jrt/datamodel/dataset.py tests/datamodel/test_network.py tests/datamodel/test_access.py docs/guides/datamodel.md docs/datamodel-guide.md
+524cf071b4e88988441a34a95b4691b7c32937d107dee206f13dead640cee037  src/jrt/datamodel/network.py
+23eeecb5b1e2d5c5664359e96f6d74e316bfad23211dbfa58e7572e718e7c6ca  src/jrt/datamodel/dataset.py
+1527addcf743c6bbe630c75a69dd94476c732c4092e888cca847b123def5c8b6  tests/datamodel/test_network.py
+516ed35aa4c1ca12eca649708e4f5166d5613cdb497ed5ec371444e377aab32f  tests/datamodel/test_access.py
+b91eacddcc78d64d52fd9553a5ff4710768700b837840b090d401298c3a0a528  docs/guides/datamodel.md
+6061cc84d0363e9ee14943300cb57afe852ca81f84e52c496723defd554f4cbd  docs/datamodel-guide.md
+
+M01 review and rerun, 28 December 2026
+Same base revision and Conda jrt environment. No installations.
+The four final M00 digests and six initial M01 digests matched before edits.
+The review reproduced the 340-test pass, including the offline wheel.
+PYTHONDONTWRITEBYTECODE=1 and PYTEST_ADDOPTS="-p no:cacheprovider"
+disabled local caches. No case settings changed.
+
+KEY-03 review failure with the original access.py, also reproduced on clean HEAD
+One row at (1, 0) gave KeyError on a lookup of (True, 0).
+With two such rows the same lookup counted two matches before testing
+the label type. The result was the same for rows and columns.
+$ python -m pytest tests/datamodel/test_network.py tests/datamodel/test_access.py -rs -q
+test_lookup_distinguishes_boolean_and_numeric_duplicates
+Expected KeyError for (True, 0)
+ValueError: obs: duplicate key (True, 0) at rows 0 and 1.
+1 failed, 40 passed
+After the correction, both (1, 0) queried as (True, 0) and (False, 0)
+queried as (0, 0) gave KeyError. Each stored key gave ValueError for
+rows 0 and 1. Full validation still rejects colliding Python tuple keys.
+
+KEY-02 review controls, one change per temporary copy
+$ python -m pytest -q -rs
+Each restriction below was added separately to the repeated-name check
+in Network.validate. Each passed all 340 tests before the review correction.
+The test now also constructs a directed Tree with destination in both roles.
+Only undirected networks: 1 failed, 340 passed
+Only type(self) is Network: 1 failed, 340 passed
+Only endpoint name origin: 1 failed, 340 passed
+Each failed test_catalogue_rejects_one_field_in_both_endpoint_roles with
+DID NOT RAISE ValueError at Dataset construction.
+Restored control: 341 passed. No production network change in this review.
+
+Independent checks after correction, separate from pytest
+KEY-01 144 combinations of node and event order and layout. Projected keys,
+       directed counts, traversal and lookup matched the three source events.
+KEY-02 Network and Tree in both directions, six part orders, two endpoint
+       roles and three event positions. No scans on binding or inspection.
+       All 144 dangling references named the event, endpoint and node.
+       All 144 added duplicate IDs failed before membership validation.
+KEY-03 144 combinations of value and validity order and layout. Both lookup
+       and check rejected 96 ambiguous snapshots. 16 replicate layouts passed.
+       An absent flag in an independently valid table raised KeyError on lookup.
+       No coverage check across arbitrary tables is implied.
+KEY-03 Enumerated all triples from (False, True, 0, 1, 0.0, 1.0, 'Z') in
+       rows and columns. Key (hour, id), hour fixed at 0. Queried each
+       label, projecting only source position. Expected positions had equal
+       labels and matching Boolean status. Verified the returned position,
+       exact absent key or first two duplicate row numbers.
+       4,802 lookups: 2,296 missing, 1,848 unique, 658 duplicate.
+       686 full checks: 108 unique, 578 duplicate by Python tuple equality.
+
+Working checkout after correction
+$ python -m pip check
+No broken requirements found.
+$ python tests/architecture.py
+Direct package imports within JRT: 0 used, 41 permitted
+External projects may import all 12 library packages
+$ python -m pytest tests/datamodel/test_network.py tests/datamodel/test_access.py -rs
+41 passed in 0.18s
+$ python -m pytest tests/datamodel -rs
+124 passed in 0.39s
+$ python -m pytest tests/test_documentation.py -rs
+14 passed in 0.17s
+$ python -m pytest --layer 0 -rs
+341 passed in 2.10s
+$ python -m pytest -rs
+341 passed in 2.17s
+Both --collect-only -q runs retained all 340 IDs and added only
+tests/datamodel/test_access.py::test_lookup_distinguishes_boolean_and_numeric_duplicates.
+
+Fresh local clone of 7c9ca16 with the uncommitted M00 and M01 work applied
+$ python -m pip check
+No broken requirements found.
+$ python tests/architecture.py
+Direct package imports within JRT: 0 used, 41 permitted
+External projects may import all 12 library packages
+$ python -m pytest -q -rs tests/datamodel/test_network.py tests/datamodel/test_access.py
+41 passed in 0.20s
+$ python -m pytest -q -rs tests/datamodel
+124 passed in 0.51s
+$ python -m pytest -q -rs tests/test_documentation.py
+14 passed in 0.19s
+$ python -m pytest -q -rs --layer 0
+341 passed in 2.52s
+$ python -m pytest -q -rs
+341 passed in 2.68s
+A separate run loaded all 13 JRT modules from the clone's src/.
+
+Offline wheel from the clone, following CONTRIBUTING.md
+$ python -m pip wheel --no-cache-dir --no-deps --no-build-isolation --no-index -w "$wheel_dir" .
+Used python -I with the wheel first and pytest -o pythonpath= -q -rs.
+341 passed in 2.81s
+All 13 Python members matched the source and loaded through the wheel.
+
+Tested files after review
+$ sha256sum src/jrt/datamodel/network.py src/jrt/datamodel/dataset.py src/jrt/datamodel/access.py tests/datamodel/test_network.py tests/datamodel/test_access.py docs/guides/datamodel.md docs/datamodel-guide.md
+524cf071b4e88988441a34a95b4691b7c32937d107dee206f13dead640cee037  src/jrt/datamodel/network.py
+23eeecb5b1e2d5c5664359e96f6d74e316bfad23211dbfa58e7572e718e7c6ca  src/jrt/datamodel/dataset.py
+6c767b3109ba0a759a723cf54498d6ada12a39715517cbe98fafa61bedb618b7  src/jrt/datamodel/access.py
+da0cb6543401d646c1c82ab61abde675205a81e75ec43a74f6fc4559f24e6fcb  tests/datamodel/test_network.py
+b325a617dbdc79543db65efa42a18c17bb161fceb6d8dbd9b291c51efcd9f2f7  tests/datamodel/test_access.py
+b91eacddcc78d64d52fd9553a5ff4710768700b837840b090d401298c3a0a528  docs/guides/datamodel.md
+fc9187112e9cbb215f94e9059283affd47b957dbce239823dfb4e88a70da4bd7  docs/datamodel-guide.md

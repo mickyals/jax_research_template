@@ -77,7 +77,7 @@ class Dataset:
     - Availability is static or dynamic. Any supplied metadata is nonblank.
     - The owned, read-only mapping preserves declaration order and contains
       at least one named, frozen part. Networks reference declared tables
-      and endpoint attributes, regardless of part order.
+      and two distinct endpoint attributes, regardless of part order.
     - Inspection uses only declarations. Item counts and actual node
       membership can be verified only with observations.
 

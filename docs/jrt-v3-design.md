@@ -6,8 +6,8 @@ evidence, requested answers and evaluation, then testing the change.
 
 **Reformulated 28 December 2026.** This is the agreed direction for the JAX
 Research Template. The checkout implements `utils` and `datamodel`. The other
-packages, experiment calls and acceptance cases below describe work ahead.
-See the [current handoff](build-map.md#current-handoff) for the evidence.
+packages and experiment calls below describe work ahead. See the
+[current handoff](build-map.md#current-handoff) for acceptance evidence.
 
 - **Starting a study** — [Workflow](#the-research-workflow) · [What counts as an answer](#the-population-to-account-for) · [Configuration](#10-registry-and-configs)
 - **Changing a component** — [Imports](#3-layers-and-the-tree) · [Responsibilities](#4-responsibilities-and-checks) · [Contracts](#5-contracts-between-packages) · [Execution](#6-one-run-end-to-end)
@@ -339,11 +339,12 @@ different statements. Keep Q21–24 open until their consumers require more.
   no links is valid. A triangle plus an isolated node has the right edge
   count but fails connectivity.
 
-For M01, check two distinct field names before I/O. Equal values in those
-fields still allow a general network loop. The current constructor accepts
-repeated names. Apply the stricter rule to the agreed declaration boundary
-and keep any change to general callers separate (Q19). A dangling endpoint
-requires bound data and a diagnostic naming the offending event and node.
+For M01, `Dataset` calls [`Network.validate`](../src/jrt/datamodel/network.py)
+to require two distinct field names before I/O. Equal values in those
+fields still allow a general network loop. Standalone construction continues
+to accept repeated names (Q19). A dangling endpoint requires bound data
+and a diagnostic naming the offending event and node. See the
+[declaration and binding tests](../tests/datamodel/test_network.py).
 
 ### 4.5 Decisions that belong above the catalogue
 

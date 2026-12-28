@@ -232,7 +232,8 @@ ValueError: observations: duplicate key (7, 1) at rows 1 and 3.
 **Invariant.** The full key identifies at most one row. Repeated stations
 and repeated hours are fine. The absent key `(9, 1)` raises `KeyError`
 on lookup. Requiring a complete station schedule would be an additional
-source guarantee.
+source guarantee. If two readings at the same station and hour are
+separate observations, include their replicate IDs in the key.
 
 Follow `test_lookup_is_independent_of_layout_and_order` to `BoundTable.at`.
 Each explicit lookup scans to the end for a second match. Only `check()`
@@ -310,8 +311,29 @@ Those choices leave the original description unchanged.
 
 **Invariant.** Endpoints identify nodes. Each link keeps its own identity.
 No copy of the journeys is required. A node needs a single identifier or
-an implicit row index. `Network.validate` checks references to tables and
-columns. `BoundNetwork.check` uses actual node IDs to find broken links.
+an implicit row index. Even when projecting just the two endpoint columns,
+`links.items()` keeps the key of each journey. A count of two alone would
+lose the identities of journeys `a` and `b`.
+
+```pycon
+>>> list(trips["routes"].links.items(names=routes.endpoints))
+[(('a',), {'origin': 7, 'destination': 9}), (('b',), {'origin': 7, 'destination': 9})]
+
+```
+
+The catalogue requires distinct endpoint columns. Repeating `origin`
+would force every journey to end where it started. An individual return
+to the same station is legal when `origin` and `destination` hold the same
+ID. Only the bound check can tell whether that ID names a station.
+
+```pycon
+>>> repeated = Network("stations", "journeys", ("origin", "origin"))
+>>> Dataset("static", {**transport.parts, "routes": repeated})
+Traceback (most recent call last):
+  ...
+ValueError: routes: Expected distinct endpoint fields, got ('origin', 'origin') on 'journeys'.
+
+```
 
 A `Tree` adds connectivity and acyclicity. For directed trees each edge
 points from parent to child. Study `test_tree_needs_more_than_an_edge_count`.

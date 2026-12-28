@@ -159,6 +159,9 @@ class BoundTable:
     def at(self, key: tuple, *, names=None) -> dict:
         """Look up exactly one item, optionally projecting selected names.
 
+        Boolean labels are distinct from numbers when finding a match
+        and checking for a second one.
+
         Raises
         ------
         KeyError
@@ -170,14 +173,15 @@ class BoundTable:
         self._check_key(key)
         match = first = None
         for i, (candidate, row) in enumerate(self.items(names=names)):
-            if candidate == key:
-                if not self.description.key_names:
-                    return row
-                if first is not None:
-                    raise self._duplicate(key, first, i)
-                first = i
-                if all(_identifier(a) == _identifier(b) for a, b in zip(candidate, key)):
-                    match = row
+            if candidate != key:
+                continue
+            if not self.description.key_names:
+                return row
+            if any(_identifier(a) != _identifier(b) for a, b in zip(candidate, key)):
+                continue
+            if first is not None:
+                raise self._duplicate(key, first, i)
+            first, match = i, row
         if match is None:
             raise KeyError(key)
         return match

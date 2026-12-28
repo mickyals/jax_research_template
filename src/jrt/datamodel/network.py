@@ -16,7 +16,9 @@ class Network:
     nodes, links : str
         Dataset part names. Node IDs are single values or implicit row indices.
     endpoints : pair of str
-        Two attributes of the links. In a directed network the source comes first.
+        Link attribute names. In a directed network the source comes first.
+        Dataset validation requires distinct names. Equal node IDs in those
+        fields describe a self-loop.
     directed : bool, default=False
         Whether endpoint order specifies direction.
 
@@ -26,8 +28,8 @@ class Network:
 
     - Table names are nonblank. The owned endpoint tuple contains two
       nonblank names in order. Direction is a Boolean.
-    - A dataset checks that both names resolve to tables, each endpoint
-      names a link attribute and node identity uses a single value.
+    - A dataset checks that both table names resolve, the endpoints name
+      distinct link attributes and node identity uses a single value.
       Link identity belongs to the link table, so parallel links are valid.
     - The declaration holds no rows. Endpoint membership needs a snapshot.
 
@@ -56,7 +58,14 @@ class Network:
         object.__setattr__(self, "endpoints", endpoints)
 
     def validate(self, parts: Mapping[str, object]) -> None:
-        """Check table and endpoint references before any data is bound."""
+        """Check table references and distinct endpoint fields before binding.
+
+        Raises
+        ------
+        ValueError
+            A table or endpoint field is missing, a field plays both roles,
+            or a node needs more than one identifier component.
+        """
         for name in (self.nodes, self.links):
             if not isinstance(parts.get(name), Table):
                 raise ValueError(f"Expected a table named {name!r}.")
@@ -66,6 +75,10 @@ class Network:
         for name in self.endpoints:
             if name not in links.attributes:
                 raise ValueError(f"Missing endpoint {name!r} on {self.links!r}.")
+        if self.endpoints[0] == self.endpoints[1]:
+            raise ValueError(
+                f"Expected distinct endpoint fields, got {self.endpoints!r} on {self.links!r}."
+            )
 
 
 @dataclass(frozen=True)

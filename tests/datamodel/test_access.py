@@ -42,6 +42,42 @@ def test_sparse_keys_do_not_require_cartesian_coverage():
         data["obs"].at((9, 1))
 
 
+def test_recorded_zero_unavailable_and_absent_have_distinct_keyed_results():
+    """KEY-03 uses a keyed validity flag even when both stored values are zero."""
+    flags = Table("Temperature validity", {
+        "station": READINGS.attributes["station"],
+        "hour": READINGS.attributes["hour"],
+        "valid": Attribute("categorical", meaning="Temperature available", levels=(False, True)),
+    }, key=READINGS.key)
+    catalogue = Dataset("static", {"obs": READINGS, "flags": flags})
+    measurements = [
+        {"station": 7, "hour": 0, "temperature": 0.0},
+        {"station": 7, "hour": 1, "temperature": 0.0},
+    ]
+    validity = [
+        {"station": 7, "hour": 1, "valid": False},
+        {"station": 7, "hour": 0, "valid": True},
+    ]
+    for obs, mask in (
+        (rows(measurements), rows(validity)),
+        (columns({"station": [7, 7], "hour": [1, 0], "temperature": [0.0, 0.0]}),
+         columns({"station": [7, 7], "hour": [0, 1], "valid": [True, False]})),
+    ):
+        data = catalogue.bind(obs=obs, flags=mask)
+        data.check()
+        for key, valid in [((7, 0), True), ((7, 1), False)]:
+            assert data["obs"].at(key)["temperature"] == 0.0
+            assert data["flags"].at(key)["valid"] is valid
+        with pytest.raises(KeyError, match="9, 1"):
+            data["obs"].at((9, 1))
+
+    # Even equal-length tables cannot be aligned when one key has two flags.
+    ambiguous = [validity[0], dict(validity[0], valid=True)]
+    data = catalogue.bind(obs=rows(measurements), flags=rows(ambiguous))
+    with pytest.raises(ValueError, match=r"flags.*duplicate key \(7, 1\).*rows 0 and 1"):
+        data["flags"].at((7, 1))
+
+
 def test_duplicate_key_never_selects_a_winner():
     data = ARCHIVE.bind(obs=rows([*OBSERVATIONS, OBSERVATIONS[1]]))
     for operation in (data.check, lambda: data["obs"].at((7, 1))):
@@ -49,6 +85,21 @@ def test_duplicate_key_never_selects_a_winner():
             operation()
     # A lookup of an unrelated key does not promise a full validation.
     assert data["obs"].at((7, 0)) == OBSERVATIONS[0]
+
+
+def test_occurrence_ids_distinguish_readings_at_the_same_station_and_hour():
+    readings = Table("One replicate", {
+        **READINGS.attributes,
+        "replicate": Attribute("categorical", meaning="Replicate ID"),
+    }, key=(*READINGS.key, "replicate"))
+    source = [
+        dict(OBSERVATIONS[1], replicate="b", temperature=283.0),
+        dict(OBSERVATIONS[1], replicate="a"),
+    ]
+    data = Dataset("static", {"obs": readings}).bind(obs=rows(source))
+    data.check()
+    assert data["obs"].at((7, 1, "a"))["temperature"] == 282.0
+    assert data["obs"].at((7, 1, "b"))["temperature"] == 283.0
 
 
 def test_reader_requests_key_plus_projection_without_hidden_io():
@@ -152,3 +203,13 @@ def test_boolean_does_not_locate_an_integer_identifier():
     table = ARCHIVE.bind(obs=rows([dict(OBSERVATIONS[0], station=1)]))["obs"]
     with pytest.raises(KeyError):
         table.at((True, 0))
+
+
+def test_lookup_distinguishes_boolean_and_numeric_duplicates():
+    for stored, absent in ((1, True), (False, 0)):
+        reading = dict(OBSERVATIONS[0], station=stored)
+        table = ARCHIVE.bind(obs=rows([reading, reading]))["obs"]
+        with pytest.raises(KeyError, match=rf"\({absent}, 0\)"):
+            table.at((absent, 0))
+        with pytest.raises(ValueError, match=rf"duplicate key \({stored}, 0\).*rows 0 and 1"):
+            table.at((stored, 0))
