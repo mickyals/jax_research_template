@@ -1,6 +1,10 @@
 # Local snapshots used for reference during the v3 rebuild
 /old-dir/
 
+# Optional extractions of the MNIST tutorial archive
+/data/mnist/mnist_train.csv
+/data/mnist/mnist_test.csv
+
 # Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[codz]

@@ -1,252 +1,449 @@
-# jrt v3: the build and test map
-
-This map tracks the fresh build started on 2026-12-17 on `v3-layer0`. The December 16
-prototype is a reference. Its test results and implementation choices are historical (section 7).
-Use [the design](jrt-v3-design.md) for contracts and [the guide](datamodel-guide.md) for guarantees.
+# JRT v3 build and test map
 
 ## Current handoff
 
-**Resume on `v3-layer0` at review step 7, Layer 0, build step 2.** Next is
-`Graph`, the first concrete [`Structure`](../src/jrt/datamodel/structure.py)
-subclass. The [verification record](#5-testing-by-kind) covers 411 passing
-tests in the working tree. Follow [Verify a handoff](../CONTRIBUTING.md#verify-a-handoff)
-to check another checkout. The new `itemset.py`, `structure.py` and their
-tests were untracked at verification time. Check `git status --short`
-before resuming. Work through one observable behaviour at a time.
+**Branch `v3-layer0` · Review step 7 · Layer 0 · Build step 2**
 
-**First question.** In the [wave genealogy](datamodel-guide.md#84-a-network),
-`waves` has key `[wave_id]` and `splits` has key `[parent, child]`. Imagine
-that `splits` instead has key `[split_id]` and variables `[parent, child, split_time]`.
-How should the researcher identify the two endpoints when the link key
-alone cannot do it? Compare an ordered `endpoints` pair with separate
-`source` and `target` names ([design §15, question 19](jrt-v3-design.md#15-open-questions)).
-The guide's YAML is illustrative. Weight representation is also open.
+The executable data model is ready for review. A researcher can describe a
+dataset, inspect it before opening any data, then bind observations and
+read them by key. The [verification record](#5-testing-by-kind) covers
+the working tree on 2026-12-20. It includes files absent from the last
+commit. Check `git status --short --branch` before resuming.
 
-**Suggested first test.** Once the endpoint interface is settled, sketch a failing
-test in [`tests/datamodel/test_structure.py`](../tests/datamodel/test_structure.py).
-Given named node and link item sets and two endpoint names, omitting
-direction should yield an undirected graph
-(`directed is False`). The wave genealogy itself is directed and will need
-`directed=True`. Keep tree constraints in the later `Tree(Graph)` subclass.
-The [validation contract](jrt-v3-design.md#structural-declarations)
-separates construction, checks against the catalogue, and checks on data.
-After local checks, test a link endpoint missing from the link item set,
-then wire named structures into `Model`. Generated image edges are a
-separate question (16).
+### Next behaviour
 
-**Verified through the abstract parent.**
+**Next tutorial.** Build and execute `notebooks/tutorials/01_mnist.ipynb`
+in the JRT kernel. The agreed layout is pending setup. Keep the supplied
+ZIP at `data/mnist/archive.zip` for Git. Ignore only the optional extracted
+copies at `/data/mnist/mnist_train.csv` and `/data/mnist/mnist_test.csv`.
+Reserve `src/jrt/data/` for future Python code.
 
-- [Step 6](jrt-v3-design.md#catalogue-ownership) gave `Model` support for frozen specs and
-  complete field mappings. [`Spec`](../src/jrt/datamodel/spec.py) requires
-  `value_type`. Remove `structural_role` and use keyword arguments for other
-  fields. Ordinal values require `order` and anchors require `available`.
-- [Step 7](datamodel-guide.md#51-item-sets) moved `ItemSet` to
-  [`itemset.py`](../src/jrt/datamodel/itemset.py). Passing `items=None` leaves
-  structure undeclared. A supplied mapping, including `{}`, must cover
-  all and only the declared names. Item sets may share variables.
-- [Availability queries](datamodel-guide.md#31-reading-the-model-as-a-catalogue-entry)
-  use the whole catalogue. `self` resolves to its owner. `t` is an ordinary
-  name. `reference_time` is gone. Cross-item-set anchor rules remain open
-  (question 20). See the [catalogue tests](../tests/datamodel/test_model.py).
-- `Structure` is public and abstract. Researchers can implement
-  `validate(specs, items)` and call it with the read-only mappings.
-  Concrete classes and automatic validation by `Model` are pending.
+The supplied Kaggle listing identifies Dariel Dato-on's
+[MNIST in CSV](https://www.kaggle.com/datasets/oddrationale/mnist-in-csv),
+version 2, as [CC0](https://creativecommons.org/publicdomain/zero/1.0/).
+It credits Joseph Redmon for the CSV conversion. The local ZIP matches
+the listed filenames, 60,000 train and 10,000 test rows, 785 columns per
+split and all ten test label counts. Its SHA-256 is
+`f61368472600334d2f10d049df95f53d001bb0625eaa98de46b2bc5bbee2d636`.
 
-CPU BLAS thread control is [deferred](jrt-v3-design.md#42-utils-layer-0)
-until a workload needs it.
+Let the researcher inspect the declaration before opening the archive,
+then select a split and row, compare two transposed pixels and reshape
+one digit. Read the CSV members directly from the ZIP. Keep the path
+editable and the full scan optional.
 
-**Registry selector resolved.** Use `_target_` to select a registered entry at
-the root or in a component. A constructor can now receive its own `name`.
-See the [migration example](guides/registry.md#give-a-dataset-its-own-name)
-and [decision](jrt-v3-design.md#registry-selection).
+Start with [MNIST inspection](guides/datamodel.md#inspect-mnist-before-opening-a-file).
+The two splits share a five-attribute preview. They have separate declared
+item counts. Review the [representation invariants](datamodel-guide.md#representation-invariants)
+and trace the test from the display to the declarations.
 
-Use **next** for the immediate task, **later** for queued work,
-**deferred** for work awaiting a demonstrated need, **Open** for a pending decision
-and **built** when the checks in section 2 pass. Record any untested paths explicitly.
+```bash
+python -m pytest tests/datamodel/test_inspection.py -rs
+```
 
----
+Continue through the [six review examples](#layer-0-data-model) one
+invariant at a time. For each, read the example, run the test, then trace
+the code that enforces it. These examples already pass.
+
+**Proposed next behaviour.** Use one digit to explore Views in step 6.
+Declare how the 784 intensity columns correspond to grid positions.
+Recover the same named value from a vector, an image and coordinate–value
+pairs. Choose two transposed positions with different values to expose
+an axis swap. Keep the label and source identity attached. How a researcher
+declares the mapping remains open. Leave the interface to the first
+consumer test under `tests/data/`.
+
+### Which record to use
+
+- The [walkthrough](guides/datamodel.md) pairs examples with code and tests.
+  The [reference](datamodel-guide.md) defines the current guarantees and limits.
+- The [design](jrt-v3-design.md) gives the research workflow and planned
+  layers. Its data model sections still describe the earlier package.
+  See [records to reconcile](#records-to-reconcile) before using them to
+  plan a change.
+- The [build order](#3-the-order-layer-by-layer) distinguishes implemented
+  behaviour from proposals. [Section 7](#7-historical-records) preserves
+  earlier measurements and prototype decisions.
 
 ## 1. How to use this map
 
-1. Build dependencies before their consumers. Review the order with
-   `python tests/architecture.py`. The layer test rejects imports that violate design §3.
-2. In each layer, take the **first slice** before the rest (section 3). The slices together
-   make the first end-to-end run, which tests the design better than any review.
-3. For each leaf, write the test, write the code and run its layer's tests.
-   Use `python -m pytest --layer 0 -rs` for the foundations. Record the
-   scope and outcome in this map before committing.
-4. When a leaf needs a decision that is not made, stop at a stub that raises
-   `NotImplementedError("open question N")`, add the question to the design, and move on.
-5. A test on synthetic data shows that code runs and computes what it states (tier 1). It never
-   validates a design or evaluation choice (commandment 7).
+Start with [the research workflow](jrt-v3-design.md#the-research-workflow).
+Name the consumer, give one input and state what the researcher should
+observe. Keep the three questions separate.
+
+| Question | Who answers it? |
+|---|---|
+| What do I have? | The data model describes items, attributes, identity, relationships and positions. |
+| How can I represent it? | A consumer chooses a representation. A learning View might arrange named values into channels. |
+| What do I want to do with it? | The experiment chooses samples, roles, splits, transformations and evaluation. |
+
+Apply parsimony when planning a leaf. Identify the fact or invariant the
+current objects cannot express. For example, journeys already have rows
+and keys. A network names their endpoints and reuses the same rows.
+
+1. Read the callers, dependencies, tests and [decisions](jrt-v3-design.md#what-changed-since-design-v2-2026-12-11).
+   Use `python tests/architecture.py` to see import order.
+2. For new work, write one failing example and implement the behaviour.
+   Run its layer's tests. For a review, reproduce the existing behaviour
+   and try a counterexample.
+3. If an [open decision](jrt-v3-design.md#15-open-questions) blocks a path,
+   record the alternatives and consequences there. Use
+   `NotImplementedError("open question N")` only on that path.
+   Continue independent work.
+4. [Record the decision once](../CONTRIBUTING.md#record-decisions-once).
+   Update this map with the evidence, failures, verification limits and
+   next behaviour.
 
 ## 2. Definition of done, for every leaf
 
-- Public API docstrings follow the [NumPy-style convention](../CONTRIBUTING.md#write-the-public-api-documentation).
-  Define symbols, shapes and units for numerical code.
-- Review [how users inspect public objects](../CONTRIBUTING.md#make-objects-easy-to-inspect).
-  Check that displaying them leaves state unchanged and deferred work pending.
-- Document [representation invariants](../CONTRIBUTING.md#connect-invariants-to-tests)
-  for stored state, including ownership of shared values. Describe each operation's
-  preconditions, guarantees on success and behaviour on failure. Exercise each
-  significant guarantee in a named test, including rejected changes where relevant.
-- Review each new test and parameter case for a distinct failure mode
-  ([E13](engineering.md#maintaining-the-test-suite)). Consolidate duplicates.
-- A working example covers the user-facing behaviour. Run the documentation tests
-  and update the relevant guide or README when the workflow changes.
-- For a [public rename](../CONTRIBUTING.md#renaming-a-public-term), check
-  current examples and add the original and current names to the migration table.
-- The leaf's tests from section 4 of the design, passing; the guarantee tests it owns (appendix A
-  of the guide), passing or marked `xfail` with the open question that blocks them.
-- Check package import directions, cycles and protected leaves with
-  `tests/test_layers.py`. Review JAX restrictions separately as those modules land.
-- No dependency added without your approval; an optional one makes its tests skip cleanly.
-- This map's status updated; a decision made on the way recorded in the design's "What changed"
-  table.
-
----
+- Document the [public API](../CONTRIBUTING.md#write-the-public-api-documentation)
+  in NumPy style. Define symbols, shapes and units for numerical work.
+  [Inspecting an object](../CONTRIBUTING.md#make-objects-easy-to-inspect)
+  should leave its state unchanged and deferred work pending.
+- Connect each [invariant](../CONTRIBUTING.md#connect-invariants-to-tests)
+  to a named test. State who owns the inputs, which order matters, what
+  the caller must supply and what a failed operation leaves unchanged.
+  Check each parameter case for a [distinct failure mode](engineering.md#maintaining-the-test-suite).
+- Check the leaf's contract and its callers. For the data model, start
+  with [guarantees and tests](datamodel-guide.md#guarantees-and-tests).
+  Give any expected failure a reason and the open question blocking it.
+- Run the working example and [documentation tests](../tests/test_documentation.py).
+  Update the guide or README and record [public renames](../CONTRIBUTING.md#renaming-a-public-term).
+- Run [the layer checks and full suite](#5-testing-by-kind). Check cycles,
+  import direction and independent leaves. Review third-party restrictions
+  separately. Get approval before adding dependencies.
+- Record what passed, failed, skipped or remains unverified. Update the
+  handoff and the design decision table as needed. Follow the
+  [clean checkout procedure](../CONTRIBUTING.md#verify-a-handoff) before
+  calling a milestone reproducible.
 
 ## 3. The order, layer by layer
 
-The design's build order (section 13) is the backbone. **Proposed:** within it, build the thin
-slice of each layer marked "first slice" below, reach one end-to-end run (milestone M1), then
-widen each layer. A full layer before anything runs is where builds get stuck.
+Build steps identify work. Layers constrain imports. A consumer can use
+a verified part of a layer while other work in that layer remains open.
 
-Build steps describe implementation order. A package determines its modules'
-architectural layer. Each module's imports determine its dependency depth.
+```text
+                 Munzner's data abstraction
+                             |
+                  executable data model
+                             |
+         +-----------+-------+-------+------------+
+         |           |               |            |
+        ML        plotting       statistics    scientific
+                                               computing
+```
 
-| Step | Area | First slice | Then | Done when |
-|---|---|---|---|---|
-| 0 | repository | Packaging configured. Layer 0 import checks pass. | Transitive lock file and CI on Linux and Windows | build a wheel and run the tests on a fresh clone |
-| 1 | `utils/` | Registry, schema and hashing implemented. | BLAS helper deferred | a typo fails with the closest match and a module off the allowlist is refused |
-| 2 | `datamodel/` core | availability, spec, catalogue ownership, structure, model references, io, then loaded | units once question 1 is settled | [Core checks](#layer-0-data-model) pass for the supported examples |
-| 3 | `maths/` | linalg, sampling/box, sampling/domain | `stats.py`; MCMC and Langevin ports | known answers; the six `spatial.py` samplers reproduced by `draw` |
-| 4 | `datamodel/ops/` | select, the spec half of arith | convert, scale, anomaly, difference on pairs; reduce; complex; reshape; reconstruct | each operation's derived specs match hand-written ones; a periodic variable without a treatment is refused |
-| 5 | `plotting/` | frame, scales, field_map, contrast_grid | prepare, camera, the other marks and presets | today's class-term figure redrawn from a config |
-| 6 | `data/` | memory store, `row` items, a split, `DataModule` with a table | zarr store, frames, fitted statistics, normalise, Grain pipeline, views | a synthetic table streams through the DataModule; a resumed iterator continues the same order |
-| 7 | `ml/` | `models/linear.py`, `costs/losses.py` (squared), `closed_form/least_squares.py`, `iterative/trainer.py` | penalties, optimisers, architectures, evaluation | ridge by closed form and by the trainer agree on the same stream |
-| 8 | `run/` | config, runner, a folder logger, the run record | wandb logger, training figures, tuner | M1: one experiment runs end to end from a notebook and repeats from its record |
-| 9 | widen | the rest of each layer, in the order of the table | ports and additions (design 13, step 9) | each leaf done by section 2 |
-| 10 | reproduction | an existing cyclone_jax config, tier 2 then tier 3 | | every difference traced to a listed fix |
+**M1 is the first planned end-to-end ML check.** Fit ridge regression on
+a small in-memory table. Compare the closed-form and iterative fits using
+the same inputs and objective. Repeat the run from its record. This checks
+the training workflow. Each other consumer needs its own evidence.
 
-**Milestone M1, the first end-to-end run:** a small in-memory table → `DataModule` → `linear`
-model → `least_squares` and `trainer` → folder logger → run record. This tier 1 run exercises the contracts along that path.
+```text
+implemented    declare table -> bind rows or columns -> read by key
+                                                           |
+proposed       inspect sample and batch <------------------+
+                         |
+               fit and evaluate -> record outcome -> replay
+```
 
----
+| Step | Area | Progress and completion check |
+|---|---|---|
+| 0 | Repository | **Partly verified.** Source and wheel tests pass. Clean checkout, dependency lock and Linux and Windows CI remain open. |
+| 1 | [Utilities](#layer-0-utilities) | **Verified** for registry, schema and hashing. Application registry integration follows its first caller. |
+| 2 | [Data model](#layer-0-data-model) | **Verified** for declarations, binding, validation and access within the current API. Review the invariants next. |
+| 3 | Maths | **Planned.** Check numerical primitives against known answers as consumers need them. Reproduce six sampling methods with `draw`. |
+| 4 | Operations | **Planned.** Select observations and inspect their identities and attributes. Revisit the owner of each operation with its first caller. |
+| 5 | Plotting | **Planned.** Reproduce the class-term figure from configuration using a field map and contrast preset. |
+| 6 | Data | **Proposed next implementation.** Preserve observations across Views, then follow a keyed item into a sample and batch. Check shapes, order and resumption. |
+| 7 | ML | **Planned.** Compare ridge procedures with a linear model, squared loss and L2 penalty. Reject incompatible choices. |
+| 8 | Run | **Planned.** Run M1 from a notebook, log success or failure to a folder and replay from the record. |
+| 9 | Reuse | **Planned.** Change one representation or compatible model while keeping the source fixed. |
+| 10 | Reproduction | **Planned.** [Reproduce an existing cyclone_jax configuration](jrt-v3-design.md#87-reproduction-before-new-experiments) before new research experiments. Trace each difference to a documented fix. |
 
-## 4. Layer by layer: what exists, what comes next
+### Checks on reuse
+
+| Vary one choice | What the check establishes | Evidence |
+|---|---|---|
+| Supply rows or aligned columns in different orders | The same explicit key returns the same reading across all six permutations of three items. | [Verified](../tests/datamodel/test_access.py) |
+| Follow a journey as a link | Network traversal and table lookup use the same bound journeys. | [Verified](../tests/datamodel/test_dataset.py) |
+| Describe two arrays as separate scalars or as a vector | The declaration supplies component order. The arrays can stay unchanged. | [Verified](../tests/datamodel/test_spatial.py) |
+| Change the forecast cutoff | A reading published at 09:15 is excluded at 09:05 and eligible at 09:15 under the example study rule. | [Verified example](../tests/datamodel/test_dataset.py) |
+| Repack a stored array | Updating its mapping preserves logical values and configured channel order. | Proposed |
+| Read an image as a grid or a vector | Recover the pixels, item identity and label. | Proposed MNIST example |
+| Change a compatible model or register a study component | Reuse the data, split, preprocessing and evaluation. | Proposed |
+| Reorder predictions | Match predictions to source items by key. Detect missing, repeated or extra predictions before scoring. | [Manual pairing example](guides/datamodel.md#reuse-a-reading-across-consumers). Evaluation code is pending. |
+
+## 4. Implemented and planned work by layer
 
 ### Layer 0 utilities
 
-Layer 0 includes `utils`, `maths` and `datamodel`. The three built utilities
-and availability are protected independent leaves. The [package rules](jrt-v3-design.md#3-layers-and-the-tree)
-allow other foundation modules to build on those leaves.
+The [architecture checks](../tests/architecture.py) protect four independent
+leaves from JRT imports. Three are utilities. The fourth is `datamodel.attribute`.
 
-| Leaf | Status | From | Tests | Next |
-|---|---|---|---|---|
-| `utils/registry.py` | built | v3 rewrite | [registry tests](../tests/utils/test_registry.py) | Add integration checks when application registries exist. |
-| `utils/hashing.py` | built | new | [hashing tests](../tests/utils/test_hashing.py), [Spec numeric normalisation (A2)](../tests/datamodel/test_spec.py) | Check model round trips when I/O is built. |
-| `utils/parallel.py` | deferred | reference implementation | `tests/utils/test_parallel.py` (if needed) | Revisit if a CPU workload shows BLAS thread contention. |
-| `utils/schema.py` | built | v3 implementation | [schema tests](../tests/utils/test_schema.py) | Used for registry metadata validation. Experiment configuration follows in step 8. |
+| Module | Verified behaviour | Later work |
+|---|---|---|
+| [Registry](../src/jrt/utils/registry.py) | [Registration and replacement](../tests/utils/test_registry.py), [discovery and lookup](../tests/utils/test_registry_discovery.py), [resolution and builds](../tests/utils/test_registry_build.py) | Exercise application registries with their real factories. |
+| [Schema](../src/jrt/utils/schema.py) | [Nested validation, rule ownership and diagnostics](../tests/utils/test_schema.py) | Check experiment configuration in step 8. |
+| [Hashing](../src/jrt/utils/hashing.py) | [Configuration fingerprints and file digests](../tests/utils/test_hashing.py) | Define what a dataset fingerprint covers when persistence is designed. |
+
+Defer `utils/parallel.py` until a CPU workload shows BLAS thread contention.
+
+### Layer 0 data model
+
+The [public package](../src/jrt/datamodel/__init__.py) implements the
+following examples from the [walkthrough](guides/datamodel.md). Read
+them in teaching order. The dependency order is in [§5](#5-testing-by-kind).
+
+| Review | Invariant to trace | Tests to run |
+|---|---|---|
+| 1. [Attribute](../src/jrt/datamodel/attribute.py) | An ordinal attribute keeps its declared ranking even if the caller clears the list of levels. | [`test_ordinal_levels_are_owned_and_checked_without_sorting`](../tests/datamodel/test_attribute.py) |
+| 2. [Table](../src/jrt/datamodel/table.py) | Every item has an identity. By default two equal rows have distinct indices. An explicit key names distinct columns in lookup order. | [`test_table_owns_names_and_derives_roles_in_order`](../tests/datamodel/test_table.py) and [`test_index_distinguishes_equal_rows_and_result_does_not_alias_source`](../tests/datamodel/test_access.py) |
+| 3. [Dataset](../src/jrt/datamodel/dataset.py) | A static archive may contain a time-varying table. Inspect the item, columns and key without scanning observations. | [`test_archive_description_needs_no_observations`](../tests/datamodel/test_dataset.py) |
+| 4. [Access](../src/jrt/datamodel/access.py) | A missing key raises `KeyError`. A repeated matching key raises `ValueError` even when the first match looks valid. | [`test_sparse_keys_do_not_require_cartesian_coverage` and `test_duplicate_key_never_selects_a_winner`](../tests/datamodel/test_access.py) |
+| 5. [Network and Tree](../src/jrt/datamodel/network.py) | Links have their own identity. A triangle and an isolated node have the right edge count for a tree but fail connectivity. | [`test_parallel_journeys_directed_loops_and_isolates` and `test_tree_needs_more_than_an_edge_count`](../tests/datamodel/test_network.py) |
+| 6. [Grid, Field and Geometry](../src/jrt/datamodel/spatial.py) | Field arrays cover the ordered grid. A coastline needs only ordered positions. | [`test_full_check_descends_every_branch` and `test_field_and_open_polyline_without_dummy_measurements`](../tests/datamodel/test_spatial.py) |
+
+**Where checks happen**
+
+- Construction snapshots declarations and checks references. The
+  [inspection tests](../tests/datamodel/test_inspection.py) exercise
+  notebook and terminal summaries without a scan. Only observations
+  can establish whether explicit keys are unique or a declared count holds.
+- `bind()` borrows already accessible sources. The caller keeps them open,
+  repeatable and stable during each operation. The implicit row index
+  identifies an item within that snapshot. Independently reordering
+  one column can break alignment even when lengths match.
+- `items()` scans in source order. `at()` can stop at a requested row index.
+  An explicit lookup scans for a second match. The bound dataset's
+  `check()` validates individual parts before relationships and stops
+  at the first violation. See
+  [binding, validation and retrieval](datamodel-guide.md#binding-validation-and-retrieval).
+
+**Current limits and deferred checks**
+
+| Need | What remains open |
+|---|---|
+| Read a dataset from a location | A caller currently supplies open sources. File adapters, packed array mappings, YAML round trips and provenance need separate checks. |
+| Read one image and its label | Table cells are scalar. `Grid.shape` gives the number of sample points along each axis. Image–label alignment and variable clip lengths remain open. |
+| Extend spatial coverage | The package handles uniform point samples and open polylines. General meshes, tensor bases and interpolation need a concrete consumer. |
+| Interpret units or time | Unit strings and temporal attributes describe the source. Automatic conversion, calendar arithmetic and study-specific eligibility require separate decisions. |
+| Transform observations | Selection, arithmetic, reduction, complex values, reversible reshape and reconstruction remain planned. Test identity, units and ordering with each operation. |
+
+#### Records to reconcile
+
+The [migration table](guides/datamodel.md#moving-from-the-previous-jrt-declarations)
+covers the former `Spec`, `ItemSet`, `Model`, `Graph` and timing declarations.
+The proposed image-axis test and numbered Appendix A checks belonged to that API.
+The local archive under `old-dir/v3-layer0-reference/` is ignored by Git.
+No active test or handoff step depends on it.
+
+- Update the [design decision table](jrt-v3-design.md#what-changed-since-design-v2-2026-12-11),
+  package tree, §4.4, [contracts](jrt-v3-design.md#5-contracts-between-packages)
+  and migration notes to reflect the public declarations and bound access.
+  In particular, the planned `Loaded` interface predates `Dataset.bind()`.
+- Revisit [questions 18–24](jrt-v3-design.md#15-open-questions). Table
+  identity and stored endpoint checks have working examples. File layout,
+  cross-source alignment and array-valued items remain separate issues.
+  Preserve the question numbers when reconciling them.
+- Parsimony informs this review. The [engineering principles](engineering.md)
+  currently end at E14. Their text and the design's §2.1 mapping still
+  need to record the agreed principle.
 
 ### Planned maths and geoscience modules
 
 Maths belongs to Layer 0. Geoscience belongs to Layer 1 and may use maths.
+These are proposals from the [design](jrt-v3-design.md#41-maths-layer-0).
 
-| Leaf | Status | From | Tests | Next |
-|---|---|---|---|---|
-| `maths/linalg.py` | later | `decompose.py` | `tests/maths/test_linalg.py` | |
-| `maths/sampling/box.py` | later | `spatial.py` bounds | `tests/maths/test_box.py` | |
-| `maths/sampling/domain.py` | later | `spatial.py`, six samplers in one | `tests/maths/test_domain.py` (needs jax) | run the tests once jax is approved |
-| `maths/stats.py` | later | `StatsAccumulator` maths | circular mean of 350 and 10 is 0; merged moments equal one pass | needed by fitted statistics (step 6) |
-| `maths/sampling/mcmc.py`, `langevin.py` | later | your code (not read) | a chain recovers a normal's mean and variance | their use is question 12 |
-| `maths/spectral.py` | Open | | | question 15 |
-| `geoscience/` | later | jrt `geoscience/` | 45 degrees from (1, 0, 1); round trip | fix issues 4 and 15 |
-
-### Layer 0 data model
-
-Start with the [single-item-set example](datamodel-guide.md#31-reading-the-model-as-a-catalogue-entry).
-The [guide's Appendix A](datamodel-guide.md#appendix-a-acceptance-criteria-by-module)
-defines the full guarantees. Build step 2 checks them as their owners land.
-
-1. **Catalogue.** Validate a frozen variable and normalise its numbers (A2).
-   Query declared availability at two fixed times without opening data.
-   Protect nested metadata (A1). With structure, require membership (A7),
-   valid references (A9) and at most one source of time support (A13).
-2. **I/O.** Read and write the supported examples without NumPy. Preserve
-   falsy values and fingerprints (A3), use safe UTF-8 YAML (A4), reject
-   simultaneous `key` and `items` (A8) and distinguish description from
-   provenance and physical layout (A19).
-3. **Open data.** Test sampled checks, unchecked references and complex
-   moduli (A5, A6, A14). For [guide §3.2](datamodel-guide.md#32-finding-a-variable-in-the-data),
-   compare packed and named arrays. Reject out-of-range indices and wrong
-   coordinate lengths once design question 18 settles the layout.
-
-Keep these cases pending until their prerequisites exist. Symmetry reporting
-(A10) awaits question 5. Calendar offsets and support (A11, A12 and the monthly
-part of A3) await question 2. Then check that moving the preview from `month`
-to `month+1M` in §8.2 adds only `volume` and `pnl` without changing the model or
-opening a store. Operations own A15–A17 in step 4. Unit parsing owns A18
-after question 1. The December 16 prototype's expected failure is historical.
-
-| Leaf | Status | Guarantees | Next |
-|---|---|---|---|
-| `availability.py` | in progress | [Steps, fixed durations, parsing, shifts, comparisons and footprint bounds](../tests/datamodel/test_availability.py) | Cross-coordinate comparisons are open (question 10). Calendar arithmetic and A11 are deferred. |
-| `spec.py` | built | [Frozen declarations, scales, timing, provenance, configuration round trips, A2 and the dtype family portion of A14](../tests/datamodel/test_spec.py) | Modulus checks await `loaded.py`. Calendar support is deferred (question 2). |
-| `itemset.py` | built | [Frozen ordered key and additional names, disjointness and derived membership](../tests/datamodel/test_itemset.py) (part of A1) | Key uniqueness in actual rows awaits `Loaded`. |
-| `structure.py` | in progress | [Abstract validation contract](../tests/datamodel/test_structure.py) and [extension example](../src/jrt/datamodel/structure.py) | [Graph first](#current-handoff), then Tree. Other structures and remaining A1, A3, A9, A10 checks follow. |
-| `field.py` (proposed) | later | Sampling, support and reconstruction | A12 awaits calendar support. Check A13 with `Model`. |
-| `model.py` | in progress | [Frozen catalogue and item sets, coverage (A7), member and anchor checks, availability queries](../tests/datamodel/test_model.py) | Integrate named structures, complete references (A9) and check single support (A13). Anchor locality is open (question 20). |
-| `io.py` | later | A3, A4, A8, A19 | preserve mappings on round trip, vary layout alone and then vary the unit to check fingerprint scope |
-| `loaded.py` | later | A5, A6, A14 | accept NumPy directly and test named arrays and lazy access with approved backends |
-| `units.py` | later | A18 | Select a parser for supported physical units (question 1). |
-| `ops/select.py` | later | A16 | `isel`, `where` |
-| `ops/arith.py` | later | A17 | `convert`, `scale`, `anomaly`, `difference` as operations on pairs, with provenance steps |
-| `ops/reduce.py` | later | A15 | needs question 9 (cyclic treatment) for periodic variables; ordinary variables first |
-| `ops/complex.py` | later | | the phase of i is pi/2, period 2 pi |
-| `ops/reshape.py` | later | | `unflatten(flatten(x))` returns x and its model; views will be built on it |
-| `ops/reconstruct.py` | later | | all modes rebuild a row in their span (needs reshape) |
+| Area | First check or dependency |
+|---|---|
+| `maths/linalg.py` | Check decompositions against known answers. |
+| `maths/sampling/box.py` and `domain.py` | Verify bounds and compare the six samplers once JAX is approved. |
+| `maths/stats.py` | The circular mean of 350° and 10° is 0°. Merged moments should match a single pass. |
+| MCMC and Langevin sampling | Question 12 concerns their use. Check a chain against a known normal distribution. |
+| Spectral methods | Scope remains open in question 15. |
+| `geoscience/` | Check the 45° example for `(1, 0, 1)` and its round trip. Revisit historical issues 4 and 15. |
 
 ### Layer 1 plotting
 
-| Leaf | Status | From | Next |
-|---|---|---|---|
-| `frame.py` | later | `facet_grid.py` | axes made by the camera |
-| `scales.py` | later | `class_term_grid_spec.py` | |
-| `marks/field_map.py` | later | `class_term_grid_spec.py` | a test on gridded data (xarray) |
-| `presets/contrast_grid.py` | later | `class_term_grid_spec.py` (`class_term_grid`) | redraw today's figure from its config (step 5's done-when) |
-| `prepare.py`, `camera.py` | later | new | a panel-level mean averages only its cell; 3D view angles equal the config's |
-| other marks and presets | later | jrt `fields.py` | |
+Reproduce the contrast figure with a frame, scales, field map and preset.
+Check that a panel mean uses only its own cell and that the camera honours
+the configured 3D angles. A later example pairs a 3D cell with a map.
+Other marks and presets follow the first working figure.
 
-### Layer 2: `data/` and `ml/` (side by side, never importing each other)
+### Layer 2 data and ML
 
-| Leaf | Status | Next |
-|---|---|---|
-| `data/fitted/svd.py` | later | describe its outputs as datasets (guide 8.5) once `ops/reshape` exists |
-| `data/module.py` and the rest of `data/` | later | design 4.6 and 7 |
-| `data/views/` channels | later | swap two stored indices and update their mapping. The configured input channels must stay in the same order. |
-| `ml/` | later | the Flax API is question 17 (Linen today, NNX expected); checkpoints through Orbax |
+The two packages develop independently. Neither imports the other.
 
-### Layer 3: `run/`; layer 4: `experiments/`
+| Planned area | Check |
+|---|---|
+| `data/items/` | Preserve station and hour `(7, 1)` with the `282.0` K reading from the [lookup test](../tests/datamodel/test_access.py). Later, compare a video window with its source frames. |
+| `data/views/` and `data/module.py` | Inspect a sample and batch against declared shapes. Preserve channel order across storage changes. |
+| Fitted transformations | Fit on training data only. For SVD, check reconstruction after reversible reshape. |
+| Pipeline and stores | Check resumption order, grid frames, Zarr access and the [Grain portability cases](jrt-v3-design.md#77-where-it-runs). |
+| `ml/` | Compare ridge fits first. Follow with optimisers, networks, evaluation and checkpoint recovery. The Flax interface remains open in question 17. |
 
-Nothing built. First slice: config, runner, folder logger, record (M1). Then wandb, training
-figures (design 9), the Optuna tuner with journal storage on a shared filesystem, and the first
-experiment folder.
+### Layers 3 and 4
 
----
+For `run/`, start with configuration, runner, folder logger and replayable
+record for M1. Training figures, wandb and Optuna journal storage follow.
+Use the [experiment template](../experiments/README.md) for study records.
+Later comparisons include SVD, other architectures, virtual points and
+residual costs. Keep the reproduction check in step 10 before new studies.
 
 ## 5. Testing, by kind
 
-**Select the layer you are working on.** `python -m pytest --layer 0 -rs` runs
-the foundation tests, import checks and documentation examples.
-Layer 0 is the only implemented level so far. [Pytest](../tests/conftest.py)
-uses the [package map](../tests/architecture.py). See the
-[testing guide](../CONTRIBUTING.md#test-one-layer-at-a-time).
+### Verification on 2026-12-20
 
-Run dependent layers when their shared contracts change. Use
-`python -m pytest -rs` for an integration check across all layers.
-Layers group packages by responsibility. Research tiers describe the strength of
-the evidence and are independent of the test selection.
+**Verified in the working tree** on Linux with Python 3.12.16 and pytest
+9.2.0, based on `aa239f9`. These are tier 1 results. The commands overlap.
+
+| Check from the repository root | Result |
+|---|---|
+| `python tests/architecture.py` | All implemented packages are in Layer 0. The data model depths appear below. |
+| `python -m pytest tests/datamodel -q` | 118 passed |
+| `python -m pytest tests/test_documentation.py -k datamodel -q` | Both data model pages passed. The filter deselected 12 other cases. |
+| `python -m pytest --layer 0 -rs` | 326 passed |
+| `python -m pytest -rs` | 326 passed |
+| [Offline wheel check](../CONTRIBUTING.md#check-the-wheel) | 326 passed with the library imported from a wheel built from a temporary copy of the working sources. |
+
+No failures, skips or expected failures occurred in these runs.
+The full suite comprises 118 data model cases, 172 utility cases,
+22 [layer checks](../tests/test_layers.py) and
+14 [documentation checks](../tests/test_documentation.py). The earlier
+448-case suite exercised the previous package. Its results remain in
+[the historical record](#7-historical-records).
+
+**Inspection review.** The earlier suite passed 313 cases. Five initial
+inspection cases failed on missing metadata and displays. Six invalid-input
+cases also accepted an unsupported keyword error, so they now start from a
+valid declaration and test replacement. A later run failed one documentation
+case because the dataset example relied on an implicit import of `Attribute`.
+An explicit import fixed it. The supplied MNIST CSVs passed a full check
+of 60,000 and 10,000 rows. Firefox rendered the HTML output. A live
+JRT kernel (ipykernel 7.4.0) returned plain text and HTML for the dataset,
+bound dataset, table and label. Reading the first training row directly
+from the ZIP yielded label 5 and intensities 3 and 0 at `6x13` and
+`13x6`. The Jupyter frontend remains unverified. The tests require no downloads.
+
+**Packaging check.** The wheel contained all 13 Python files under
+`src/jrt/`. With site packages disabled, all 222 interactive examples
+from the wheel's docstrings, README and guides passed. In the wheel run
+with YAML imports blocked and third-party pytest plugin discovery
+disabled, all 326 cases passed. [Package metadata](../pyproject.toml)
+still requires PyYAML. The current suite exercises no YAML reader.
+
+| Dependency depth within Layer 0 | Data model modules |
+|---|---|
+| 0 | `attribute`, `_display` |
+| 1 | `table`, `spatial` |
+| 2 | `network` |
+| 3 | `access` |
+| 4 | `dataset` |
+| 5 | `jrt.datamodel` public exports |
+
+**Unverified environments** include a clean checkout, a fresh Python
+environment and Windows.
+The rebuild includes untracked modules, tests and the walkthrough. A clone
+of `aa239f9` alone cannot reproduce this record. M1 remains unverified.
+
+### Choosing the checks
+
+Use [layer selection](../CONTRIBUTING.md#test-one-layer-at-a-time) for
+focused feedback. Run dependent layers when shared contracts change and
+the full suite before closing a leaf. Optional dependency tests use
+`pytest.importorskip` so missing dependencies appear in `-rs` output.
+
+| Evidence | What it can establish |
+|---|---|
+| Tier 1 | Unit, documentation, architecture and synthetic integration tests check specified behaviour. Future integration checks include application registries and M1. |
+| Tier 2 | A small real subset can reveal problems with a study. Label the results “not for conclusions”. |
+| Tier 3 | The full evaluation supports reported research conclusions. Record failures and keep evaluation choices fixed. |
+
+## 6. Traps and how to avoid them
+
+| Trap | Check |
+|---|---|
+| Treating a declaration as proof about observations | Supply a duplicate key or unknown endpoint and run `check()`. |
+| Mistaking a row index for a persistent identifier | Reorder two rows and compare lookup by index with lookup by explicit key. |
+| Confusing a temporal key with a live source | Inspect the time-varying table in a static archive. |
+| Encoding study decisions in a shared dataset | Use the same source in two studies with different roles or cutoffs. |
+| Building a general mechanism before seeing a need | Identify one concrete consumer and the invariant it needs. |
+| Treating an old result as current | Rerun the check on the working tree and record its scope in the same change. |
+
+## 7. Historical records
+
+The following records preserve earlier results, including failed checks.
+Module names, counts and open questions refer to the versions tested.
+Use [§5](#5-testing-by-kind) for the active suite.
+
+<details>
+<summary>17–19 December 2026 · Foundation and previous data model verification</summary>
+
+**2026-12-19 test organisation.** All 276 test functions remain. The 114
+registry cases now run in three modules. Run them together with
+`python -m pytest tests/utils -k test_registry -rs`. The item-set key
+test retains an integer and a nested list as invalid names. Removing
+the float and complex examples reduced the suite from 450 to 448 cases.
+Layer 0 and the full suite each passed all 448 on Linux with Python
+3.12.16, with no failures, skips or expected failures.
+
+**2026-12-19 review step 7, grid dimensions.** Tier 1 in the Linux working
+tree with Python 3.12.16, based on `aa239f9`.
+
+- The structure tests first failed
+  at collection on the missing `Grid` import. All 33 now pass. The
+  model test uses a recording subclass
+  of the built-in grid to check shared pixels and read-only validation.
+- An independent check covered all 341 sequences of zero through four
+  names drawn from four axes. Failed replacements for repeated dimensions
+  and missing or invalid item-set names preserved the original model.
+- Without site packages, 85 guide and 12 structure examples passed.
+  Layer 0 and the full suite each passed 450 tests with no failures,
+  skips or expected failures. Coordinate mappings, physical array checks,
+  views and a clean checkout remain unverified.
+
+**2026-12-19 review step 7, named structures and trees.** Tier 1 in the
+Linux working tree with Python 3.12.16, based on `aa239f9`.
+
+- The genealogy test first failed on the missing `structures` argument.
+  After integration 439 tests passed. The first tree test failed at
+  import until `Tree` existed. A replacement test exposed an error
+  missing the structure name. The model now includes the name and chains
+  the validator's error.
+- Model tests exercise spatial and
+  temporal declarations over the same pixels. A separate station tree
+  test moves an endpoint while preserving catalogue coverage and checks
+  that the original survives the failed replacement. Tree tests
+  check frozen endpoints and rejection of direction.
+- Without site packages, 82 guide, 10 structure and 8 model examples
+  passed. Five YAML blocks with `structures` parsed with `safe_load`.
+  Manual construction from the genealogy example passed.
+- Architecture puts `structure` at depth 2 and `model` at 3 in Layer 0.
+  Layer 0 and the full suite each passed 442 tests with no failures,
+  skips or expected failures. Built-in grids, views, whole-model YAML
+  round trips, actual data checks and a clean checkout remain unverified.
+
+**2026-12-19 review step 7, through standalone `Graph`.** Tier 1 checks in
+the Linux working tree with Python 3.12.16, based on `aa239f9`.
+
+- The first test failed at collection because `Graph` was missing. The
+  structure suite now passes 23
+  cases, including the two abstract parent checks. The ownership test
+  caught a constructor that cleared the caller's list after copying it,
+  which the earlier order check missed.
+- The first fault-injection scripts missed two ways tests can fail.
+  A non-boolean default raised `TypeError` before the direction assertion.
+  Changing how names were checked also changed which name appeared in
+  the error. After accounting for these failures, the reruns caught all
+  seven catalogue faults, including checking endpoints against the whole
+  catalogue. Both valid link layouts passed.
+- Guide §8.4 runs without data. With site
+  packages disabled, all 78 guide and 8 structure docstring examples passed.
+  Separately, the illustrative YAML parsed with `safe_load` and its fields
+  passed manual construction and graph validation.
+- Architecture checks place `structure` and `model` at depth 2 in Layer 0.
+  Layer 0 and the full suite each passed 432 tests with no failures, skips
+  or expected failures. Automatic structure validation, whole-model YAML
+  round trips, checks on stored values and a clean checkout remain unverified.
 
 **2026-12-19 review step 7, through abstract `Structure`.** Verified in the
 working tree on Linux with Python 3.12.16, based on `96ca2e4`. Earlier
@@ -254,17 +451,17 @@ counts below describe earlier stages of the rebuild.
 
 - Three checks first failed on missing `ItemSet.membership`. Three more
   exposed the special handling of `t`. Four exposed the old role argument.
-  [Item-set tests](../tests/datamodel/test_itemset.py) now cover immutable
-  snapshots, name checks, disjointness and replacement. [Spec tests](../tests/datamodel/test_spec.py)
+  Item-set tests now cover immutable
+  snapshots, name checks, disjointness and replacement. Spec tests
   cover the single required value type and reject an old positional role.
-- [`test_orphan_variable`](../tests/datamodel/test_model.py) first failed
+- `test_orphan_variable` first failed
   because `Model` rejected `items`. A separate exhaustive check on four
   names compared each possible catalogue and two possible memberships
   with set equality. All 4,096 cases agreed (256 accepted, 3,840 rejected).
 - All 408 cases passed before and after moving `ItemSet`. The new abstract
   tests first failed to import `structure.py`. With only `ABC`, both
   instantiation checks failed. Adding `@abstractmethod` fixed them.
-  [The executable example](../src/jrt/datamodel/structure.py) exercises a
+  The executable example exercises a
   concrete subclass. A separate frozen subclass accepted a valid catalogue,
   rejected an incompatible one and remained usable after rejection.
 - `python tests/architecture.py` places `itemset` at depth 0, `spec` at 1
@@ -335,8 +532,8 @@ complex arrays remain unverified.
 
 **2026-12-18 earlier module invariant review.** All nine classes across
 `registry.py`, `schema.py`, `availability.py` and `model.py` now describe
-their representation invariants in Notes. [Timing tests](../tests/datamodel/test_availability.py)
-check frozen records. [Catalogue tests](../tests/datamodel/test_model.py)
+their representation invariants in Notes. Timing tests
+check frozen records. Catalogue tests
 check read-only mappings and independent query results. Nested metadata
 remains shared. [Hashing tests](../tests/utils/test_hashing.py) check
 caller-owned dictionary order and file content across renames and edits.
@@ -444,9 +641,9 @@ These disabled the callable, validator and name checks, made the rule mapping
 or choices mutable, or changed the success return of either schema interface.
 
 **2026-12-18 invariant review.** Layer 0 and the full suite each passed 162
-tests with no skips. The [registry tests](../tests/utils/test_registry.py)
-now distinguish equal callables from identical ones and check for stale
-aliases after an import retry. The [schema tests](../tests/utils/test_schema.py)
+tests with no skips. The [registration tests](../tests/utils/test_registry.py)
+distinguish equal callables from identical ones. The [discovery tests](../tests/utils/test_registry_discovery.py)
+check for stale aliases after an import retry. The [schema tests](../tests/utils/test_schema.py)
 check rule ownership, frozen fields, error snapshots and preservation of
 nested inputs on success and failure.
 
@@ -474,43 +671,13 @@ built in a temporary copy. Both runs had zero skips. Five of the tests cover
 80 interactive examples in the README, guides and docstrings. Verification
 from a fresh Git clone and on Windows remains pending.
 
-| Kind | What it shows | Where | When it runs |
-|---|---|---|---|
-| unit (tier 1) | a leaf runs and computes what it states, on synthetic data | `tests/<package>/` | owning layer |
-| guarantee | the data model keeps a promise of [Appendix A](datamodel-guide.md#appendix-a-acceptance-criteria-by-module) | [owning module's tests](../tests/datamodel/) | data model layer |
-| layer | Explicit JRT imports form a DAG, follow package directions and keep protected leaves independent. | [layer tests](../tests/test_layers.py) | foundations |
-| documentation | Public docstring, quick start and guide examples produce the expected results. | [documentation tests](../tests/test_documentation.py) | layer used by the examples |
-| registry | each entry builds with fixtures for required arguments and its metadata matches the schema | `tests/test_registries.py` (later) | application registry integration |
-| end to end | the contracts between packages hold (M1) | `tests/test_run.py` (later) | integration checks on a tiny table |
-| tier 2 | results on a small real subset, labelled "not for conclusions" | an experiment folder | before a tier 3 run |
-| tier 3 | reported results | an experiment folder | when a hypothesis is tested |
+</details>
 
-A test that needs an optional dependency starts with `pytest.importorskip`, so the suite runs
-everywhere and says what it skipped (`python -m pytest -rs`).
-
----
-
-## 6. Traps, and the way out of each
-
-| Trap | Way out |
-|---|---|
-| Designing the next three layers on paper | build the first slice and let it correct the design |
-| Coding an answer to an open question | a stub raising `NotImplementedError("open question N")` |
-| A guarantee that will not pass | `xfail` with its reason and question; never weaken the guarantee |
-| Changing two layers in one commit | one leaf per commit, with its tests |
-| A general mechanism for one use | wait for the third real use (views and reshape will share code then) |
-| Polishing figures before anything runs | plotting stops at its first slice until M1 |
-| Reading a passing synthetic test as evidence | tier 1 shows the code runs; conclusions need tier 3 |
-| A dependency slipping in | optional extras, pinned only once approved; tests skip without them |
-| The map going stale | update the status column in the same commit as the leaf |
-
----
-
-## 7. Reference only — what changed in the prototype (2026-12-16)
+### Prototype decisions from 16 December 2026
 
 The table compares the earlier files with the prototype. Use it to identify cases to test in the new build.
 
-| Was | Now |
+| Before the prototype | In the prototype |
 |---|---|
 | registry: an unknown option warned and was dropped | an error with the closest match; every problem at once; `resolve` checks without building and returns the options used |
 | registry: `**kwargs` factories turned checking off | refused unless registered `open=True`; extras recorded |

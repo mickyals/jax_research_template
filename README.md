@@ -12,11 +12,8 @@ description and the choices for each study in its experiment configuration.
 
 **v3 is under development.** You can already validate nested configurations,
 choose functions or classes by name, fingerprint settings and files,
-[check item-set membership](docs/datamodel-guide.md#51-item-sets) and
-[query declared availability](docs/datamodel-guide.md#31-reading-the-model-as-a-catalogue-entry)
-across a catalogue. Whole-model YAML I/O, array checks, the JAX training pipeline
-and experiment runner are planned. To pick up development, start with the
-[current handoff](docs/build-map.md#current-handoff).
+[describe a dataset and read observations by key](docs/guides/datamodel.md).
+Whole-model YAML I/O, the JAX training pipeline and experiment runner are planned.
 
 | What you want to do | Where to work |
 |---|---|
@@ -41,34 +38,33 @@ Changes under `src/` will be available during development.
 python -m pip install -e .
 ```
 
-## Describe a variable without opening a dataset
+## Describe a table and read an item
 
-A frozen `Spec` describes one variable. Give each spec a name in `Model`
-to resolve timing references within the catalogue.
+A table describes what each item represents and which attributes it has.
+You can inspect the declaration before supplying observations.
 
 ```pycon
->>> from jrt.datamodel.spec import Spec
->>> from jrt.datamodel.model import Model
->>> clock = Spec("quantitative", is_anchor=True, available="self")
->>> rain = Spec("quantitative", unit="mm", bounds=[0, None], available="time+60min")
->>> model = Model({"time": clock, "rain": rain})
->>> model.specs["rain"].unit
-'mm'
->>> model.specs["rain"].bounds[0]
-0.0
->>> model.available_at("time")
-['time']
->>> model.available_at("time+1H")
-['time', 'rain']
+>>> from jrt.datamodel import Attribute, Dataset, Table, rows
+>>> people = Table("One person", {
+...     "id": Attribute("categorical", meaning="Person identifier"),
+...     "age": Attribute("quantitative", meaning="Age", unit="years"),
+... }, key=("id",))
+>>> archive = Dataset(availability="static", parts={"people": people})
+>>> people.values
+('age',)
+>>> data = archive.bind(people=rows([{"id": 7, "age": 8}]))
+>>> data.check()
+>>> data["people"].at((7,))
+{'id': 7, 'age': 8}
 
 ```
 
-In this example the measurement becomes known an hour after its timestamp.
-The experiment decides which known variables to use. See the
-[variable guide](docs/datamodel-guide.md#4-describing-one-variable-ten-questions)
-for ranges, labels and timing. You can also pass a dictionary of fields
-for each variable. Include `value_type` in each one. Ordinal values also
-require `order`, and timing anchors require `available`.
+In Jupyter, end a cell with `archive` to inspect the declaration. Use
+`print(archive)` in the terminal or `archive.describe()` for full Markdown.
+The [MNIST example](docs/guides/datamodel.md#inspect-mnist-before-opening-a-file)
+shows how to inspect 785 columns before opening a file.
+The [data model walkthrough](docs/guides/datamodel.md) shows the same
+lookup across layouts, directed links, a wind field and a coastline.
 
 ## Try a custom loss
 
@@ -118,7 +114,7 @@ False
 | Compare loss variants, inspect defaults or build nested components | [Registry guide](docs/guides/registry.md) |
 | Check configuration values and understand errors | [Schema guide](docs/guides/schema.md) |
 | Organise a study and record what changed between runs | [Experiment guide](experiments/README.md) |
-| Check which variables are known at a given time | [Data model guide](docs/datamodel-guide.md#31-reading-the-model-as-a-catalogue-entry) |
+| Describe, bind and check data | [Data model guide](docs/guides/datamodel.md) |
 | Extend JRT and test a change | [Contributing](CONTRIBUTING.md) |
 
 ## Run the tests

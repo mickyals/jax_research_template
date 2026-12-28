@@ -31,7 +31,7 @@ SAME_LAYER_IMPORTS = {
 
 # These leaves must remain present and independent as the library grows.
 INDEPENDENT_LEAVES = {
-    "jrt.datamodel.availability",
+    "jrt.datamodel.attribute",
     "jrt.utils.hashing",
     "jrt.utils.registry",
     "jrt.utils.schema",

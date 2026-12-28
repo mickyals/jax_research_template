@@ -34,7 +34,7 @@ from jrt.utils import registry
 
 def example():
     '''import jrt.ml'''
-    from jrt.datamodel import Model
+    from jrt.datamodel import Dataset
 """
 
     expected = {
@@ -57,7 +57,7 @@ def test_extract_relative_imports():
     # Arrange
     source = """
 from .registry import Registry
-from ..datamodel import Model
+from ..datamodel import Dataset
 """
     package = "jrt.utils"
 
@@ -105,10 +105,10 @@ def test_foundations_can_have_different_depths_in_one_layer(tmp_path):
     sources = {
         "utils/hashing.py": "import hashlib, jrt_extra",
         "maths/stats.py": "from ..utils import hashing as h",
-        "datamodel/__init__.py": "from .model import Model",
-        "datamodel/availability.py": "import fractions",
-        "datamodel/spec.py": "from . import availability\nfrom jrt.maths.stats import mean",
-        "datamodel/model.py": "from .spec import Spec\nfrom jrt.utils import hashing",
+        "datamodel/__init__.py": "from .dataset import Dataset",
+        "datamodel/attribute.py": "import fractions",
+        "datamodel/table.py": "from . import attribute\nfrom jrt.maths.stats import mean",
+        "datamodel/dataset.py": "from .table import Table\nfrom jrt.utils import hashing",
     }
     for relative, source in sources.items():
         path = root / "jrt" / relative
@@ -116,15 +116,15 @@ def test_foundations_can_have_different_depths_in_one_layer(tmp_path):
         path.write_text(source, encoding="utf-8")
 
     graph = read_graph(root)
-    assert graph["jrt.datamodel.spec"] == {"jrt.datamodel.availability", "jrt.maths.stats"}
-    assert graph["jrt.datamodel.model"] == {"jrt.datamodel.spec", "jrt.utils.hashing"}
+    assert graph["jrt.datamodel.table"] == {"jrt.datamodel.attribute", "jrt.maths.stats"}
+    assert graph["jrt.datamodel.dataset"] == {"jrt.datamodel.table", "jrt.utils.hashing"}
     assert not boundary_violations(graph)
     assert dependency_depths(graph) == {
         "jrt.utils.hashing": 0,
-        "jrt.datamodel.availability": 0,
+        "jrt.datamodel.attribute": 0,
         "jrt.maths.stats": 1,
-        "jrt.datamodel.spec": 2,
-        "jrt.datamodel.model": 3,
+        "jrt.datamodel.table": 2,
+        "jrt.datamodel.dataset": 3,
         "jrt.datamodel": 4,
     }
 
@@ -140,12 +140,13 @@ def test_cycle_reports_the_imports_in_reading_order():
     "source, target",
     [
         ("jrt.utils.registry", "jrt.utils.schema"),  # Protected leaf, even within utils.
+        ("jrt.datamodel.attribute", "jrt.datamodel.table"),
         ("jrt.utils.hashing", "jrt.utils.schema"),
         ("jrt.data.pipeline", "jrt.plotting.frame"),
-        ("jrt.ml.model", "jrt.datamodel.spec"),     # Only evaluation sees specs.
+        ("jrt.ml.model", "jrt.datamodel.table"),     # Only evaluation sees tables.
         ("jrt.utils.helper", "jrt.maths.stats"),     # Reversed foundation dependency.
-        ("jrt.maths.stats", "jrt.datamodel.spec"),  # Same layer, wrong direction.
-        ("jrt.datamodel.spec", "jrt.ml.model"),     # Upward dependency.
+        ("jrt.maths.stats", "jrt.datamodel.table"),  # Same layer, wrong direction.
+        ("jrt.datamodel.table", "jrt.ml.model"),     # Upward dependency.
         ("jrt.ml.model", "jrt.data.pipeline"),      # Separate application packages.
         ("jrt.data.pipeline", "jrt.ml.model"),
     ],
@@ -160,7 +161,7 @@ def test_an_acyclic_import_can_still_cross_a_boundary(source, target):
 # ---------------------------------------------------------------------------
 
 def test_evaluation_can_import_the_data_model():
-    graph = {"jrt.ml.evaluation.metrics": {"jrt.datamodel.spec"}, "jrt.datamodel.spec": set()}
+    graph = {"jrt.ml.evaluation.metrics": {"jrt.datamodel.table"}, "jrt.datamodel.table": set()}
     assert boundary_violations(graph) == []
 
 

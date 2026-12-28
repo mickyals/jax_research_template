@@ -1,26 +1,23 @@
-# jrt v3: a research template on the data model (design, for review)
+# JRT v3 design
 
-> **A dataset has a scientific description, multiple possible geometric representations and multiple possible experimental uses.**
+**Describe a dataset once. Change the experiment through configuration.
+Register new research components where they are needed.**
 
-| Responsibility | What it describes | Example |
-|---|---|---|
-| Data model | Variables, units, positions, native structure and availability | Latitude locates each observation in degrees north. |
-| View | How a representation exposes that structure and arranges values in channels | The same observations can form a grid or a set of points with explicit coordinates. |
-| Experiment | Which View to use, what to supply as inputs and what to predict | Latitude can be an input to a neural field or a target in track prediction. |
-
-Changing the View or the experiment alone preserves the source model's scientific
-description and fingerprint. Record those choices with the run (§11).
+Start with [the research workflow](#the-research-workflow), the
+[shared vocabulary](datamodel-guide.md#vocabulary) and the
+[current handoff](build-map.md#current-handoff). The decision table
+records what has been settled. [Open questions](#15-open-questions)
+identify choices that examples and implementation sketches leave open.
 
 Design v3, 2026-12-15. It replaces `jrt-design.md` (v1 and v2, both 2026-12-11).
 This document describes the planned architecture. Check the [build map](build-map.md)
 for current implementation status and the [quick start](../README.md#try-a-custom-loss)
 for a working example. Code blocks below illustrate design choices.
 
-The data model itself (specs, availability, structure, operations) is specified in
-`datamodel-guide.md` (version 1 of jrt's data model). This document says how a codebase is
-organised around it: which package does what, what each one may know, and what passes between
-them. Section 4 is the part to take home: one table per package, one row per leaf, saying what
-to write there and which test shows it works.
+The [data model guide](datamodel-guide.md) describes the researcher's
+inputs and the guarantees to test. This document explains why they belong
+together and what passes between packages. The [build map](build-map.md)
+owns the implementation sequence, verification record and next behaviour.
 
 Each choice carries a status:
 
@@ -36,7 +33,18 @@ December 16 refer to the prototype. The design decisions and open questions carr
 
 | Change | Status |
 |---|---|
-| [Structural declarations](#structural-declarations) use a public abstract `Structure`. Each concrete child validates its named references against read-only mappings. `Graph` defaults to undirected. `Tree` specialises `Graph`. Endpoint and weight declarations are open (question 19). | Decided 2026-12-19 |
+| [Inspect declarations offline](datamodel-guide.md#inspecting-a-declaration). Expanding every MNIST column overwhelms the notebook. Show five attributes per distinct ordered schema and keep the complete Markdown report. Display the declared location and counts when supplied. Only a full check verifies row counts. [Inspection tests](../tests/datamodel/test_inspection.py) | Decided 2026-12-20 |
+| [Research workflow](#the-research-workflow). Supply the dataset description and location once. Configure readings, transformations, models, evaluation and figures. Extend the study with registered components. | Goal reaffirmed 2026-12-19 |
+| Use [attribute, axis, shape, rank and cardinality](datamodel-guide.md#vocabulary) consistently. A column can contain an entire array in each cell. | Decided 2026-12-19 |
+| [Attribute axes](#attribute-axes) belong to `Spec`. Each declared axis has a length. Derive shape and rank for one value, independently of item count. | Decided 2026-12-19, planned |
+| Use `axes` consistently. [Rename `Grid.dims`](#migrating-names-from-the-original-design) separately from introducing attribute axes. | Decided 2026-12-19, planned |
+| [Grid coordinates](#grid-axes-and-coordinates) are optional. Associate an axis with a collection of coordinate names, even for one name. Omit unassociated axes. | Decided 2026-12-19, planned |
+| [Grid axes](#grid-axes-and-coordinates) are ordered and unique within each grid. An axis needs no coordinate variable. | Decided 2026-12-19 |
+| [Where JRT starts](#where-jrt-starts) follows the researcher's initial exploration and preparation. Check this boundary when reviewing new behaviour. | Decided 2026-12-19 |
+| [Named structures](#structural-declarations) share item sets. `Model.structures` defaults to an empty read-only mapping. Custom declarations promise immutability. Views check their own requirements. | Decided 2026-12-19 |
+| [Trees](#trees) are undirected graphs with a connectivity and acyclicity guarantee. The researcher declares the guarantee. Verifying it needs data. | Decided 2026-12-19 |
+| [Stored graphs](#stored-graphs) use an ordered pair of endpoint names. Researchers choose weights. Self-loops and isolated nodes are valid. [Graph tests](../tests/datamodel/test_structure.py) cover declarations and catalogue references. Checking node IDs awaits data access. | Decided 2026-12-19 |
+| [Structural declarations](#structural-declarations) use a public abstract `Structure`. Each concrete child validates its named references against read-only mappings. `Graph` defaults to undirected. `Tree` specialises `Graph` (question 19). | Decided 2026-12-19 |
 | Source models describe intrinsic relationships. Record generated connectivity on the derived model. Experiments choose geometric priors. Reporting symmetries and assigning the edge-building step remain open (questions 5 and 16). | Decided 2026-12-19 |
 | [Item sets](datamodel-guide.md#51-item-sets) hold names. `Model` owns the spec and optional item-set mappings. Whenever item sets are declared, their union must cover exactly the catalogue ([tests](../tests/datamodel/test_model.py)). | Decided 2026-12-19 |
 | [Variable declarations](datamodel-guide.md#4-describing-one-variable-ten-questions) separate value type from item identity and geometry. Remove `StructuralRole`. Only `value_type` may be positional, so an old role cannot silently become a unit ([tests](../tests/datamodel/test_spec.py)). | Decided 2026-12-19 |
@@ -127,34 +135,70 @@ December 16 refer to the prototype. The design decisions and open questions carr
 
 ## 1. Purpose and scope
 
-jrt is the user's research template: reusable model parts, training, data handling, figures,
-and one folder per experiment.
+JRT is a JAX research template and an installable Python library. Its
+first users work in geoscience, computer science and astrophysics. The
+researcher should be able to implement, inspect and compare techniques
+without rebuilding the infrastructure for each study.
 
-**Decided** (the user, 2026-12-16): jrt is a template, a starting research environment for
-whoever needs one: first the user's geoscience work, then the user's CS and astrophysics lab,
-which works in JAX. People copy it and change it as they need. Its code can also be installed
-and imported as a package; the two overlap. It grew out of lightning-hydra-template, which the
-user first met two years ago and found to need a big learning curve and possibly to be bloated;
-PyTorch and Lightning were never options, since the lab uses JAX.
+### The research workflow
 
-v3 rebuilds it around the data model so that:
+Most dataset-specific work should go into describing the source and
+telling JRT where to find it. A researcher can write the description by
+hand or generate it with an external parser. For a supported source,
+the same description and data location should serve a new experiment
+without another dataset class or dataloader.
 
-- every dataset travels with its model (what each variable is, its unit, when it is available,
-  how the items relate), and code reads those answers instead of assuming them;
-- operations, views, loaders, splits, normalisation, figures and metrics are written once, and
-  are correct for any dataset that has a model;
-- an experiment, from an SVD to a deep network, is a config: a dataset specification, an
-  algorithm (model, cost, procedure), its evaluation and its figures;
-- each package receives only what it needs. In the user's words (2026-12-15): each package knows
-  what it needs and what it does not.
+```text
+dataset description + location       model and experiment settings
+              |                                    |
+              +----------- check together ---------+
+                                |
+                  inspect a sample and a batch
+                                |
+                 fit, monitor validation and log
+                                |
+                evaluate on the held-out test set
+                                |
+                 inspect predictions and examples
+```
 
-Geospatial problems come first (gridded fields, tracks, meshes, stations), but nothing in the
-core is geospatial: geography lives in specs (units, periods, grid metrics) and in
-`geoscience/`.
+| Researcher's question | Who supplies the answer? |
+|---|---|
+| What does one observation contain? | The catalogue describes attributes, item identity and declared relationships. The reader resolves the physical layout. |
+| Which observations form a sample? | The chosen reading selects items or groups them, subject to the split and timing constraints. |
+| How should a model see them? | A View arranges values. The experiment chooses input channels, targets, transformations and augmentation. |
+| What should be fitted and how? | The experiment chooses model, cost and procedure. A new layer or architecture can start in the study and enter through a [registry](#10-registry-and-configs). |
+| What did the run produce? | The logger records settings, metrics, selected training figures and failures. Evaluation pairs predictions with their source items for inspection. |
 
-Out of scope (**Decided** 2026-12-11): vocabulary profiles such as CF and STAC (someone else's
-work; the data model leaves room for them), a physical layout for stores, and any particular
-dataset. jrt prescribes none of them.
+For example, the [same image](datamodel-guide.md#one-image-and-its-label)
+could supply a flat vector to an MLP, a spatial array to a CNN or
+positions and values to an implicit model. The original measurements
+and their meaning stay fixed. Record each reading in the [run record](#11-run-records).
+Changing both representation and architecture exercises compatibility.
+A controlled comparison needs a single deliberate change.
+
+The [checks on reuse](build-map.md#checks-on-reuse) are proposed ways
+to test this goal. The ability to describe variables alone does not
+establish that a shared loader can serve these workflows.
+
+Geography belongs in declarations and `geoscience/`. JRT leaves the
+choice of dataset, physical store format and external vocabulary profiles
+such as CF and STAC to the researcher.
+
+### Where JRT starts
+
+Researchers explore and prepare the source with their own tools. JRT starts
+when they can describe what the variables mean, which items they identify
+and which relationships they want to assert. They can start with specs
+alone and add item sets and relationships as needed.
+
+During review, ask **who supplied the scientific assumption?** If a change
+would infer a relationship from column names, choose a neighbourhood or
+silently repair data to make a declaration hold, flag it for discussion.
+For example, report a broken endpoint with its location when checking
+loaded data. Dropping the link or inventing a node would change the sample.
+Researchers can explicitly choose a transformation and record its provenance.
+Exploration can continue after a model exists.
 
 The user's research commandments and engineering principles apply throughout; where this design
 puts one of them into code, the section says so.
@@ -339,9 +383,9 @@ src/jrt/
 ├── data/                     layer 2, JAX only in pipeline.py
 │   ├── module.py             DataModule: the interface and orchestrator for the data
 │   ├── stores/               the store contract; memory, zarr, netCDF, parquet
-│   ├── views/                reshapes: identity, points, tokenise, patches, frames,
+│   ├── views/                arrange selected values: identity, points, tokenise, patches, frames,
 │   │                         channels, flatten; graph (question 16)
-│   ├── items/                what item i is: row, window, group, frame, patch, subgraph
+│   ├── items/                select a sample: row, window, group, frame, patch, subgraph
 │   ├── transforms/           normalise (augment/ later)
 │   ├── fitted/               stats, class_weights, svd
 │   ├── splits.py             groups whole, time gaps, event labels at boundaries
@@ -418,7 +462,7 @@ with its shape (commandments, mathematical work).
 | `linalg.py` | the algebra of orthonormal bases | `sign_rule(Vt)`; `project(x, Vt, mean)`; `reconstruct(z, Vt, mean)`; `captured_share(a, r, axis)`; `principal_angles(A, B)` | known modes recovered; a vector in the span has captured share 1; angles between a basis and itself are 0 | `decompose.py` |
 | (`spectral.py`) | Fourier transforms and spectral tools | Open (question 15): nothing is written until it is decided | Open | new (my addition) |
 | `stats.py` | reductions that respect NaN, circularity and weights | `circular_mean(x, period, axis)`, `circular_std`; `weighted_mean(x, w, axis)`; `Moments` with `update` and `merge` | the circular mean of 350 and 10 degrees is 0; merging two `Moments` equals one pass over both | the math inside `StatsAccumulator` |
-| `sampling/box.py` | a region to sample | frozen `Box(names, lo, hi, period, units, measure, latitude)`, `measure` being `uniform` or `area` (`latitude` names the latitude dimension the area measure needs: a rebuild choice, to confirm); `width` with wrap; validation (no jax) | `(170, -170)` with period 360 has width 20; a box without a measure is refused | the bounds tuples of `spatial.py` |
+| `sampling/box.py` | a region to sample | frozen `Box(names, lo, hi, period, units, measure, latitude)`, `measure` being `uniform` or `area` (`latitude` names the latitude axis the area measure needs: a rebuild choice, to confirm); `width` with wrap; validation (no jax) | `(170, -170)` with period 360 has width 20; a box without a measure is refused | the bounds tuples of `spatial.py` |
 | `sampling/domain.py` | points in a Box | `draw(key, box, n, method="uniform")` -> `(n, d)` in the Box's order and units; area measure via arcsin on latitude; periodic wrap; `method="lhs"` runs scipy on the host and is not jittable | the six `spatial.py` samplers are reproduced; area draws match area shares; draws stay inside the Box | `spatial.py`: six functions become one |
 | `sampling/mcmc.py` | points in space-time by Markov chain Monte Carlo | port your current MCMC code as it is, free of the data model; which density it draws from is open question 12 | a chain on a standard normal recovers its mean and variance | your MCMC code (not read here) |
 | `sampling/langevin.py` | points in space-time by Langevin dynamics | port your current Langevin code; same rules | the same test | your Langevin code (not read here) |
@@ -504,6 +548,44 @@ For a clock called `time`, use `time+1H`. The resolver checks names and
 permissions across the catalogue. Question 20 covers how to relate an
 anchor in one item set to an observation in another.
 
+#### Attribute axes
+
+**Decided 2026-12-19, ahead of implementation.** An attribute is a
+column, and one cell may contain an array. Its [specification](datamodel-guide.md#vocabulary)
+describes one value. A plotter needs to distinguish height from width
+even if the items have no declared relationships. Putting this fact
+only on `Grid` would require a topology to describe a single image.
+
+```text
+one image      height 24 -> width 32 -> channel 3
+               shape (24, 32, 3)          rank 3
+one label      no internal axes
+               scalar shape ()            rank 0
+```
+
+Declare the axes in logical order with a length for each. Shape follows
+the lengths, rank counts the axes. A shape supplied independently could
+contradict the declaration. The [10,000-item example](datamodel-guide.md#one-image-and-its-label)
+shows why the collection's cardinality belongs outside that calculation.
+
+| Where a fact is known | What can be checked |
+|---|---|
+| `Spec` alone | Read the ordered axes, shape and rank without data. The declaration remains frozen when the caller changes its original inputs. |
+| `Model` construction | Specs supplied directly or as field mappings describe the same values. Item membership and structural references resolve in context. |
+| `Loaded` with data (planned) | Resolve storage axes and indices, then compare the observed value with the declared shape. A transposed file may still describe the same image. |
+| A sample or batch (planned) | A View can flatten the image. Batching adds a count of selected examples. Preserve the source declaration through both changes. |
+
+Changing the declared order of equal-length axes can change the meaning
+without changing the shape. The [generic fingerprint](../tests/utils/test_hashing.py)
+ignores mapping key order. Preserve logical axis order through export,
+round trips and scientific identity (A3, A19). Repacking storage alone
+preserves that identity. See [the layout example](datamodel-guide.md#32-finding-a-variable-in-the-data).
+
+The first test covers only the ordered shape (A20). The concrete
+interface, scalar spelling, validation details and representation of
+variable-length observations remain for review (§15, questions 21–24).
+Existing `Spec` declarations still work as documented today.
+
 #### Structural declarations
 
 In a vertical profile, height can identify a sample. In a station list,
@@ -519,53 +601,122 @@ and every spec must occur in at least one item set. A name can occur in
 multiple sets. The physical layout and the correspondence between rows
 need their own descriptions.
 
-One item set can participate in several relations. For example, stations
-can have both coordinates and network connections. The [abstract
-parent](../src/jrt/datamodel/structure.py) lets researchers add new kinds
-without putting a branch for every kind in `Model`. The intended flow is
+One item set can participate in several relations. `Model.structures`
+defaults to an empty mapping, including when item sets are omitted.
+Each named structure requires declared item sets. A model snapshots the
+mapping in declaration order and shares the objects. Built-in declarations
+are frozen. Authors of custom [structures](../src/jrt/datamodel/structure.py)
+are responsible for keeping their declarations immutable.
 
 ```text
 construct child             -> check local declaration
 Model checks specs + items  -> child.validate(specs, items)
-Loaded checks values        -> verify actual links and other data constraints
+Loaded checks (planned)     -> verify actual links and other data constraints
 ```
 
-Only the first two steps can run without data. Today the caller invokes
-`validate` directly. The planned `Model` integration will own the named
-structures and invoke each validator. A child keeps logical names and
-uses the supplied mappings during validation. Constraints spanning
-several declarations belong with the model.
+Only the first two steps can run without data. The model calls each
+validator with the same read-only catalogue and item sets. A child keeps
+logical names and uses the supplied mappings only during validation.
+Replacing item sets rechecks the relationships and leaves the original
+model intact. Constraints spanning several declarations belong with the model.
 
-The first planned child, `Graph`, describes stored links between nodes.
-Its `directed` flag defaults to `False`. A link key can be a single
-`split_id` even when two other columns identify the endpoints. Validate
-the names against the link item set before opening data. Whether every
-endpoint value identifies an actual node needs data. `Tree(Graph)` adds
-the stronger tree constraints without complicating every graph. See
-[question 19](#15-open-questions) before choosing endpoint syntax.
+##### Grid axes and coordinates
 
-Keep the source description stable when someone builds a four- or
-eight-neighbour graph from an image. Record the choice and resulting
-connectivity in the derived description with provenance. A field describes samples
+The current [`Grid(items, dims)`](../src/jrt/datamodel/structure.py)
+names an item set and one or more distinct axes. Each axis has an ordered
+index. The frozen tuple preserves logical order independently of storage
+and traversal. The [pixel test](../tests/datamodel/test_structure.py)
+requires no coordinate variables. The public [rename to `axes`](#migrating-names-from-the-original-design)
+is pending.
+
+An image attribute can have height, width and channel axes. A grid of
+pixels can relate rows and columns. Naming a channel axis does not
+make channels neighbours in space. A grid may also describe time or
+another domain. How a grid refers to axes within an attribute is open
+(question 23). Avoid copying lengths into two declarations by assumption.
+
+**Planned, after the attribute review.** The researcher starts from
+an axis and lists its associated coordinates. Omit an axis to leave it
+indexed without a coordinate. Use a collection even for one name.
+
+```text
+grid axes        (time, y, x)          (y, x)          (y, x)
+declarations     time -> timestamp     y -> latitude   y -> latitude, longitude
+                                       x -> longitude  x -> latitude, longitude
+```
+
+These are three independent examples. In the first, `y` and `x` have no
+coordinate declarations. In the last, latitude and longitude both use
+both axes. The spelling of a variable alone establishes no dependency.
+
+`Grid` can check an axis reference locally. During `Model` construction
+its validator can check that each coordinate belongs to the grid item
+set's key or additional variables (A9). Values and observed lengths
+await `Loaded`. The experiment chooses channel order independently of
+the coordinate declaration.
+
+##### Stored graphs
+
+The researcher decides what each node and link represents. In the
+[wave genealogy](datamodel-guide.md#84-a-network), a link records one
+parent–child relationship. A single split may therefore yield two links.
+When `split_id` uniquely identifies a link row, it can serve as the key
+on its own. It still cannot tell us which waves the link connects.
+
+`Graph` names the node and link item sets and keeps both endpoint names
+together in `endpoints`. Separate `source` and `target` fields would suggest
+an orientation even for undirected links. The default is `directed=False`.
+For directed links the first endpoint is the source and the second is the
+target. A graph can have self-loops. Using the same name twice makes every
+link a loop. Two different names can also hold the same node ID in a row.
+
+JRT checks the declaration at three stages.
+
+| Stage | Guarantee |
+|---|---|
+| Construction | The frozen graph owns an ordered pair of names and a boolean direction. It holds no rows or adjacency matrix. |
+| `Graph.validate` | Both item sets exist. Each endpoint belongs to the link key or additional variables. A name elsewhere in the catalogue is insufficient. |
+| `Loaded` (planned) | Let `V` be the set of node IDs and `U` the union of the IDs in the two endpoint columns. Require `U ⊆ V`. IDs in `U − V` are broken references. IDs in `V − U` are isolated nodes and are valid. |
+
+Store measurements such as distance or traffic volume as ordinary link
+variables with their own specs. Different analyses can use different
+variables as weights or derive new ones. `Graph` has no weight field or
+implicit weighting rule. Stronger structural constraints belong to
+specialisations such as [`Tree`](#trees).
+
+If a researcher explicitly generates links from a neighbourhood rule,
+record the rule and resulting connectivity in the derived description
+with provenance. A field describes samples
 on a domain. Its support and reconstruction are separate from connectivity.
 Domain geometry can suggest priors, including approximate ones. Experiments
 choose which to impose and test how well they describe the process
 ([guide §5.4](datamodel-guide.md#54-readings-and-symmetries)).
 
+##### Trees
+
+`Tree(Graph)` declares a connected, acyclic undirected graph. It uses
+the same node set, link set and endpoints as `Graph`. It rejects
+`directed=True` at construction. The declaration specifies no root.
+For a finite tree with `n >= 1` nodes there are `n - 1` links. A triangle
+and an isolated vertex also have three links on four nodes, so counting
+alone cannot verify the claim. A single vertex with zero links is valid.
+Checking connectivity and cycles, including self-loops, needs actual data.
+If a future traversal needs a root, its caller can select one.
+
 #### Data model leaves
 
 [Appendix A of the guide](datamodel-guide.md#appendix-a-acceptance-criteria-by-module)
-lists the guarantees and their tests. The Test column refers to them as A1 to A19.
+lists the guarantees and their tests. The Test column refers to them as A1 to A20.
 
 | Leaf | Responsibility | Write | Test | From |
 |---|---|---|---|---|
 | `availability.py` | Parse `available` and manipulate compatible offsets independently of any dataset | `parse_available`, `str(availability)`, `shift_available`, `is_available_by`, `Footprint(lo, hi)` (guide Q7) | Preserve the anchor and step count, compare equivalent durations, and keep steps separate from elapsed time. A11 follows with calendar support. | `datamodel.py` 43-143 |
-| `spec.py` | one variable | Frozen `Spec` with value type, unit, dtype family, ranges, categories, order, period, colour scale, numerical anchors, availability, missingness and descriptive metadata (guide §4). `to_dict()` exports plain fields. Calendar support is deferred. | A2, A14 dtype family. `Loaded` checks the modulus. | `datamodel.py` `Spec` |
+| `spec.py` | one variable | Frozen `Spec` with [ordered attribute axes](#attribute-axes) (planned), value type, unit, dtype family, ranges, categories, order, period, colour scale, numerical anchors, availability, missingness and descriptive metadata (guide §4). `to_dict()` exports plain fields. Calendar support is deferred. | A2, A14 dtype family, A20 shape and rank. `Loaded` checks the modulus. | `datamodel.py` `Spec` |
 | `itemset.py` | item identity and membership | Frozen `ItemSet` with ordered keys and additional variables, and their combined membership | A1 | `datamodel.py` |
-| `structure.py` | relations among items | Abstract `Structure`. Planned children are `Graph` with subclass `Tree`, `Grid`, `Mesh`, `Geometry` and `Membership`. Grid `origin` is proposed. Preserve `0` on export. | A1, A3, A9, A10 | `datamodel.py` |
+| `structure.py` | relations among items | Abstract `Structure`, `Graph`, `Tree(Graph)` and [`Grid`](#grid-axes-and-coordinates). Planned classes include `Mesh`, `Geometry` and `Membership`. Grid `origin` is proposed. Preserve `0` on export. | A1, A3, A9, A10 | `datamodel.py` |
 | `field.py` (proposed) | sampled quantities | `Support`, `Reconstruction` and `Field` over a declared sampling topology | A1, A3, A12, A13 with `Model` | `datamodel.py` |
 | `model.py` | the frozen catalogue entry and its checks | `Model`, `readings()`, `domain_symmetries()`, `available(var)`, `available_at(at)`, `availability_table(at)`, `with_specs`, `evolve` | A1, A7, A9, A13 and the fixed-duration preview in guide §3.1. The monthly preview awaits calendar support. | `datamodel.py` |
-| `loaded.py` | pair the model with open data and resolve logical names | `Loaded`, `has`, `values`, `names`, `n_items`, `check(full=False)` with sampling for lazy data | A5, A6, A14 and the packed and named arrays of guide §3.2 | `datamodel.py` |
+| `loaded.py` | pair the model with open data and resolve logical names | `Loaded`, `has`, `values`, `names`, `n_items`, `check(full=False)` with sampling for lazy data | A5, A6, A14 and the per-item shapes of packed and named arrays in guide §3.2 | `datamodel.py` |
 | `units.py` | the one home of units | `parse`, `compatible`, `convert`, `delta_unit`, `label` (mathtext); hides the parser choice (Open 1) | A18 | `facet_grid.py` |
 | `io.py` | models in and out of text | `from_dict`, `from_yaml` (`yaml.safe_load`), `to_dict`, `to_yaml` (utf-8); reads `datamodel: 1`, refuses precursors' files (`schema_version`) with a pointer to section 12; `fingerprint()` of the description | A3, A4, A8, A19 | `datamodel.py` |
 | `ops/select.py` | fewer items, unchanged scientific meaning and a recorded selection | `select(loaded, selector)`, `isel`, `where`; ranges wrap with `period`; a whole period selects everything | A16 | `facet_grid.select`, `_mask` |
@@ -606,7 +757,7 @@ wireframe), **marks** (what fills a cell), **camera** (how a cell is seen).
 | `module.py` | the interface and orchestrator for the data | `DataModule`, Lightning style: a lazy `__init__` that stores names only (the config check reads data models alone); `setup(stage)` opens stores, checks fingerprints, builds the reading and the splits, fits statistics on train, builds the pipelines and the `Box`; `train_dataloader()`, `val_dataloader()`, `test_dataloader()`, `predict_dataloader()` (Grain iterators); `state_dict()`, `load_state_dict()` (iterator state, fitted statistics); `teardown()`; `transfer_batch_to_device()` (delegates device transfer to `pipeline.py`); plus `arrays(split)`, `shapes()`, `box()`, `record()` | `setup` on a synthetic dataset gives loaders whose batches match `shapes()`; constructing one reads no data | jrt `datasets/` DataModule, reworked |
 | `stores/` | read stored datasets | `Store` protocol: `model()`, `layout()`, `read(key)`, `fingerprint()` (section 7.1); readers `memory` (tests), `zarr`, `netcdf`, `parquet`; a full `check()` when a store is built | the memory and zarr stores give the same item for the same key; a store that fails its full check is not written | cyclone_jax's volume store (superseded) |
 | `views/` | reshape the source, never change a value | `View` protocol (Proposed: built on `ops/reshape.py`): `accepts(src)` (form, topology, required axes), `model(src) -> Model` (checked before data is read), `apply(item) -> item`; `identity`, `points`, `tokenise`, `patches`, `frames`, `channels`, `flatten`, and `graph` (question 16), each declaring what its output keeps, gains and loses; `VIEWS` registry | each view's output model passes `check()`; a source type a view does not accept is refused at check time; `flatten` and `points` invert exactly | new |
-| `items/` | what item `i` is | `ITEMS` registry: `row`, `window`, `group`, `frame`, `patch`, `subgraph`; each declares `topologies`, `ragged`; `index(loaded, split)`, `read(store, key)` | an item kind is refused on a model without its topology; a ragged kind requires `pad_to` | new |
+| `items/` | select the source items for one sample | `ITEMS` registry: `row`, `window`, `group`, `frame`, `patch`, `subgraph`; each declares `topologies`, `ragged`; `index(loaded, split)`, `read(store, key)` | an item kind is refused on a model without its topology; a ragged kind requires `pad_to` | new |
 | `transforms/` | values changed for a model | `normalise`, its method chosen per variable by the config: `unit`, `sym`, `stndrd`, `none`; reads `data_range` and `data_anchor`; returns specs with unit `1`. Periodic variables are not normalised this way: they get their own treatment (open question 9). `augment/` later | `data_range` maps onto each method's interval; specs come back with unit `1` | `utils/normalise.py` |
 | `fitted/` | numbers fitted on train | `Fitted` protocol: `fit(train) -> result` with the train split's fingerprint and availability; `stats.py`, `class_weights.py`, `svd.py` | a fit records the split's fingerprint; a fitted statistic is refused on a group split over interleaved years | `StatsAccumulator`, `datasets/class_weights.py`, `decompose.py` |
 | `splits.py` | which items go where | groups kept whole; time splits with a gap derived from footprints; the event-label boundary report; a fingerprint per index | no group in two splits; a gap shorter than the footprints is refused; the report counts the boundary items | `datasets/splitting.py` |
@@ -708,7 +859,7 @@ anything else is local.
 | `Model` | `datamodel/` | catalogue, config checks and callers handling datasets | frozen description with optional physical mapping, usable before data access |
 | `Loaded` | `datamodel/` | callers handling values | the model paired with open data, accessed by logical name |
 | `Store` | `data/stores/` | `data/items/`, `data/fitted/` | model, layout, `read(key)`, fingerprint |
-| item | `data/items/` | `data/views/`, `data/transforms/` | `{variable: array}` for one key |
+| sample | `data/items/` | `data/views/`, `data/transforms/` | Named values selected for one [learning example](#73-source-items-and-learning-samples), possibly from several source items |
 | batch | `data/module.py` (through `pipeline.py`) | `ml/procedures/`, through `run/` | `{X, y, meta}`, by role; padded with a mask when ragged |
 | build arguments | `DataModule.shapes()`, passed on by `run/` | `ml/models/` | input shape and output shape (channels, grid size, number of classes or output channels), grid edges, a `Box` |
 | `Box` | `DataModule.box()` (from `virtual_points.py`) | `ml/costs/residuals.py`, through `run/` | names, bounds, periods, units, measure |
@@ -725,8 +876,9 @@ anything else is local.
 
 ## 6. One run, end to end
 
-**Decided** (2026-12-11): a config is validated completely before anything is built, and
-checking builds nothing. **Decided** (2026-12-11): configs can be read and changed from Jupyter.
+**Decided** (2026-12-11). Check every constraint available from the
+configuration and catalogue before building components. Checking
+declarations builds nothing. **Decided** (2026-12-11): configs can be read and changed from Jupyter.
 
 ```
 config.yaml
@@ -734,7 +886,7 @@ config.yaml
    ├─ 1. check the config: shape, every key, registry options        builds nothing
    ├─ 2. check it against the data models and itself: variables       builds nothing;
    │     exist, units compatible, inputs available at t, the item      model YAMLs and
-   │     kind fits a topology, the view's output model checks; model,  registry metadata
+   │     kind fits the source, the view's output model checks; model,  registry metadata
    │     cost, procedure and metrics fit together (8.2)                only
    ├─ 3. build data: DataModule.setup("fit"): open stores, check       reads data
    │     fingerprints, build splits, fit statistics on train, build
@@ -748,8 +900,10 @@ config.yaml
    └─    close the record: finished, failed (with the error) or stopped
 ```
 
-Validate every fact available before step 5. Category counts that require
-observations, physical compatibility and array shapes may need setup in step 3.
+Step 2 can inspect [declared attribute shapes](#attribute-axes) and
+reject a reading that needs a missing axis. Step 3 checks actual shapes,
+layout and any category counts that require observations. Complete
+these checks before starting the logger.
 Record failures before the logger starts in the study's failed-run log. A later
 failure closes the run record as failed. The notebook sketch uses the immutable
 configuration proposal (question 6).
@@ -821,75 +975,82 @@ dask (it would start a thread pool in every Grain worker).
 
 ### 7.2 Views
 
-An operation can use a declared anchor to derive a coordinate such as
-time relative to cyclone genesis. The resulting coordinate depends on
-both timestamps and can only be known once both inputs are known. A View
-may select the derived coordinate while the original event remains an
-attribute with its original availability (guide §6.1).
+**Decided 2026-12-15.** A View arranges existing values. The experiment
+chooses how a model sees them. Moving or merging axes and appending
+available coordinates preserve measurements. Interpolation, a Fourier
+transform or deriving time relative to cyclone genesis changes values
+and needs its own operation, specification and provenance. A relative
+time depends on both timestamps, including their availability.
 
-The storage mapping locates a variable. The experiment chooses which variables and
-positions supply each tensor channel and in what order (guide §6.1). Reordering the
-stored variables while updating the mapping must preserve the configured channel order.
+A reader resolves stored positions before the View chooses channel order.
+Swapping two stored indices and updating the mapping must leave configured
+channels unchanged. A lossless View records how to recover the source
+layout. For example, the inverse of flattening needs axis names and order
+as well as lengths. Retain units, support and any prior normalisation.
+An image of cell means still contains cell means when presented as points.
 
-**Decided** (the user, 2026-12-15): data can be viewed in multiple ways, and different views hold
-different properties, symmetries and limitations. A grid read as an image opens convolution; read
-as individual positions in space, each carrying its pixel values, it opens implicit models; a
-video read as a sequence, each frame's pixels laid out as channels, opens sequence models.
+**Proposed implementation.** Use `datamodel/ops/reshape.py` to share
+transpose, stack and flatten. Check the declared form, required axes and
+structures before reading data. A View can then expose a derived model
+and apply its arrangement to each selected sample. Cache expensive
+results only when the dataset author chooses to. The entries below are
+examples for review.
 
-**Decided** (the user, 2026-12-15): a view is a way of ordering the axes of a data source, a
-reshape of a sort. It merges, splits or moves axes, or appends coordinates as values, and never
-changes a value; even patches are a reshape, H and W split into H/h and W/w. Frames are
-(T, H, W, C). Channels gather attributes along one axis, and an attribute may be a combination or
-processing of others defined in the data model: an operation derives it, with its derived spec,
-and the channels view only places it on the axis. Not every view is possible for every source type, so each view declares the source types it accepts
-(form, topology, required axes), and the configuration check refuses any other pair before data
-is read. A step that changes values (a Fourier transform, an interpolation onto a grid, a shift
-into absolute coordinates) is not a view: `fft`, `rasterise` and `to_absolute` were additions and
-are removed. Where spectral transforms and decompositions belong is open question 15.
+| Reading | What is already selected | Arrangement and consequence |
+|---|---|---|
+| Image | One image or frame with a spatial grid | Keep height, width and channels for a CNN. The grid declaration determines periodicity. |
+| Flatten | One fixed-shape image | Put all values in one row for an MLP or SVD. The vector alone hides neighbourhoods. |
+| Points | Pixels and two chosen coordinates per pixel | Put positions beside values for an implicit model. Querying between observations needs an explicit modelling or reconstruction choice. |
+| Patches | One image and patch extents that divide it | Split the spatial axes into patch indices and within-patch positions for attention. |
+| Frames | A window of frames | Preserve time, height, width and channel axes for a video model. |
+| Tokenise | The same window | Flatten each frame separately for attention across time. |
+| Channels | Compatible stored or derived attributes | Gather them in experiment order. Scaling each quantity remains a separate choice. |
 
-**Proposed:** views are written as shape mappings over `datamodel/ops/reshape.py` (transpose,
-stack, flatten), so a view and an operation share one implementation; a view adds only its
-`accepts` check and its settings. Each view declares what its output keeps, gains and loses, so a
-config can see what an architecture may assume about it. With axes as the definition, these follow from the axes:
-merging the spatial axes loses the neighbourhood; keeping H and W apart keeps convolution open.
-The table is my reading of each view, for review.
+The [guide example](datamodel-guide.md#61-views) gives concrete shapes.
+Building graph edges from a neighbourhood rule creates a relationship.
+Where to generate those edges remains question 16.
 
-| View | As a reshape | Accepts | Keeps or gains | Loses | Choice it needs | Opens |
-|---|---|---|---|---|---|---|
-| identity | (lat, lon, var) → (H, W, C) | a regular grid at one resolution | neighbourhood; translation along uniform dims; periodicity | nothing | none | convolutional networks |
-| points | (H, W, C) → (H·W, coordinates + C): spatial axes merged, coordinates appended as values | anything with coordinates: a grid, a mesh | explicit coordinates, so any resolution can be queried; permutation of points | the implicit neighbourhood; a cell mean read as a point value smooths the field (support) | none, or a sampling rate | implicit networks, neural operators, set models |
-| tokenise | (T, H, W, C) → (T, H·W·C), pixels as channels | `frames`, or a grid with a time axis | order in time | spatial neighbourhood inside a frame; translation in space | which attributes; frame order | sequence models over time |
-| patches | (H, W, C) → (H/h · W/w, h·w·C) | a regular grid whose H and W divide by h and w | neighbourhood inside a patch; permutation of tokens, order restored by a positional encoding | translation below the patch size | patch size h, w | transformers |
-| frames | T consecutive grids → (T, H, W, C) | a grid with a time axis | causal order inside a window | anything beyond the window | length T, stride | sequence and video models |
-| channels | attributes → the C axis of (H, W, C) | attributes on one grid, stored or derived in the data model | each attribute's spatial structure | separate units (scaled first) | which attributes | anything taking (H, W, C) |
-| flatten | (H, W, C) → (H·W·C) | any fixed-shape array | every value; invertible | neighbourhood and every spatial symmetry | dimension order | SVD, linear models |
-| graph | nodes as `points`, (H·W, C); edges from a neighbourhood rule, which no reshape gives (question 16) | a grid or a mesh | neighbourhood as edges; permutation of nodes | the grid's regular stencil | neighbourhood rule, edge features | message passing |
+### 7.3 Source items and learning samples
 
-- **Decided** (2026-12-11): channels are a view; grid -> points and grid -> graph are wanted.
-- Views are lazy by default (per item, as `.map` steps). A view is cached as its own store only
-  when its choice is expensive; whether and how is the dataset author's choice.
-- A view's `model(src)` runs at check time (step 2), so a view given a source type it does not
-  accept, or one that would mix incompatible units or drop a support the model needs, fails
-  before data is read.
-- `flatten` records each channel's unit and any normalisation in provenance: the order of SVD
-  modes depends on how channels are scaled (Pa against hPa reorders them).
+A source item belongs to an item set. The experiment selects or combines
+items into a learning sample. The [vocabulary](datamodel-guide.md#vocabulary)
+uses these names to keep the two levels visible even where the planned
+`ITEMS` registry calls a sample kind an item.
 
-### 7.3 Items: topologies decide what item `i` is
+```text
+source items             one selected sample          possible View
+images and labels   ->   one image and its label  ->   flat vector + label
+video frames        ->   eight chosen frames      ->   eight tokens
+station readings    ->   observations for a fix   ->   positions and values
+```
 
-Grain never needs to know about topologies. The topology and the reading the config chooses
-decide one thing, what item `i` is; everything after that is generic.
+Choosing which eight frames belong together determines which observations
+the model receives. A View applied to one frame cannot supply the other
+seven. Similarly, selecting one patch and rearranging every pixel into
+patches are different requests. These examples distinguish the decisions
+without fixing an implementation for windows and patches.
 
-| Topology (reading) | Item | Index keys | Item shape | Ragged |
-|---|---|---|---|---|
-| none (table) | a row | the key | `{var: scalar}` | no |
-| membership, ordered | a row (split by group), a window of L steps, a whole group | (group, start) | (L, ...), variable | group: yes |
-| grid field | a frame at one time; a patch | time (+ origin) | (H, W, C) | no |
-| grid with origin | a frame; a window of frames | (track, time) | (H, W, C), (T, H, W, C) | no |
-| geometry (points) | a set of points | sample | (N, coordinates + C) | yes |
-| graph, mesh | the graph at one time; a k-hop subgraph | time; (time, node) | nodes (N, C), edges (E, 2) | yes |
+| Reading | What identifies a sample | What can vary |
+|---|---|---|
+| Table row | Row key | Attribute values |
+| Ordered group or window | Group and, for a window, start | Group length |
+| Grid frame or patch | Time and any patch origin | Selected region |
+| Object-following frames | Track and time | Window and position |
+| Point cloud | Observation group | Number of points |
+| Graph or subgraph | Graph identifier and any chosen node | Node and edge counts |
 
-Each entry of `ITEMS` declares the topologies it reads and whether it is ragged; the registry
-refuses an item kind the dataset's model has no topology for.
+A supervised sample with one target needs an explicit correspondence.
+For example, several weekly observations can form one sample with a
+monthly target. The researcher supplies the week-to-month grouping
+and how to handle a week across a boundary. Keeping the sequence and
+computing its mean give different inputs. Equal array lengths alone
+cannot establish a pairing.
+
+The sample reader declares which structures it uses and whether sample
+lengths vary. Check compatibility before opening the store where the
+catalogue permits it. Grain receives the resulting examples. A configured
+padding length and mask concern a batch. They cannot establish the
+original shape of a variable-length observation (question 24).
 
 ### 7.4 The pipeline (Grain)
 
@@ -965,7 +1126,7 @@ Field.domain + config (bounds, measure) ──data/virtual_points.box()──►
 - What the `Box` fixes in `spatial.py`: one output convention (an `(n, d)` array in the Box's
   order and units, replacing `(lons, lats)` in degrees against `(lat, lon)` in radians); boxes
   across the antimeridian (not handled today); area-uniform LHS (the latitude column mapped
-  through arcsin after the draw keeps the strata); any number of dimensions.
+  through arcsin after the draw keeps the strata); any number of axes.
 
 ### 7.7 Where it runs
 
@@ -1166,6 +1327,10 @@ notebooks, from the predictions `evaluate` returns, with the presets. `run/repor
 Whether a run saves its predictions or a notebook recomputes them from the best checkpoint is
 open question 14.
 
+An image set, a slice through a volume or a video segment can all help
+inspect a test result. The experiment chooses the examples. An automatic
+post-training gallery would require revisiting the notebook decision.
+
 Figures during training are the exception: some are worth watching while a model trains,
 typically one fixed set of reconstructions logged at intervals, for image generation. The config
 names them (`monitor.figures`: a preset, the items, how often), with no defaults; the names
@@ -1353,12 +1518,17 @@ The earlier plan named `jrt_version_2_drafting`. The porting notes below also re
 
 ### Migrating names from the original design
 
-Use this table when adapting examples from the December 16 prototype.
+Use this table when adapting older examples. The first row records a
+planned change to the current rebuild. Keep working examples on the
+available API until that change lands.
 The [variable guide](datamodel-guide.md#4-describing-one-variable-ten-questions)
 uses the names accepted by [`Spec`](../src/jrt/datamodel/spec.py).
 
-| Original spelling | Current spelling | What to change |
+| Original spelling | Replacement | What to change |
 |---|---|---|
+| `Grid(items, dims=...)`, `grid.dims` | `Grid(items, axes=...)`, `grid.axes` (planned) | Today use `dims`. When the rename lands, update constructor calls and attribute reads together. The new name keeps the grid's logical axis order. Draft YAML already uses `axes`. |
+| `Table(..., key="position")` | `Table(..., key="index")` | Omit `key` or use `"index"` for the implicit row index. Update comparisons with `table.key`. Explicit column keys such as `("position",)` and spatial positions are unchanged. |
+| `topology` in draft YAML | `structures` | Keep each declaration under its own name, matching `Model.structures`. Whole-model YAML I/O is planned. |
 | `kind` on a variable | `value_type` | Keep `categorical`, `ordinal` or `quantitative`. Topologies still use `kind`. |
 | `jrt.datamodel.structure.ItemSet` | `jrt.datamodel.itemset.ItemSet` | Update the import. Keys, additional variables and membership work as before. |
 | `reference_time="time"` and `t+1H` | `time+1H` | Remove the argument and use the actual anchor in declarations and queries. Keep `t` if the anchor is named `t`. |
@@ -1376,7 +1546,7 @@ a one-off script kept outside the package:
 |---|---|
 | `schema_version: 1` or `2` | `datamodel: 1` |
 | `grid: false` (v1) | `form: table` (or leave `form` out) |
-| `grid: true` (v1) | `form: array` plus a grid topology. Verify which dimensions actually join across the boundary. A coordinate's period alone does not imply a periodic grid. |
+| `grid: true` (v1) | `form: array` plus a grid topology. Verify which axes actually join across the boundary. A coordinate's period alone does not imply a periodic grid. |
 | `key: [...]` | unchanged for one item set; an `items:` block with a key each for several |
 | `known_at: always` (v1) | `available: always_known` |
 | `known_at: row` (v1) | `available: time` for a timestamp named `time` |
@@ -1437,23 +1607,16 @@ guide and the build map to continue development.
 
 ## 13. Build order
 
-The [build map](build-map.md#3-the-order-layer-by-layer) defines the first
-working slice and the checks that close it. The table below describes the
-broader destination of each step. Criteria for future operations, calendars
-and unresolved choices stay with the modules that will implement them.
+The [build map](build-map.md#3-the-order-layer-by-layer) owns step numbers,
+scope and completion checks. Use the [layer rules](#3-layers-and-the-tree)
+to check imports and the [research workflow](#the-research-workflow) to
+ask which consumer benefits from the next leaf.
 
-| # | Build | Done when |
-|---|---|---|
-| 1 | `utils/registry.py`, `utils/schema.py`, `utils/hashing.py`, `tests/test_layers.py` | a typo in an option fails with the closest match; an upward import fails the layer test; a module off the allowlist is refused |
-| 2 | `datamodel/` without `ops/` | [Core acceptance criteria](build-map.md#layer-0-data-model) pass for the supported examples |
-| 3 | `maths/` (`linalg`, `stats`, `sampling/box`, `sampling/domain`) | known-answer tests pass; the six `spatial.py` samplers are reproduced by `draw` |
-| 4 | `datamodel/ops/` | each operation's derived specs match hand-written ones; a periodic variable without a configured treatment is refused |
-| 5 | `plotting/` (port `facet_grid`, `class_term_grid`; add camera and prepare) | today's class-term figure is redrawn from a config, with a 3D cell and a map cell beside it |
-| 6 | `data/` (memory and zarr stores, `row` and `frame` items, splits, fitted stats, normalise, pipeline, the `DataModule`) | a synthetic grid streams through Grain; a resumed iterator continues the same order; the Grain checks of 7.7 have run |
-| 7 | `ml/` (`models/linear.py`, `costs/losses.py`, `costs/penalties.py`, `procedures/iterative/trainer.py`, `procedures/closed_form/least_squares.py`, `evaluation/`) | ridge fitted in closed form and by the trainer agree on the same stream; a mismatched model, cost and procedure is refused at check time |
-| 8 | `run/` (config, runner, records, null and wandb loggers, training figures) | one experiment runs end to end from a notebook; a run that crashes after step 5 closes its record as failed; a run can be repeated from its record |
-| 9 | ports and additions: `ml/models/` networks, `data/fitted/svd.py`, views (`flatten`, `points`, `graph` once question 16 is settled), virtual points and residual costs, MCMC and Langevin | each with its own tests, on top of a working run |
-| 10 | the reproduction of 8.7 | an existing cyclone_jax config, tier 2 then tier 3, with every difference traced to a listed fix |
+The first end-to-end run (M1) tests the data, fitting and recording
+contracts on a small table. The [reuse examples](build-map.md#checks-on-reuse)
+exercise different claims, such as whether a model swap requires a new
+reader. They remain proposals. The [cyclone reproduction](#87-reproduction-before-new-experiments)
+is still required before new research experiments.
 
 ---
 
@@ -1523,21 +1686,10 @@ workspace. Grades follow commandment 10.
 
 ## 15. Open questions
 
-Decided on 2026-12-15: the layers and tree; `maths/`; the operations layer; the plotting layers;
-complex data; rotation deferred; virtual points (bounds and measure from the config, drawn by the
-cost); the four-part `ml/`; external algorithms deferred; MCMC and Langevin in `maths/sampling/`
-as point samplers; `procedures/` split into `closed_form/` and `iterative/`; views as orderings
-of axes, each declaring the source types it accepts;
-SVD units and scores; no `prediction` role; one model fingerprint; `datamodel: 1`; tiers, failure
-records, the reproduction run, a test per leaf, the module allowlist, pinned dependencies. From
-the review of the annotated digest: experiment groups; input and output shapes; figures that
-accept a dataset or arrays; the loader exception for jax; two anchors; an explicit
-`missing: none`; availability anchored on named time variables; cyclic variables treated on their
-own; `hashing.py`, one trial per GPU with Optuna, and `power` kept; random features and three
-guarantees struck.
-
-Still open. Each question lays out its potential directions and what each implies, without
-picking one (the user's note on E4, 2026-12-15):
+The [decision table](#what-changed-since-design-v2-2026-12-11) records
+settled choices. Keep question numbers stable so a deferred check can
+point back to its reason. The current attribute review relates to
+questions 18 and 21–24. None blocks the first ordered-shape example.
 
 1. **The unit parser** behind `datamodel/units.py`.
    - cf-xarray's registry provides pint with CF handling and would bring in xarray for that path. This option remains unverified.
@@ -1642,23 +1794,16 @@ picking one (the user's note on E4, 2026-12-15):
     named variables, packed arrays and separate coordinate sources. Its syntax and the
     way a notebook supplies the corresponding objects are open.
     - A shared axis order and an index per variable keep a single packed array concise.
-      Multiple arrays with different dimensions would need a way to override that order.
-    - Per-variable references to a source array, dimensions and any fixed indices can
+      Multiple arrays with different axes would need a way to override that order.
+    - Per-variable references to a source array, axes and any fixed indices can
       describe different shapes but repeat information when many variables share axes.
     - A notebook could supply a mapping from source names to open arrays, or pass a
       native dataset whose own names resolve those references. The first accommodates
       separate arrays in memory. The second avoids rebuilding an existing collection.
-19. **Graph declarations** ([guide §8.4](datamodel-guide.md#84-a-network)).
-    - Separate `source` and `target` names make direction explicit. A pair
-      such as `endpoints=("parent", "child")` keeps both names together and
-      needs an ordering convention for directed graphs. The link key alone
-      may identify a row without identifying either endpoint.
-    - A named link variable can supply weights. Leaving weights to a later
-      operation keeps the first graph declaration smaller. The representation
-      and default remain open.
-    - `Tree` is a subclass. Its declaration syntax and the choice of rooted
-      directed or undirected constraints remain open. Keep value checks such
-      as cycle detection for loaded data.
+19. **Graph declarations and trees.** Resolved 2026-12-19 for
+    [stored graphs](#stored-graphs) and [undirected trees](#trees).
+    Verification against stored values awaits `Loaded`. Generating
+    connectivity remains a separate decision in question 16.
 20. **Anchors across item sets.** A station's installation timestamp may
     occur once per station or be repeated in each observation. Requiring a
     local anchor simplifies lookup but may force repetition. Allowing a
@@ -1666,6 +1811,38 @@ picking one (the user's note on E4, 2026-12-15):
     handle missing or ambiguous matches. A shared key name alone does not
     resolve this. Keep observation quality and experiment eligibility
     separate from the earliest time a value can be known.
+
+21. **Scalar and incomplete declarations.** A scalar has shape `()`.
+    Should omitting axes assert a scalar or leave the shape unspecified?
+    The first gives every legacy spec a definite shape. The second
+    preserves partial catalogues but needs a way to declare a scalar
+    explicitly. Every declared axis needs a length in either case.
+    Check compatibility with existing exports before settling the spelling,
+    validation of lengths and handling of repeated names.
+22. **Item identity and cardinality.** A researcher can assert that image
+    and label at position 42 belong together. How should that correspondence
+    be declared? A shared positional index works for aligned arrays until
+    one is reordered independently. Named keys support joins but may require
+    identifiers absent from the source. The current `ItemSet` requires a key.
+    An actual dataset should contain items. Requiring every set to be
+    populated would also rule out a single node with an empty link set.
+    Allowing empty related sets preserves that tree case. A catalogue
+    alone cannot verify counts.
+23. **Grid and attribute axes.** A grid over pixels already names an
+    item set. Referring directly to an image attribute's spatial axes
+    could share that declaration but needs a way to identify the attribute.
+    A separate pixel set makes pixels addressable in their own right but
+    needs an explicit correspondence with the image. For coordinates,
+    listing names may express just dependencies or also a component
+    order. Only the latter makes reversing names a change of meaning.
+    Keep [the agreed mapping direction](#grid-axes-and-coordinates).
+24. **Variable-length observations.** Videos can share a schema and have
+    different numbers of frames. Fixed-length attribute axes cover a
+    fixed clip. Grouping separate frames can represent different lengths
+    but needs frame membership and order. A future variable-length
+    declaration would need rules for what readers can check before
+    opening data. Leave this open until a sample needs it. Padding a
+    batch cannot resolve the source description.
 
 Unverified claims in this document (commandment 9; grade them before relying on them):
 
