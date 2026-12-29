@@ -5,10 +5,9 @@ let a researcher answer that question by inspecting the observations, eligible
 evidence, requested answers and evaluation, then testing the change.
 
 **Reformulated 28 December 2026.** This is the agreed direction for the JAX
-Research Template. The checkout implements `utils`, `datamodel` and static
-declarations in `problem`, `representation` and `experiment`. The
-[host](guides/run.md) executes prepared callables. Preparing these jobs
-from an experiment remains planned. See the
+Research Template. The checkout now supports a [direct housing
+fit](guides/experiment.md#fit-a-housing-study) from declaration through the
+[host](guides/run.md) to a reloaded predictor. See the
 [current handoff](build-map.md#current-handoff) for acceptance evidence.
 
 - **Starting a study** — [Workflow](#the-research-workflow) · [What counts as an answer](#the-population-to-account-for) · [Configuration](#10-registry-and-configs)
@@ -35,7 +34,7 @@ implementation evidence.
 | Reimplementing the Draft 2020-12 rules in Python could diverge from the Phase 2 document. | Use the approved [JSON Schema validator](#configuration-stages) and package a byte-identical schema resource. Keep option validation with the registry owner. | CFG-02, all 15 mutations and the wheel resource check |
 | One sampler can hide a change in the population or numerical target. | Separate [observation, domain, model and evaluation draws](#76-virtual-points) with explicit laws and state. | HEAT-02–03, EBM-03–04, SAVE-04 |
 | The old normal equations sketch left loss scaling and the intercept ambiguous. | Start with [QR and a matching iterative fit](#83-fitting-and-using). Keep SVD for other numerical uses. | LIN-01–04, RUN-01 |
-| The original TrainerModule combined numerical updates, orchestration and persistence. | Use [NNX first](#84-models) for new numerical work, subject to compatibility checks. Separate a logical transition from the host loop. | STATE-01–02, GAN-01–03, EBM-01–02 |
+| The original TrainerModule combined numerical updates, orchestration and persistence. | Use [NNX first](#84-models) for iterative models, subject to compatibility checks. Separate a logical transition from the host loop. | STATE-01–02, GAN-01–03, EBM-01–02 |
 | A runner importing ML would couple even a direct solve to training machinery. | Adopt the [Phase 1 boundaries](#3-layers-and-the-tree). A small adapter in `experiment` lets `run` execute ordinary callables. | ARC-01–02 and direct versus iterative jobs |
 | Reloading weights can give a good prediction while losing the next batch. | Distinguish [export, rerun, restart and exact continuation](#11-run-records). Keep selected and latest states independently accessible. | Original M1 rerun, SAVE-01–06 |
 | A fitted model can survive cleanup while the inputs needed to recreate its predictions disappear. | The researcher [chooses whether to retain predictions](#prediction-retention-and-recomputation). Show what can be recovered before the choice takes effect. | Keep the selected fit, then withdraw the original inputs or scoring references independently. |
@@ -467,8 +466,20 @@ and correspondence as distinct information. A repack can change the file
 digest while preserving every observation. A change of units or reassignment
 of a label can change the study even if array shapes match. Fully check a
 store when building it. Identify the scope of any sample check on later reads.
-A declared location is descriptive in the current API. Reader-specific
-locator and relative-path rules remain a separate choice.
+A catalogue location remains descriptive. The housing reader opens a CSV
+or consumes Python rows as specified below.
+
+**29 December 2026 · Housing sources.** Support both `prepare(source=rows)`
+and `data.dataset.path` so that a notebook and a configuration-driven run
+can share a binding check. A declaration with both sources is ambiguous and
+fails. Resolve a relative dataset path against the YAML parent, preserved
+through edits. Require an explicit `base_dir` for relative paths from a
+Python mapping to prevent a later working-directory change selecting
+different observations. The [layout test](../tests/integration/test_housing.py)
+uses two physical CSV layouts and one logical price binding. Capture an
+owned, finite snapshot and close opened streams even on binding failure.
+The sorted-key shuffle uses a local seeded generator. Round cumulative
+partition boundaries to the nearest integer, with ties to even.
 
 ### 7.2 Views
 
@@ -953,8 +964,16 @@ prevents it. Recheck those prerequisites on use. Never substitute a newer
 snapshot or the latest training state for the original inputs or selected
 fit. Retain output identities, coverage and metric records under either
 policy. [Phase 2 §8](jrt-v3/Specifications/JRT-v3-phase-2-interfaces.md#8-keyed-answers--separate-fitting-from-use)
-describes the result. The draft schema leaves the public choice of retention
-policy unspecified.
+describes the result.
+
+**29 December 2026 · Housing retention.** Choose `retain_predictions` on
+`prepared.run()` after inspecting input recovery. The default keeps keyed
+prices. The same option is available on `study.run()`. This preserves the
+YAML studies and lets the user see one-use stream limits before opting out.
+The [recovery checks](../tests/integration/test_housing.py) verify the
+selected artifact and the two independent evaluation digests when the
+original logical rows are resupplied. The selected fit alone carries no
+historical input values or references.
 
 ### Run contents
 
@@ -1025,7 +1044,7 @@ govern today's calls. No automatic conversion of old YAML is assumed.
 | `Grid.dims` and draft grid topologies | `Grid.uniform` takes ordered `axes`, origin, signed step, frame and unit. A `Field` associates named arrays with the grid. |
 | `Loaded`, `available_at`, `reference_time` | Use `Dataset.bind()` for data. Record clocks as attributes. Eligibility belongs to the problem and its applied reading. A row offset needs a known relation to elapsed time. |
 | `Loaded → Loaded` operations | Preserve labelled correspondence and provenance. Place reusable numerical work with its dependencies and derived study choices with their consumer. |
-| `ml.evaluation`, monolithic TrainerModule, `run(cfg)` | [`run.execute(job)`](guides/run.md) drives prepared work. Numerical steps in `ml`, independent `evaluation` and job assembly in `experiment` remain planned. |
+| `ml.evaluation`, monolithic TrainerModule, `run(cfg)` | [`run.execute(job)`](guides/run.md) drives prepared work. The direct adapter assembles `ml` and `evaluation` in `experiment`. Iterative numerical steps remain planned. |
 
 Legacy formats may contain additional assumptions about timing anchors,
 physical ranges, complex values, unit vocabularies and layout. Preserve
@@ -1037,7 +1056,20 @@ from a file type would each need separate justification.
 
 Keep catalogue use free of optional data and numerical stacks. The
 [project metadata](../pyproject.toml) specifies Python 3.12+, PyYAML,
-jsonschema, a build backend and an optional test extra.
+jsonschema, a build backend and optional test and numerical extras.
+
+**29 December 2026 · Numerical backend.** Start with NumPy for full-rank
+float64 QR and check an independent dense least-squares solve. This avoids
+maintaining a decomposition in Python and keeps JAX optional for later
+differentiable implementations. Import NumPy only on numerical use.
+[Block reductions](../src/jrt/maths/linalg.py) accept materialised chunks
+and compose by stacking the small triangular systems with their projected
+responses. [Check](../tests/maths/test_linalg.py) a separate reduction tree,
+short chunks and rejection of implicit lazy conversions. Preserve this
+boundary for Dask and compare any JAX variant on identical coordinates.
+The current reader indexes the entire selected snapshot in memory.
+A Dask-backed reader, scheduling and memory measurements remain open.
+
 JAX, Flax, Optax, Grain, plotting and storage backends need their own
 approved dependency choices before use. Preserve the intent to lock
 known-good versions, including transitive dependencies, from a verified
@@ -1096,7 +1128,7 @@ evidence or a study decision. Only work depending on that choice needs to wait.
 | 11 | **Other algorithms.** Defer non-JAX integration. | A concrete consumer must establish fitting, input and export requirements. |
 | 12 | **MCMC and Langevin.** The energy fixture requires persistent model sampling. | Defer the transition convention for a focused sampling review. Adaptive sampling of a residual domain is a separate question. |
 | 13 | **Uncertainty.** Leave the method to the study. | Group or time-block resampling, perturbations and repeated runs quantify different effects. |
-| 14 | **Predictions.** The researcher [chooses retention or recomputation](#prediction-retention-and-recomputation) with recovery limits visible. | Verify each path and record the outcome. Decide how to expose the choice when the first consumer needs it. |
+| 14 | **Predictions.** The researcher [chooses retention or recomputation](#prediction-retention-and-recomputation) with recovery limits visible. | The housing adapter accepts `retain_predictions` at execution. Extend the controls to selected and stochastic states when needed. |
 | 15 | **Decompositions.** Keep SVD as a reusable numerical primitive. Consult [SVD-ROM for out-of-core work](#75-splits-and-fitted-statistics). | Rank, weighting and preprocessing belong with the use. FFT scope, backend and any common interface remain open. |
 | 16 | **Generated edges.** Keep observed links separate from chosen connectivity. Preserve the forecast fixture's neighbour-to-recipient direction. | Defer a general edge-building interface until a concrete view establishes what needs reuse. |
 | 17 | **Flax.** Use NNX first for new modules. | Verify variable sharing, compiled transitions, statistics, evaluation and recovery before deciding whether to migrate older Linen components. |
@@ -1112,7 +1144,7 @@ evidence or a study decision. Only work depending on that choice needs to wait.
 
 | Before | Choice and consequence |
 |---|---|
-| Opening a configured source | Define its locator and how relative paths are resolved, including the base for a Python mapping supplied without a file. |
+| Opening another configured source | The [housing reader](#71-stores) defines local CSV and mapping paths. Specify any additional locator semantics with the next reader. |
 | Fitting outside the full-rank fixture | Choose rejection or an explicitly specified solution for non-unique designs. |
 | Running a monitored or skippable stream | For a budget of two steps with validation every three, decide between a required final validation and rejecting the schedule. Define a progress bound or failure rule for unbounded skips. |
 | Applying the forecast beyond its fixture | Resolve tied publications, history anchoring, reference revisions and the meaning of a 15:05 request on an hourly archive. Unobserved times require an explicit method. |

@@ -16,6 +16,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+numerical = ["numpy==2.6.0"]
 test = [
     "pytest==9.2.0",
 ]

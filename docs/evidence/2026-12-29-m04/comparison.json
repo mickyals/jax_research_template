@@ -1,0 +1,332 @@
+{
+  "line": {
+    "effective": {
+      "schema_version": "3.0-draft.2",
+      "name": "housing_linear",
+      "seed": 42,
+      "precision": "float64",
+      "tier": 1,
+      "data": {
+        "dataset": {
+          "_target_": "housing",
+          "path": null
+        },
+        "split": {
+          "_target_": "fixed"
+        },
+        "batch_size": 2
+      },
+      "problem": {
+        "evidence": {
+          "_target_": "paired",
+          "inputs": [
+            "x"
+          ],
+          "reference": "price"
+        },
+        "requests": {
+          "prediction": {
+            "quantity": "price",
+            "key": [
+              "house_id"
+            ],
+            "estimand": "mean",
+            "measure": {
+              "_target_": "uniform_items"
+            },
+            "unit": "CAD"
+          }
+        }
+      },
+      "representation": {
+        "inputs": {
+          "_target_": "vector",
+          "standardize": []
+        },
+        "targets": {
+          "prediction": {
+            "_target_": "identity"
+          }
+        }
+      },
+      "algorithm": {
+        "model": {
+          "_target_": "linear",
+          "intercept": true
+        },
+        "cost": {
+          "_target_": "empirical_risk",
+          "loss": {
+            "_target_": "mse"
+          }
+        },
+        "procedure": {
+          "_target_": "least_squares",
+          "solver": "qr"
+        }
+      },
+      "evaluation": {
+        "split": "test",
+        "metrics": {
+          "rmse": {
+            "answer": "prediction",
+            "metric": {
+              "_target_": "rmse"
+            }
+          },
+          "mae": {
+            "answer": "prediction",
+            "metric": {
+              "_target_": "mae"
+            }
+          }
+        }
+      }
+    },
+    "snapshot": "89199e7103d235eab6aa4329290dbf13848317fd21795b61e1e754dd07ed016d",
+    "input_digest": "8a889ad65528ac20c508664bd70c091015340a69084136968185f2677d79ea29",
+    "reference_digest": "11493ee008117222a923b13bb08515d9a8c4017263fdd676fc6cdf787a75e2c4",
+    "partition_sizes": {
+      "train": 3,
+      "validation": 0,
+      "test": 1
+    },
+    "partition_digest": "efc94d5c22ad0a1a8e7dd3fa3617b58645ceb0606d19354610c130e9cd516310",
+    "precision": "float64",
+    "selected": {
+      "features": [
+        "x"
+      ],
+      "means": [
+        0.0
+      ],
+      "scales": [
+        1.0
+      ],
+      "coefficients": [
+        3.0000000000000013,
+        1.9999999999999993
+      ],
+      "intercept": true
+    },
+    "status": "completed",
+    "train_mse": 8.545993139894294e-31,
+    "metrics": {
+      "test/rmse": {
+        "metric": "rmse",
+        "value": 1.7763568394002505e-15,
+        "numerator": 3.1554436208840472e-30,
+        "count": 1,
+        "split": "test",
+        "unit": "CAD",
+        "population": "uniform_items",
+        "excluded": 0
+      },
+      "test/mae": {
+        "metric": "mae",
+        "value": 1.7763568394002505e-15,
+        "numerator": 1.7763568394002505e-15,
+        "count": 1,
+        "split": "test",
+        "unit": "CAD",
+        "population": "uniform_items",
+        "excluded": 0
+      }
+    },
+    "retention": true,
+    "events": [
+      "started",
+      "solved",
+      "evaluated",
+      "exported",
+      "completed"
+    ],
+    "steps": 0
+  },
+  "housing": {
+    "effective": {
+      "schema_version": "3.0-draft.2",
+      "name": "housing_linear",
+      "seed": 42,
+      "precision": "float64",
+      "tier": 1,
+      "data": {
+        "dataset": {
+          "_target_": "housing",
+          "path": null
+        },
+        "split": {
+          "_target_": "random",
+          "train": 0.8,
+          "validation": 0.1,
+          "test": 0.1
+        },
+        "batch_size": 64
+      },
+      "problem": {
+        "evidence": {
+          "_target_": "paired",
+          "inputs": [
+            "area",
+            "bedrooms",
+            "age"
+          ],
+          "reference": "price"
+        },
+        "requests": {
+          "prediction": {
+            "quantity": "price",
+            "key": [
+              "house_id"
+            ],
+            "estimand": "mean",
+            "measure": {
+              "_target_": "uniform_items"
+            },
+            "unit": "CAD"
+          }
+        }
+      },
+      "representation": {
+        "inputs": {
+          "_target_": "vector",
+          "standardize": [
+            "area",
+            "bedrooms",
+            "age"
+          ]
+        },
+        "targets": {
+          "prediction": {
+            "_target_": "identity"
+          }
+        }
+      },
+      "algorithm": {
+        "model": {
+          "_target_": "linear",
+          "intercept": true
+        },
+        "cost": {
+          "_target_": "empirical_risk",
+          "loss": {
+            "_target_": "mse"
+          }
+        },
+        "procedure": {
+          "_target_": "least_squares",
+          "solver": "qr"
+        }
+      },
+      "evaluation": {
+        "split": "test",
+        "metrics": {
+          "rmse": {
+            "answer": "prediction",
+            "metric": {
+              "_target_": "rmse"
+            }
+          },
+          "mae": {
+            "answer": "prediction",
+            "metric": {
+              "_target_": "mae"
+            }
+          }
+        }
+      }
+    },
+    "snapshot": "5e5af010dc945a16edf1824b6f04c9e0c3a418790faa029f80d1ef20a53fc768",
+    "input_digest": "52f856943d30534f03eccf3dd31b6ac1f8e9c38ebe3029bfcb4fe2314b73292e",
+    "reference_digest": "0938f3b356111faa996298de6d41d25cbf282925716bea6290cbb0bf6b16f67e",
+    "partition_sizes": {
+      "train": 512,
+      "validation": 64,
+      "test": 64
+    },
+    "partition_digest": "2a1934b1888baa760f52f450ef3c55f103c00c9afb5b527480012dbec354076b",
+    "precision": "float64",
+    "selected": {
+      "features": [
+        "area",
+        "bedrooms",
+        "age"
+      ],
+      "means": [
+        136.314453125,
+        3.00390625,
+        35.5
+      ],
+      "scales": [
+        40.69638855116235,
+        1.3947391301641097,
+        21.454257298960503
+      ],
+      "coefficients": [
+        506592.96874999977,
+        97947.54548087623,
+        17415.951742328423,
+        -17217.419608840784
+      ],
+      "intercept": true
+    },
+    "status": "completed",
+    "train_mse": 18659477.88177182,
+    "metrics": {
+      "test/rmse": {
+        "metric": "rmse",
+        "value": 4409.249898979666,
+        "numerator": 1244255018.9857404,
+        "count": 64,
+        "split": "test",
+        "unit": "CAD",
+        "population": "uniform_items",
+        "excluded": 0
+      },
+      "test/mae": {
+        "metric": "mae",
+        "value": 3956.0552635128643,
+        "numerator": 253187.5368648233,
+        "count": 64,
+        "split": "test",
+        "unit": "CAD",
+        "population": "uniform_items",
+        "excluded": 0
+      }
+    },
+    "retention": true,
+    "events": [
+      "started",
+      "solved",
+      "evaluated",
+      "exported",
+      "completed"
+    ],
+    "steps": 0
+  },
+  "files": {
+    "houses-a.csv": "348b07ae509a5ce4cec58121b89bac4d1acbace4401162ca53e4952ad501d632",
+    "houses-b.csv": "142e0eff854e569283f86a2434e12521f5f059ac7efbcc1d2069aaa822aa8489",
+    "membership.csv": "6bb31a8d9143ea950935962f84551622a1dfee1dcd3fba86f4b9794f9c4a5285"
+  },
+  "dense_lstsq": {
+    "means": [
+      136.314453125,
+      3.00390625,
+      35.5
+    ],
+    "scales": [
+      40.69638855116235,
+      1.3947391301641097,
+      21.454257298960503
+    ],
+    "coefficients": [
+      506592.96875000023,
+      97947.5454808763,
+      17415.951742328456,
+      -17217.41960884081
+    ],
+    "rmse": 4409.249898979615,
+    "mae": 3956.055263512798
+  }
+}

@@ -1,0 +1,252 @@
+JRT v3 M04 | 29 December 2026 | Tier 1 synthetic package verification
+$ git rev-parse HEAD
+ccd18c719705566ae1083b476a986848af1bc5a7
+$ git status --short --branch --untracked-files=all
+## v3-layer0...origin/v3-layer0 [ahead 2]
+Clean after M03 commit. Immediately before commit, the same M03 tree passed:
+$ python -m pytest -rs
+============================= 445 passed in 9.55s ==============================
+The M04 candidate consists of this revision plus the changes identified below.
+No M04 commit or push. Historical records and Phase 2 schema unchanged.
+
+Environment
+$ conda activate jrt
+$ python -m pip download --only-binary=:all: --no-deps --dest <scratch>/numpy numpy
+$ python -m pip install --no-index --no-deps <scratch>/numpy/numpy-2.6.0-*.whl
+$ python -m pip check
+3.12.16 | packaged by Anaconda, Inc. | (main, Oct 26 2026, 20:21:38) [GCC 14.3.0] linux-x86_64
+PyYAML==6.0.5, jsonschema==4.26.0, numpy==2.6.0, setuptools==84.2.1, pytest==9.2.0, pip==26.2.2, wheel==0.48.0
+JRT before study /home/mickell/Documents/jax_research_template/src/jrt/__init__.py
+Loaded numerical runtimes at validation: []
+No broken requirements found.
+9c1737987e8ec612b39a357447e3a6a4d5dbb385b05aa234ea913b2dacd3ecf4  /tmp/jrt-m04-hFCgBEFh/numpy/numpy-2.6.0-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+Only NumPy 2.6.0 was added (pip list before and after). The numerical extra pins
+it separately. No JAX or Dask installation. The missing-backend process check
+blocked numerical imports while validating the real housing declaration.
+
+First failure and intermediate checks
+$ python -m pytest tests/integration -q
+AttributeError: 'Experiment' object has no attribute 'prepare'
+Test test_lin_01_shuffled_points_predict_after_cleanup, 1 failed.
+An intermediate run failed test_edits_and_replacement_cannot_change_an_existing_report
+with "Registered during edit". Default registration now fills only missing slots.
+The first RUN-01 test asserted 13 selectors. Compared the actual 12 names
+against the work order and fixed the assertion. An intermediate type annotation
+edit imported Callable twice, including from types. Corrected the import
+after three collection errors. No final skips, expected failures or failures.
+
+Numerical checks
+$ python -m pytest tests/maths tests/data tests/evaluation tests/integration -q
+See layer results below for final execution. In tests/integration/test_housing.py,
+line() replaces the evidence coordinates, standardization, split and batch
+size of housing_linear. The independent fixed split trains on C,A,B and tests D.
+The identity target stays in CAD. D's answer after cleanup must be 11. Each
+coefficient and training MSE has an absolute tolerance of 1e-10. Execution
+contained started, solved, evaluated, exported, completed and zero training
+events. No optimiser was constructed and the trainer sentinel stayed untouched.
+A constant x forced rank loss. The host recorded EXECUTION_FAILED at /solve.
+Second use after success, failure and explicit close raised RuntimeError.
+Repeated close had no effect. A fresh run predicted the same price.
+
+For RUN-01, housing() reads the unchanged Phase 2 declaration. records()
+maps sale_price_cad to price and converts the synthetic CSV into Python rows.
+membership() reads the independent assignment of all 640 keys. reference()
+constructs the dense design separately, uses population standard deviations
+of the 512 training records and calls numpy.linalg.lstsq with rcond=None.
+Compare each scalar at atol 1e-10 and rtol 1e-9. Reload in a fresh isolated
+process, reverse the inference records and compare by ID, including missing
+or repeated key checks. All labels, keys, validity, layout and units exact.
+LIN-01 Fitted(features=('x',), means=(0.0,), scales=(1.0,), coefficients=(3.0000000000000013, 1.9999999999999993), intercept=True) train MSE 8.545993139894294e-31 D (10.999999999999998,)
+RUN-01 membership {'train': 512, 'validation': 64, 'test': 64} precision float64 train MSE 18659477.88177182
+RUN-01 largest price difference H0575 6.984919309616089e-10 vs local threshold 0.0006579220046031356
+max absolute coefficient difference 4.656612873077393e-10
+scores {'test/rmse': Score(metric='rmse', value=4409.249898979666, numerator=1244255018.9857404, count=64, split='test', unit='CAD', population='uniform_items', excluded=0), 'test/mae': Score(metric='mae', value=3956.0552635128643, numerator=253187.5368648233, count=64, split='test', unit='CAD', population='uniform_items', excluded=0)}
+source 5e5af010dc945a16edf1824b6f04c9e0c3a418790faa029f80d1ef20a53fc768 reloaded predictions exact 64
+real random split negative control Issue(stage='validate', code='REGISTRY_OPTION', path='/data/split/validation', message='Invalid option value.', expected='must be at least 0.', actual=-0.1, hint='Option validation must be at least 0.')
+
+comparison.json holds both effective settings, transformations, split
+identities, fit and numerical reference. fitted.json is the saved housing
+inference artifact. predictions.csv includes every keyed price, reload
+and independent least-squares prediction. The numerical reference is
+independent of the block QR implementation and uses the same NumPy installation.
+
+Additional controls
+The CSV reader resolved paths relative to YAML and to an explicit base for
+mappings. Reverse storage order and column order preserved the logical digest,
+split, transforms and predictions. Ambiguous or missing sources and unavailable
+coordinates failed with prepare BINDING at /data/dataset. A bad stream closed
+before the next row. Float32 failed at /precision. Unsupported inference
+reported CAPABILITY. A replacement model without export support failed at
+/algorithm/model before binding. The real split rejected a negative validation
+fraction before consuming data. Its test-only M02 counterpart remains untyped.
+Retention and regeneration agreed. An exhausted stream had a visible recovery
+limit before discard. Changing one input, one reference or the selected state
+prevented reuse. Removing references left predictions and recorded scores intact.
+These checks use owned in-memory rows, including for a one-use stream. QR
+blocks compose in a binary tree. Lazy conversion was trapped with test doubles.
+This does not demonstrate Dask execution or end-to-end bounded memory.
+
+Deliberate faults in independent temporary source copies
+Each copy changed only the indicated behaviour. Ran the indicated test
+with PYTHONPATH at the copy and pytest -o pythonpath=, requiring exit 1.
+all-data transform detected by integration/test_housing.py::test_run_01_real_declaration_and_fresh_process_reload | E           AssertionError:
+layout-dependent split detected by integration/test_housing.py::test_csv_path_binding_layout_and_base_directory | E       AssertionError: assert mappingproxy(...6', 'H0115')}) == mappingproxy(...5', 'H0526')})
+fit with missing last block detected by maths/test_linalg.py::test_merge_short_blocks_against_independent_dense_reference[5] | E       AssertionError:
+lost intercept on reload detected by integration/test_housing.py::test_run_01_real_declaration_and_fresh_process_reload | E       AssertionError: assert {'H0634': -44...60945109, ...} == {'H0167': 520...52592531, ...}
+allow new input snapshot detected by integration/test_housing.py::test_retention_recovery_and_reference_independence | E       Failed: DID NOT RAISE ValueError
+reuse spent preparation detected by integration/test_housing.py::test_life_02_one_use_after_success_failure_and_early_close | E           AssertionError: Regex pattern did not match.
+
+M02 regression controls
+Compared the 8 controlled documents with the recorded M02 resolution map,
+substituted one unknown selector at a time and reapplied each mutation to a
+fresh declaration. Also validated each using production defaults. Only
+housing_linear passed all production static checks.
+historical digests verified against 3cf4337 17
+guarded validation 8 122 paths and selectors match. Alias edits Counter({'adam': 8, 'trainer': 7, 'linear': 1, 'least_squares': 1, 'gelu': 1})
+side effect guards {} Counter({'builds': 0, 'opens': 0, 'draws': 0, 'loggers': 0}) RNG unchanged True
+NEG-01 CONFIG_SHAPE /typo Unknown field.
+NEG-02 CONFIG_SHAPE /precision Failed schema rule enum.
+NEG-03 CONFIG_SHAPE /data/batch_size Failed schema rule minimum.
+NEG-04 CONFIG_SHAPE /algorithm Failed schema rule oneOf.
+NEG-05 CONFIG_SHAPE /algorithm/procedure/optimiser Unknown field.
+NEG-06 CONFIG_SHAPE /problem/requests/prediction/key Failed schema rule uniqueItems.
+NEG-07 CONFIG_SHAPE /algorithm/procedure Failed schema rule oneOf.
+NEG-08 CONFIG_SHAPE /algorithm/procedure/max_epochs Failed schema rule minimum.
+NEG-09 CONFIG_SHAPE /algorithm/procedure/module/_target_ Missing required field '_target_'.
+NEG-10 CONFIG_SHAPE /algorithm/procedure/checkpoint Failed schema rule dependentRequired.
+NEG-11 CONFIG_SHAPE /algorithm/procedure/checkpoint/monitor Failed schema rule pattern.
+NEG-12 CONFIG_SHAPE /evaluation/metrics Failed schema rule minProperties.
+NEG-13 CONFIG_SHAPE /algorithm Failed schema rule oneOf.
+NEG-14 CONFIG_SHAPE /algorithm/procedure Failed schema rule oneOf.
+NEG-15 CONFIG_SHAPE /evaluation/draws Failed schema rule minimum.
+all structural variants 15 canonical and aliased paths match
+individual selector substitutions
+{'housing_linear': 12, 'housing_mlp': 15, 'digit_probabilities': 14, 'station_forecast': 14, 'forward_heat': 17, 'inverse_heat': 20, 'digit_generation': 14, 'point_generation': 16} 122 single-path diagnoses, including 3 explicit substitutions for inferred selectors
+independent error controls
+Adam shape True ok False [('REGISTRY_OPTION', '/algorithm/procedure/optimiser/learning_rae'), ('REGISTRY_OPTION', '/algorithm/procedure/optimiser/learning_rate')]
+nonlinear QR shape True ok False [('INCOMPATIBLE', '/algorithm/model')]
+missing answer shape True ok False [('INCOMPATIBLE', '/evaluation/metrics/rmse/answer')]
+wrong cost shape True ok False [('INCOMPATIBLE', '/algorithm/cost')]
+other coverage controls
+evaluation sampler shape True ok False [('REGISTRY_OPTION', '/evaluation/sampler/_target_')]
+null per_batch, untyped test registration shape True ok True []
+negative validation fraction, untyped test registration shape True ok True []
+synthetic CAD-only metric paired with K shape True ok False [('INCOMPATIBLE', '/evaluation/metrics/rmse/answer')]
+effects Counter({'builds': 0, 'opens': 0, 'draws': 0, 'loggers': 0})
+
+Working checkout
+$ python tests/architecture.py
+Layer  Depth  Module
+    -      0  jrt
+    0      0  jrt.utils.hashing
+    0      0  jrt.datamodel.attribute
+    0      0  jrt.datamodel._display
+    2      0  jrt.evaluation
+    1      0  jrt.representation
+    0      0  jrt.utils.registry
+    0      0  jrt.utils.schema
+    0      0  jrt.utils.issues
+    0      0  jrt.maths
+    0      0  jrt.maths.linalg
+    0      0  jrt.utils
+    0      1  jrt.datamodel.spatial
+    0      1  jrt.datamodel.table
+    1      1  jrt.problem
+    4      1  jrt.experiment.config
+    3      1  jrt.run.records
+    2      1  jrt.ml
+    0      2  jrt.datamodel.network
+    4      2  jrt.experiment.compatibility
+    4      2  jrt.experiment.resolution
+    3      2  jrt.run.trainer
+    0      3  jrt.datamodel.access
+    4      3  jrt.experiment.validation
+    3      3  jrt.run.execution
+    0      4  jrt.datamodel.dataset
+    3      4  jrt.run
+    0      5  jrt.datamodel
+    2      6  jrt.data
+    4      7  jrt.experiment.components
+    4      7  jrt.experiment.fitted
+    4      8  jrt.experiment.preparation
+    4      9  jrt.experiment
+Direct package imports within JRT: 12 used, 41 permitted
+External projects may import all 12 library packages
+$ python -m pytest --layer N --collect-only -q
+$ python -m pytest --layer N -q -rs
+$ python -m pytest --collect-only -q
+$ python -m pytest -rs
+N in 0, 1, 2, 3, 4 in that order. Compared node IDs as disjoint sets.
+348 passed in 2.33s
+1 passed in 0.04s
+15 passed in 0.11s
+33 passed in 0.61s
+95 passed in 11.30s
+============================= 492 passed in 18.51s =============================
+Layer sets disjoint and complete [348, 1, 15, 33, 95, 492] preserved 445
+
+Clean baseline clone, candidate applied before testing
+$ git clone --no-hardlinks --quiet . <scratch>/clone
+$ git -C <scratch>/clone rev-parse HEAD
+ccd18c719705566ae1083b476a986848af1bc5a7
+Applied the tracked candidate diff and copied untracked source and tests.
+Checked all 23 candidate file digests below against that clone. The build
+map and this evidence were written after verification. Used the same jrt
+environment and set PYTHONPATH to the clone's src for its source checks.
+$ python tests/architecture.py
+Direct package imports within JRT: 12 used, 41 permitted
+$ python -m pytest --layer N -q -rs
+$ python -m pytest -q -rs
+$ python -m pip wheel --no-index --no-cache-dir --no-deps --no-build-isolation -w <scratch> .
+Unset PYTHONPATH. Used python -I -B and the wheel procedure in CONTRIBUTING.md
+with -p no:cacheprovider -o pythonpath= -q -rs. Checked every Python module
+against its source bytes, schema against the Phase 2 specification, both
+dependency pins and every imported jrt path against the wheel.
+348 passed in 3.15s
+1 passed in 0.05s
+15 passed in 0.13s
+33 passed in 0.57s
+95 passed in 11.16s
+492 passed in 18.98s
+  Created wheel for jrt: filename=jrt-3.0.0.dev0-py3-none-any.whl size=74695 sha256=71b48c7bf8e9c3b7b96b32ae955b19e6fd5e47b2807eeeed19d70527e440ba19
+/tmp/jrt-m04-hFCgBEFh/jrt-3.0.0.dev0-py3-none-any.whl/jrt/__init__.py
+33 files, schema, pin match
+492 passed in 14.76s
+33 modules from wheel
+This tests packaging with installed dependencies. No cold install was attempted.
+
+14 of 64 passed, 50 unrun, zero failed and zero blocked. All 15 CFG-02
+variants passed separately. Next is M05 on delegation and approval of
+its numerical training dependencies. No claim for rank-deficient fits,
+training equivalence, checkpoint continuation or real housing performance.
+
+$ sha256sum <candidate files and results>
+4345eb7f34de97d61a06836a9c01cebcf11844f01ca47fffb671725eb1ecbd3d  CONTRIBUTING.md
+9167e4480d88239ab5a33218b69bdec44ca7f7d9b9ba604888687cf1bf8a1e7f  README.md
+449c7bff65b25a44c7034b1bddbdf1866b7dcf0f68e35975b5be3cb165dce399  docs/guides/experiment.md
+f371f8c09ce96e1a07b0eebdbc58a989b2b0019473d6cb808a4a528cd1b8c18d  docs/jrt-v3-design.md
+e53bad638eab0dcb8bd9078d24fbb6e1c14833abbf08defecbf52f2c1d9e5a7e  pyproject.toml
+82087dccc8cdec24a1b96fb7fd3de6b5de7db31570788f89c9c045e2dbf100d3  src/jrt/data/__init__.py
+c9a14c1527508febf125956d622c3ed018baff342e3bf31dc4b171abaf359065  src/jrt/evaluation/__init__.py
+db8d61ad64fbb785ec9d25401bce66c6dfbf260bca158f7bdc7359cbbeb35a12  src/jrt/experiment/__init__.py
+6b45c57eb3b343636175c88fe687ace77afd26d6a49a5dfe918cca9223a26fce  src/jrt/experiment/compatibility.py
+70c2b90dfd6bc8435b09089f5948de0c434e3c0f43f9411957416b82d9410f9e  src/jrt/experiment/components.py
+b4680dd769aba66e887feb6e493b820c3f2cb2129e52b3c04b5ca1c2e733cc51  src/jrt/experiment/fitted.py
+fd93df61fec8794c6d26853d969fc2243964b9b46103d3118730132d9c34e862  src/jrt/experiment/preparation.py
+c164bfa9eab68ac03270a05d2264234173b6e082dba8470eb7389612cfcdb966  src/jrt/experiment/validation.py
+5de74a6f82d1d0d27e6af9b1073de65dcc718df660f88fa811f5aa6240aa048d  src/jrt/maths/__init__.py
+e78d92b67a76a6cec10bd12bacf9f0fec5849a21e48229adc3706f19fe55ecb8  src/jrt/maths/linalg.py
+b5b1cebcbaf3527ad46799fae6ad9333014fb7bb12a8ec91f502efb3021cb46a  src/jrt/ml/__init__.py
+21f021bc4ad25b76939666d9cac0fb3c4b98c8238510564c915ebb7c5d7301ee  src/jrt/problem/__init__.py
+482ccb61b62717dcb0871a586e38c803aad42188c1e141c7243e2cd33602dc95  src/jrt/representation/__init__.py
+12557a6d584d619889dafd96826f41d2774f3cfce16bfe07d69ed8de990fcfe4  tests/conftest.py
+2afb664214e03d968f7f8c9cc3eacf5ff406bbf24df6398fb27dd78907a395a3  tests/data/test_housing.py
+5c8a4156eb555ae60a17534851e1fbf8d82782be5b7158a579ad6b95b1f1f888  tests/evaluation/test_prices.py
+c270775869df7c3f3358188144b5d568fa322049af457363ecdb2fccaee6563a  tests/integration/test_housing.py
+c83f87c749fe32ae2b677105cdf31f36482c04ac7dfb4b6ec7b2f10bea1f7b14  tests/maths/test_linalg.py
+1de7f31d45014520676ed170497cf35e95c93ba1e4cfbe675d0fdd08824a4e1e  docs/build-map.md
+44bdba77389e3e83b7969199e4ed1b0e89a552f8b4fcaf58a57e6ddd8daf82bf  docs/evidence/2026-12-29-m04/acceptance-ledger.csv
+55f356a1d960c60e446a550f098e7f010d9591e884f7f3ec4fdfa013d2f18ba7  docs/evidence/2026-12-29-m04/comparison.json
+3e3ef190ee3bad690bb81b0d6a26d1b668aef8c48f9dbebd5f9094fc313e8686  docs/evidence/2026-12-29-m04/configuration-variants.csv
+eaaa957041c24e82b8dac60a5309adac1dccc928bb732cdeb9e980843bed7adc  docs/evidence/2026-12-29-m04/fitted.json
+0f4d1ebd3e0b935062f31e2b7b89e9159e8cc49c33edf5574e83bba1e01e5bef  docs/evidence/2026-12-29-m04/predictions.csv

@@ -11,7 +11,10 @@ TEST_ROOT = Path(__file__).resolve().parent
 
 # Activate a layer when its first package gets tests. Keep the standalone
 # checks with the layer that owns them, even before a package directory exists.
-STANDALONE = {0: ("test_layers.py", "test_documentation.py", "acceptance/test_arc_01.py")}
+STANDALONE = {
+    0: ("test_layers.py", "test_documentation.py", "acceptance/test_arc_01.py"),
+    4: ("integration/test_housing.py",),
+}
 LAYER_PATHS = {}
 for level, packages in LAYER_PACKAGES.items():
     paths = [TEST_ROOT / path for path in packages + STANDALONE.get(level, ())]

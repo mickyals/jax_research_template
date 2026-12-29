@@ -1,14 +1,19 @@
 """Select and validate a study before opening observations."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from pathlib import Path
 from types import MappingProxyType
 
+from jrt.data import availability
+
+from .components import registries as default_registries
 from .config import ConfigError, Issue, select, thaw
+from .fitted import Fitted, StudyError
 from .resolution import discover
 from .validation import Report, validate
 
-__all__ = ["ConfigError", "Experiment", "Issue", "Report"]
+__all__ = ["ConfigError", "Experiment", "Fitted", "Issue", "Report", "StudyError"]
 
 
 @dataclass(frozen=True, init=False)
@@ -22,6 +27,9 @@ class Experiment:
         by keyword to use schema version 3.0-draft.2.
     name : str, optional
         Required when selecting from multiple documents or using keyword fields.
+    base_dir : path-like, optional
+        Base for relative dataset paths in Python mappings. A YAML file
+        supplies its own parent directory.
     registries : mapping, optional
         Trusted component registries keyed by slot. Registries remain
         shared so a new validation sees explicit replacements. Creation
@@ -35,18 +43,25 @@ class Experiment:
     """
 
     config: Mapping = field(repr=False)
+    _base_dir: Path | None = field(repr=False)
     _registries: Mapping = field(repr=False, compare=False)
 
-    def __init__(self, config=None, /, *, name=None, registries=None, **settings):
+    def __init__(self, config=None, /, *, name=None, registries=None, base_dir=None, **settings):
         if config is None:
             config = {"schema_version": "3.0-draft.2", "name": name, **settings}
         elif settings:
             raise TypeError("Supply a mapping or keyword settings.")
         object.__setattr__(self, "config", select(config, name))
-        object.__setattr__(self, "_registries", MappingProxyType(discover(registries or {})))
+        if not isinstance(config, Mapping):
+            if base_dir is not None:
+                raise ValueError("The configuration file already supplies its base directory.")
+            base_dir = Path(config).absolute().parent
+        object.__setattr__(self, "_base_dir", Path(base_dir).absolute() if base_dir is not None else None)
+        slots = default_registries(registries or {})
+        object.__setattr__(self, "_registries", MappingProxyType(discover(slots)))
 
     @classmethod
-    def from_config(cls, source, *, name=None, registries=None):
+    def from_config(cls, source, *, name=None, registries=None, base_dir=None):
         """Select a document from a YAML path or one parsed mapping.
 
         Parameters
@@ -57,13 +72,15 @@ class Experiment:
             Unique document name. Required for a multi-document file.
         registries : mapping, optional
             Trusted registrations, as for Experiment.
+        base_dir : path-like, optional
+            Resolve relative dataset paths in a Python mapping against this directory.
 
         Raises
         ------
         ConfigError
             Malformed source, duplicate keys or names, or ambiguous selection.
         """
-        return cls(source, name=name, registries=registries)
+        return cls(source, name=name, registries=registries, base_dir=base_dir)
 
     @property
     def name(self):
@@ -76,7 +93,8 @@ class Experiment:
 
     def replace(self, **changes):
         """Return a new study replacing the supplied top-level fields."""
-        return type(self)({**self.config, **changes}, registries=self._registries)
+        return type(self)({**self.config, **changes}, registries=self._registries,
+                          base_dir=self._base_dir)
 
     def validate(self) -> Report:
         """Collect static issues and pending checks without building components.
@@ -89,8 +107,45 @@ class Experiment:
             CONFIG_SHAPE. A registered default that invalidates an otherwise
             valid procedure gives REGISTRY_OPTION.
         """
-        return validate(self.to_config(), self._registries)
+        report, _ = self._resolve()
+        return report
 
-    def describe(self) -> Report:
-        """Inspect selected components, effective options and unresolved requirements."""
-        return self.validate()
+    def _resolve(self):
+        document = self.to_config()
+        report = validate(document, self._registries)
+        if report.ok and report.effective["data"]["dataset"]["_target_"] == "housing":
+            path = report.effective["data"]["dataset"].get("path")
+            report = replace(report, recovery=availability(None, path))
+        return report, document
+
+    def describe(self, *, source=None) -> Report:
+        """Inspect settings and input recovery limits without consuming source."""
+        report = self.validate()
+        if source is not None and report.recovery:
+            return replace(report, recovery=availability(source, None))
+        return report
+
+    def prepare(self, *, source=None):
+        """Validate again and bind fresh state for one direct execution.
+
+        Parameters
+        ----------
+        source : iterable of mappings, optional
+            Supply finite housing rows when the declaration has no CSV path.
+            Binding consumes the stream and closes it if it has a close method.
+
+        Raises
+        ------
+        StudyError
+            Invalid settings, unavailable source, partition or numerical backend.
+        """
+        from .preparation import prepare
+
+        report, document = self._resolve()
+        return prepare(report, document, source, self._base_dir)
+
+    def run(self, *, source=None, retain_predictions=True):
+        """Prepare afresh and execute once, retaining keyed prices by default."""
+        if type(retain_predictions) is not bool:
+            raise TypeError("retain_predictions must be a boolean.")
+        return self.prepare(source=source).run(retain_predictions=retain_predictions)

@@ -56,3 +56,23 @@ def evidence_registry() -> Registry:
         "options": {"inputs": Field(list, validator=_names)},
     })
     return registry
+
+
+@dataclass(frozen=True)
+class Paired:
+    """Identify ordered input attributes and a separate reference field."""
+
+    inputs: tuple[str, ...]
+    reference: str
+
+    def __post_init__(self):
+        if (not isinstance(self.inputs, (list, tuple)) or not _names(self.inputs)
+                or not isinstance(self.reference, str) or not self.reference.strip()
+                or self.reference in self.inputs):
+            raise ValueError("Supply distinct inputs and a separate reference.")
+        object.__setattr__(self, "inputs", tuple(self.inputs))
+
+
+def uniform_items():
+    """Return the normalised weight of each of n eligible items."""
+    return lambda count: 1 / count

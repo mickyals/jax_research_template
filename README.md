@@ -15,8 +15,9 @@ choose functions or classes by name, fingerprint settings and files,
 [read observations by key](docs/guides/datamodel.md) and
 [check an experiment declaration](docs/guides/experiment.md) before opening data.
 The [host runner](docs/guides/run.md) executes prepared Python callables.
-Whole-model YAML I/O, the JAX training pipeline and automatic preparation
-from a study declaration are planned.
+The [housing walkthrough](docs/guides/experiment.md#fit-a-housing-study)
+fits a linear price model, evaluates held-out houses by ID and reloads the
+selected fit for prediction. The JAX training pipeline remains planned.
 
 | What you want to do | Where to work |
 |---|---|
@@ -40,6 +41,10 @@ Changes under `src/` will be available during development.
 ```bash
 python -m pip install -e .
 ```
+
+For direct QR fits, install the optional numerical extra with
+`python -m pip install -e ".[numerical]"`. It supplies NumPy. Dataset
+inspection and static study validation work with the base installation.
 
 ## Describe a table and read an item
 
@@ -124,10 +129,10 @@ False
 
 ## Run the tests
 
-Install the test extra once. Run Layer 0 for the foundations in `utils`, `maths` and `datamodel`.
+Install the test and numerical extras once. Run Layer 0 for the foundations in `utils`, `maths` and `datamodel`.
 
 ```bash
-python -m pip install -e ".[test]"
+python -m pip install -e ".[test,numerical]"
 python -m pytest --layer 0 -rs
 ```
 

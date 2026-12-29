@@ -39,22 +39,18 @@ with its source location.
 >>> report.representation.target_for("prediction")["_target_"]
 'identity'
 >>> report.ok
-False
->>> [(e.code, e.path) for e in report.errors if e.path.startswith("/data/dataset")]
-[('REGISTRY_OPTION', '/data/dataset/_target_')]
->>> [(e.path, e.actual) for e in report.errors if e.path == "/algorithm/cost"]
-[('/algorithm/cost', 'empirical_risk')]
+True
+>>> report.effective["algorithm"]["cost"]["_target_"]
+'empirical_risk'
 >>> [(e.stage, e.path) for e in report.deferred]
 [('prepare', '/data'), ('prepare', '/precision')]
 
 ```
 
-The housing example is structurally valid. Its dataset and fitting
-components have later [implementation milestones](../build-map.md#milestones-and-primary-cases).
-The library currently registers the `observed_samples` evidence declaration
-used by the generation examples. The acceptance tests supply controlled
-registrations for the remaining selectors. An unavailable component produces
-a visible error in ordinary use.
+All twelve selectors in `housing_linear` are registered. The library
+also supplies `observed_samples`. The other seven examples use controlled
+registrations in acceptance tests until their components are implemented.
+Unknown selectors give a visible error in ordinary use.
 
 `describe()` and `validate()` each return a fresh read-only report without
 building components, drawing random numbers or starting logging. Read
@@ -134,8 +130,8 @@ finish discovery before validating after a registry edit.
 - Use `model`, `cost` and `procedure` for the algorithm. A singular model or
   cost has role `default` in `report.models` or `report.costs`. Matching roles
   must agree on output conventions in both forms. The loss
-  shorthand resolves through `empirical_risk`. Model runtime inputs belong
-  to a function registry contract, in order `input_spec`, `output_spec`, `rngs`.
+  shorthand resolves through `empirical_risk`. The direct linear model is a factory. Models with runtime inputs
+  use a function registry contract, in order `input_spec`, `output_spec`, `rngs`.
 - Use registry `components` for child selectors. Built-in trainer slots
   can also use `module`, `estimator`, `optimiser`, `schedule` and `early_stopping`.
   Updates can select a `filter`. Costs can select a `loss` and a list of
@@ -156,5 +152,107 @@ omitted optional slot disabled.
 Compare `report.effective` for canonical selectors and defaults. For two
 successful reports in the same Python process, `first.same_components(second)`
 also checks live registration identity. Revalidate after replacing a
-component. The current API stops at static validation. Binding, execution
-and recovery have their own milestones.
+component. Preparation validates again and uses those exact entries.
+Default slots are filled only when absent. A custom registry replaces a
+whole slot. The direct adapter accepts a partition factory returning a
+callable of keys and seed. A changed predictor needs a matching export
+adapter. An incompatible replacement fails before opening observations.
+
+## Fit a housing study
+
+Install the optional numerical extra with `python -m pip install -e ".[numerical]"`.
+Use the [synthetic records](../jrt-v3/Worked-example/README.md) to try both
+routes. The example file lives in `Specifications/`, so its sibling
+`Worked-example/` is one level up. Bind the physical price column explicitly.
+
+```pycon
+>>> data = study.to_config()["data"]
+>>> data["dataset"]["path"] = "../Worked-example/houses-a.csv"
+>>> data["bindings"] = {"price": "sale_price_cad"}
+>>> configured = study.replace(data=data)
+>>> prepared = configured.prepare()
+>>> prepared.state_summary()
+{'state': 'ready', 'sizes': {'train': 512, 'validation': 64, 'test': 64}}
+>>> info = prepared.describe()
+>>> info.precision, info.features
+('float64', ('area', 'bedrooms', 'age'))
+>>> info.recovery
+'Reopen the CSV and verify the original inputs by key.'
+>>> run = prepared.run(retain_predictions=True)
+>>> run.status, run.metrics["test/rmse"].count
+('completed', 64)
+>>> answer = run.predictions["prediction"]
+>>> answer.unit, len(answer.keys["house_id"]), all(answer.valid)
+('CAD', 64, True)
+>>> prepared.state_summary()["state"]
+'closed'
+
+```
+
+A path in YAML resolves relative to the file, including after `replace()`.
+For a Python mapping with a relative dataset path, pass
+`Experiment.from_config(mapping, base_dir=directory)`. An absolute path
+needs no base. Supplying both a configured path and `source=` fails.
+Binding reads a finite snapshot and closes an input stream even on a row
+error. It verifies unique text keys and finite numeric fields. The caller
+supplies area in square metres, bedrooms as a count, age in years and prices
+in CAD. The reader does no unit conversion.
+
+Alternatively, pass Python rows using logical names. With the unmodified
+declaration, `study.run(source=houses)` prepares a fresh job on every call.
+
+```pycon
+>>> import csv
+>>> with info.location.open(newline="") as stream:
+...     houses = [dict(house_id=r["house_id"], area=float(r["area"]),
+...                    bedrooms=int(r["bedrooms"]), age=float(r["age"]),
+...                    price=float(r["sale_price_cad"])) for r in csv.DictReader(stream)]
+>>> study.describe(source=iter(houses)).recovery
+'One-use stream. Regeneration requires a separate copy of the inputs.'
+>>> streamed = study.run(source=iter(houses), retain_predictions=False)
+>>> streamed.predictions is None, streamed.metrics == run.metrics
+(True, True)
+>>> streamed.absence_reason
+'Streamed away by request. One-use stream. Regeneration requires a separate copy of the inputs.'
+
+```
+
+The seeded split shuffles sorted IDs and rounds cumulative boundaries.
+Only the training partition determines the means and population standard
+deviations. NumPy solves the full-rank design by reduced QR on row blocks.
+The reader and key index still require enough memory for the selected
+snapshot. Direct Dask collections are unsupported. A preparation can run
+once, even on failure. Close an unused preparation with `prepared.close()`.
+
+## Use the selected fit
+
+The default retains answers. When streaming, keep a recoverable copy of
+the original inputs if you need to recreate them. Neither mode stores the
+raw source in the fit. Use logical names for inference, including after a
+CSV fit. A new house needs no price reference.
+
+```pycon
+>>> from tempfile import TemporaryDirectory
+>>> from pathlib import Path
+>>> from jrt.experiment import Fitted
+>>> with TemporaryDirectory() as folder:
+...     artifact = run.fitted.save(Path(folder) / "prices.json")
+...     loaded = Fitted.load(artifact)
+>>> new_house = {"house_id": "new", "area": 80, "bedrooms": 2, "age": 10}
+>>> loaded.predict([new_house])["prediction"].keys["house_id"]
+('new',)
+>>> held_out = [r for r in houses if r["house_id"] in streamed.keys]
+>>> inputs = [{k: v for k, v in r.items() if k != "price"} for r in held_out]
+>>> streamed.regenerate(inputs, fitted=loaded) == run.predictions
+True
+>>> streamed.rescore(held_out, evidence=inputs) == run.metrics
+True
+
+```
+
+`regenerate()` verifies the selected fit and the exact original evaluation
+inputs by key. `rescore()` checks the reference snapshot separately. With
+retained answers the references alone suffice. Previously recorded metrics
+survive the loss of either source. The saved inference artifact contains
+coordinates and coefficients. A persistent run record and checkpoint
+continuation remain later work.

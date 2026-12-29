@@ -2,7 +2,7 @@
 
 ## Current handoff
 
-**29 December 2026 · `v3-layer0` · M00–M03 passed · M04 next**
+**29 December 2026 · `v3-layer0` · M00–M04 passed · M05 next**
 
 A researcher can describe a dataset offline, bind available observations,
 check them and retrieve items by key. The [walkthrough](guides/datamodel.md)
@@ -10,35 +10,37 @@ and [data model reference](datamodel-guide.md) describe that working surface.
 The [experiment guide](guides/experiment.md) shows how to select a named
 study, inspect its requests and mappings, and check registered components
 before opening observations. The [host runner](guides/run.md) executes
-prepared Python callables and records progress in memory. The experiment
-adapter that prepares these jobs from a declaration is still to come.
-The remaining Layer 0 package, `maths`, awaits its first numerical consumer.
+prepared Python callables and records progress in memory. The [housing example](guides/experiment.md#fit-a-housing-study)
+now prepares a single-use direct job from Python rows or a declared CSV,
+solves by float64 QR, scores by house ID and exports a reloadable predictor.
+The reader holds a finite snapshot in memory. NumPy is an [optional
+dependency](jrt-v3-design.md#dependencies).
 
 | Start here | Current state |
 |---|---|
-| [Latest evidence](#m03-verification-on-2026-12-29) | All 412 previous test IDs retained. Layers 0, 1, 3 and 4 passed 341, 1, 33 and 70 tests. Full suite and offline wheel each passed 445. |
+| [Latest evidence](#m04-verification-on-2026-12-29) | All 445 previous test IDs retained. Layers 0–4 passed 348, 1, 15, 33 and 95 tests. Full suite and offline wheel each passed 492. |
+| [M04](#m04-verification-on-2026-12-29) | LIN-01, LIFE-02 and RUN-01 passed. Prediction 11 within tolerance. Reload reproduced all 64 keyed test prices exactly. |
 | [M03](#m03-verification-on-2026-12-29) | ARC-02 passed. Direct solve, finite iteration, event order, cleanup and isolated imports verified with ordinary callables. |
 | [M02](#m02-coverage-on-2026-12-29) | Seven review defects corrected. Tests check all 122 selector paths, evaluation sampler rejection and metric unit requirements. The library supplies `observed_samples`. Test registrations cover components due later. |
 | [M01](#m01-verification-on-2026-12-28) | KEY-01–03 passed. Preserved event keys across layouts, separated field validation from node membership and read validity by key. |
 | [M00](#m00-baseline-and-import-rules) | ARC-01 passed. The guard rejects an acyclic `run → ml` import and a separate cycle inside `run`. |
 | [Independent first consumer](#independent-digit-check) | Recover all 784 named pixels, split, source key and label from the existing tutorial. Detect an undeclared transpose. |
-| [Programme](#3-the-order-layer-by-layer) | M04–M15 open. Eleven of 64 implementation cases passed. The other 53, including eight RUN cases, remain unrun. All 15 CFG-02 mutations passed separately. |
+| [Programme](#3-the-order-layer-by-layer) | M05–M15 open. Fourteen of 64 implementation cases passed. The other 50, including seven RUN cases, remain unrun. All 15 CFG-02 mutations passed separately. |
 | [First complete workflows](#first-fit-and-original-m1) | M04 delivers a reloaded QR fit. The original M1 extends through ridge equivalence and a fresh rerun from its record. |
 | [External use](jrt-v3-design.md#87-external-reproduction) | The researcher will reproduce existing results in the Precursors repository. JRT acceptance is independent of that work. |
 
 ### Next behaviour
 
-When delegated,
-[M04](jrt-v3/Specifications/JRT-v3-phase-4-implementation-plan.md#m04--first-end-to-end-fit)
-starts under `tests/integration/`. Shuffle the three labelled points in
-the [unscaled fixture](#first-fit-and-original-m1). Require prediction 11
-at D through the public fitted object after cleanup. Route QR through
-the [direct job](guides/run.md#solve-once). Check single-use preparation
-and the separate keyed housing workflow after reload. Keep the
-[data locator and scientific choices](jrt-v3-design.md#15-open-questions)
-open until their consumers need them. New dependencies require approval.
-The [remaining declaration checks](#deferred-declaration-checks) belong to M04 and M10.
-The digit consumer is independent and advances no numbered milestone.
+When delegated, [M05](jrt-v3/Specifications/JRT-v3-phase-4-implementation-plan.md#m05--iterative-equivalence-and-masks)
+starts with an all-false validity mask. In `tests/ml/`, require an invalid
+update to leave parameters and optimiser state unchanged. Extend
+[the integration checks](../tests/integration/test_housing.py) to compare
+ordinary and ridge predictions 11 and 8 on the same unscaled line.
+Keep the [objective and tolerances](#first-fit-and-original-m1) fixed.
+Check fresh state, inspection, padding, skipped batches, counters and a
+held-out reference change. The JAX, NNX and optimiser dependencies need
+approval before installation. The [stratified allocation check](#deferred-declaration-checks)
+remains due in M10. The digit consumer is independent of the numbered work.
 
 Keep [architectural decisions](jrt-v3-design.md#what-changed-since-design-v2-2026-12-11)
 and [open choices](jrt-v3-design.md#15-open-questions) in the design. Use the
@@ -270,8 +272,8 @@ the [owning milestones](jrt-v3/Specifications/JRT-v3-phase-4-implementation-plan
 
 Use the [retention decision](jrt-v3-design.md#prediction-retention-and-recomputation)
 as a complementary control for the housing path. Keep the Phase 2 examples
-and acceptance evidence intact. The draft schema does not define a retention
-field. Agree its public interface before prescribing any YAML spelling.
+and acceptance evidence intact. The [execution option](guides/experiment.md#fit-a-housing-study) leaves
+the YAML schema unchanged.
 
 1. **Before the choice.** Compare a replayable source with a one-use stream
    lacking a durable copy. Inspection must identify the limitation before
@@ -352,11 +354,20 @@ for the difference between layer and dependency depth.
 | Interpret units or time | Unit strings and temporal attributes describe the source. Automatic conversion, calendar arithmetic and study-specific eligibility require separate decisions. |
 | Transform observations | Selection, arithmetic, reduction, complex values, reversible reshape and reconstruction remain planned. Test identity, units and ordering with each operation. |
 
+### Direct fit across layers
+
+| Consumer | Implemented check |
+|---|---|
+| [Numerical QR](../src/jrt/maths/linalg.py) | [Merge reduced systems](../tests/maths/test_linalg.py) across unequal chunks and a separate reduction tree. Reject lazy conversion, unsupported precision and insufficient rank. |
+| [Finite housing reader](../src/jrt/data/__init__.py) | [Check CSV structure, concrete values and partitions](../tests/data/test_housing.py) before fitting training coordinates. |
+| [Linear fit](../src/jrt/ml/__init__.py) and [price evaluation](../src/jrt/evaluation/__init__.py) | [Check coverage independently](../tests/evaluation/test_prices.py) of both reference and prediction streams. Accumulate sums and counts across batches. |
+| [Preparation](../src/jrt/experiment/preparation.py) and [inference](../src/jrt/experiment/fitted.py) | [Check both sources, one-use jobs and reloaded answers](../tests/integration/test_housing.py). |
+
 ### Layer 3 host runner
 
 | Boundary | Working check | Later work |
 |---|---|---|
-| [Execution](../src/jrt/run/execution.py) | [Solve once, evaluate, export, close and report failures](../tests/run/test_execution.py) | Bind one preparation to a run and supply the public fitted result in M04. |
+| [Execution](../src/jrt/run/execution.py) | [Solve once, evaluate, export, close and report failures](../tests/run/test_execution.py) | Exercise the iterative adapter and real masks in M05. |
 | [Trainer](../src/jrt/run/trainer.py) | [Count exhausted epochs, completed steps, updates, draws and skipped consumption separately](../tests/run/test_trainer.py) | Add the numerical step and real skip policy in M05. |
 | [Records](../src/jrt/run/records.py) | [Observe read-only progress in memory](guides/run.md#inspect-a-finite-loop) | Check selection, latest state, providers and persistent records in M06. |
 
@@ -376,6 +387,49 @@ its own evidence. None is an extra prerequisite for M00.
 | Layer 5 research | The researcher owns project-specific evidence. The [external reproduction](jrt-v3-design.md#87-external-reproduction) has its own scope outside the 64 cases. |
 
 ## 5. Testing, by kind
+
+### M04 verification on 2026-12-29
+
+**Tier 1 · Run `2026-12-29-m04`.** Started at local M03 commit
+`ccd18c7` with a clean tree and 445 passing tests. Added the approved
+NumPy 2.6.0 wheel in Conda `jrt`. The [transcript](evidence/2026-12-29-m04/transcript.txt)
+records checks, faults, file digests and limits for the uncommitted M04 changes.
+
+| Case | Expected and observed |
+|---|---|
+| LIN-01 | The shuffled, unscaled line gave intercept 3, slope 2, training MSE 8.55 × 10⁻³¹ and prediction 11 at D after cleanup, all within 10⁻¹⁰ absolute. Zero optimiser constructions, training steps or trainer callbacks. |
+| LIFE-02 | Each preparation closed after success or a failed rank check. Reuse and execution after explicit close failed before further consumption. Repeated close was harmless. A fresh fit agreed. |
+| RUN-01 | The unchanged `housing_linear` study used 12 real selectors and Python rows. Both CSV layouts reproduced the same 512, 64 and 64 training, validation and test keys. [Independent least squares](evidence/2026-12-29-m04/comparison.json) agreed. The largest price difference was 6.99 × 10⁻¹⁰ CAD at H0575. [Reload](evidence/2026-12-29-m04/fitted.json) reproduced all [64 keyed prices](evidence/2026-12-29-m04/predictions.csv) exactly. |
+
+**Additional controls.** The real split rejected a negative validation
+fraction even when the total was one. Nested edits and source changes
+could not affect a prepared snapshot. A replacement split ran under a new
+resolution. A replacement predictor without its own export support failed
+before reading. Retention and regeneration agreed. Removing inputs,
+withdrawing references and changing the selected fit produced distinct
+failures. Previous scores survived. Six temporary faults each failed the
+intended check.
+
+**Failures and repairs.** The first test had no `prepare()` entry point.
+An early default registration pass wrote to registries during edits.
+It now fills missing slots only. Corrected a test expecting 13 selectors
+to compare the 12 assigned names. Fixed a duplicate incorrect import of
+`Callable` that prevented collection.
+
+| Verification | Working tree | Fresh local clone with M04 applied |
+|---|---:|---:|
+| Layers 0 through 4 | 348, 1, 15, 33, 95 | 348, 1, 15, 33, 95 |
+| Full suite | 492 | 492 |
+| Offline wheel | Built in clone | 492 |
+
+The collections were disjoint and complete. All 33 modules matched and
+loaded from the wheel. No final failures or skips. The
+[case ledger](evidence/2026-12-29-m04/acceptance-ledger.csv) has 14 passes
+and 50 unrun cases. All 15 [mutations](evidence/2026-12-29-m04/configuration-variants.csv)
+passed separately. The numerical test uses synthetic observations and
+full-rank designs. The block solver does not establish an out-of-core
+reader or verified Dask execution. Iterative equivalence and durable run
+records remain open. M05 awaits delegation.
 
 ### M03 verification on 2026-12-29
 

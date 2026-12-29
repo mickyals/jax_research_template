@@ -1,5 +1,7 @@
 """Compare known requirements without inferring any observation-dependent facts."""
 
+from math import isclose
+
 from .config import error
 
 
@@ -22,6 +24,16 @@ def compatibility(doc, metadata):
                             expected, actual, hint))
 
     data = doc["data"]
+    split = data["split"]
+    if metadata["/data/split"].get("fractions"):
+        total = sum(split[part] for part in ("train", "validation", "test"))
+        if not isclose(total, 1, abs_tol=1e-12, rel_tol=0):
+            reject("/data/split", 1, total, "Make the split fractions sum to one.")
+        for part in dict.fromkeys(("train", doc["evaluation"]["split"])):
+            if not split[part]:
+                reject("/data/split/" + part, "positive", 0, "Assign rows to this partition.")
+    if metadata["/algorithm/procedure"].get("housing"):
+        _housing(doc, reject)
     sampler = data.get("sampler", {})
     counts = sampler.get("per_batch")
     if counts is not None and (
@@ -110,3 +122,46 @@ def compatibility(doc, metadata):
             reject(f"{root}/{field}/monitor", choices, monitor,
                    "Use a declared metric on an available validation split.")
     return issues
+
+
+def _housing(doc, reject):
+    """Check the concrete price contract before opening a reader."""
+    data, problem = doc["data"], doc["problem"]
+    evidence = problem["evidence"]
+    inputs = evidence.get("inputs", [])
+    standardize = doc["representation"]["inputs"].get("standardize", [])
+    if evidence["_target_"] != "paired" or evidence.get("reference") != "price":
+        reject("/problem/evidence", "paired inputs and price", evidence,
+               "Use the logical price reference in CAD.")
+        return
+    if (not isinstance(inputs, list) or not inputs or
+            any(not isinstance(name, str) or name in ("house_id", "price") for name in inputs)):
+        reject("/problem/evidence/inputs", "independent coordinates", inputs,
+               "Keep the house key and price separate.")
+        return
+    if not isinstance(standardize, list) or not all(name in inputs for name in standardize):
+        reject("/representation/inputs/standardize", inputs, standardize,
+               "Select coordinates from the evidence inputs.")
+    names = ("house_id", *inputs, "price")
+    bindings = data.get("bindings", {})
+    columns = [bindings.get(name, name) for name in names]
+    if set(bindings) - set(names) or len(columns) != len(set(columns)):
+        reject("/data/bindings", names, bindings, "Map each role to a distinct column.")
+    requests = problem["requests"]
+    if list(requests) != ["prediction"]:
+        reject("/problem/requests", ["prediction"], list(requests),
+               "Supply one price prediction.")
+        return
+    request = requests["prediction"]
+    for name, expected in (("key", ["house_id"]), ("quantity", "price"), ("unit", "CAD"),
+                           ("estimand", "mean"), ("measure", {"_target_": "uniform_items"})):
+        if request.get(name) != expected:
+            reject("/problem/requests/prediction/" + name, expected, request.get(name),
+                   "Match the housing price contract.")
+    for parent, item, key in (("/evaluation", doc["evaluation"], "draws"),
+                              ("/evaluation", doc["evaluation"], "sampler"),
+                              ("/data", data, "sampler"), ("/problem", problem, "constraints"),
+                              ("", doc, "monitor")):
+        if item.get(key):
+            reject(parent + "/" + key, "absent", item[key],
+                   "This option is unavailable for direct housing fits.")

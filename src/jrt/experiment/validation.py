@@ -40,6 +40,7 @@ class Report:
     _entries: Mapping = field(repr=False, compare=False)
     deferred: tuple[Issue, ...] = ()
     warnings: tuple[Issue, ...] = ()
+    recovery: str | None = None
 
     @property
     def ok(self) -> bool:
