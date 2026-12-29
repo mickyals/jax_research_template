@@ -1,0 +1,132 @@
+JRT v3 | 29 December 2026 | Mathematical alignment and handbook
+
+Scope and reproducibility
+$ git rev-parse HEAD
+c5f8ea51b84929c211997238370d9b2038385843
+$ git status --short --branch
+## v3-layer0...origin/v3-layer0 [ahead 4]
+The results include the uncommitted M08f work and subsequent alignment
+changes. The local ridge notebook already had saved outputs. Both
+tutorial source hashes were unchanged after the checks.
+
+$ sha256sum notebooks/tutorials/*.ipynb
+f86d838707824a5b3d133686e83fd1b0fa103527b8cab8ac5e4f665ae25a3da2  notebooks/tutorials/01_datamodel.ipynb
+bbafc7521f393a25171a511af6bc7e85a7273e2a2960555451797c06f44c6e7a  notebooks/tutorials/02_ridge_recovery.ipynb
+
+Linux, Conda jrt, Python 3.12.16, NumPy 2.6.0, JAX and jaxlib
+0.11.2, Flax 0.12.12, Optax 0.2.9, pytest 9.2.0.
+$ python -m pip check
+No broken requirements found.
+$ python -m pip list --disable-pip-version-check --format=freeze | diff -u docs/evidence/2026-12-29-gpu/environment.txt -
+No differences. No edits to runtime pins, frozen specifications,
+source datasets, notebooks or earlier evidence.
+
+Counterexamples and results | Tier 1
+
+* An already indexed quantitative attribute required a grid view.
+  tests/data/test_images.py passes both native and reconstructed
+  attributes through ClassBatches. Changing the borrowed source after
+  the scan leaves the copied values unchanged. The B, A, B traversal
+  and the valid zero followed by a padded zero survive restoration.
+* A paired label appended as an unused predictor passed validation.
+  tests/experiment/test_classification.py rejects both the reference and
+  partition in the evidence before opening observations. A named cost
+  unsupported by the scalar adapter now reports /algorithm/costs.
+* Scoring silently assumed CAD. tests/evaluation/test_prices.py checks
+  omitted units, declared units, type-sensitive identity and subtraction
+  of unsigned values. No implicit currency. A large class index could
+  wrap to a valid logit position during gather. tests/ml/test_classification.py
+  exercises 2**32 and a compiled int64 case. Invalid positions return NaN.
+* A valid linear checkpoint refitted standardisation. With fitting made
+  fatal after the control run, tests/recovery/test_continuation.py resumes
+  on reversed rows and matches the whole latest checkpoint and selected fit.
+* Initial dataset registration reused one factory for two selectors.
+  A focused run had 105 failures and 63 passes. Separate registration
+  fixed the collision. One remaining failure among 168 reported an
+  overlapping partition at /data/bindings. The corrected check names
+  /data/split/partition. The full suites below include these checks.
+* tests/integration/test_housing.py uses a separate bound catalogue.
+  The held-out sample 4 has a predicted response of 11 K within the
+  test tolerance. Changing the input unit from m to km originally passed
+  after reload. Retaining the ordered input units fixed that case.
+  tests/integration/test_housing_mlp.py also rejects incompatible restart
+  and resume, then accepts the original units on resume.
+* To check compatibility separately, archived src, tests and the Phase 2
+  declarations from c5f8ea5. In that process exported linear line()/points()
+  and MLP price_study()/small() fits from the integration tests. In a new
+  process importing the working sources, Fitted.load reproduced all four
+  predictions per model, in order B,D,A,C and A,B,C,D respectively.
+  Keys, values, CAD, the MLP layout ID and both re-saved JSON objects
+  compared exactly. This checks inference artifacts. Checkpoints also
+  identify the code and environment used to train.
+
+Verification
+
+PYTHONDONTWRITEBYTECODE=1 JAX_DEFAULT_MATMUL_PRECISION=highest
+XLA_PYTHON_CLIENT_PREALLOCATE=false. CPU used JAX_PLATFORMS=cpu
+with XLA_FLAGS unset. CUDA used JAX_PLATFORMS=cuda and
+XLA_FLAGS=--xla_gpu_autotune_level=0 on an RTX 4080 Laptop GPU.
+$ taskset -c 0 python -m pytest -rs --tb=short
+CPU 643 passed in 71.66s
+$ taskset -c 1 python -m pytest -rs --tb=short
+CUDA 643 passed in 95.78s
+$ taskset -c 0 python -m pytest tests/real_data -rs --tb=short
+CPU 16 passed in 82.57s. The supplementary MNIST batch comparison
+covers 14 preview rows from the two archive members. Compared both bound
+layouts with independent CSV values for all 14 x 784 pixels, keys,
+partitions and labels. It does not train on the archive.
+
+Fresh local clone at c5f8ea5 with the implementation and tests overlaid,
+without the local notebook outputs
+$ python tests/architecture.py
+Direct package imports within JRT: 17 used, 41 permitted
+$ taskset -c 2 python -m pytest --layer N -rs --tb=short
+Layers 0 through 4 separately passed 366, 24, 51, 36 and 166 tests.
+
+Separate source copy without Git or ignored files, isolated Python 3.12
+environment installed using the test job in .github/workflows/checks.yml
+$ python -m pip check
+No broken requirements found.
+$ taskset -c 3 python -m pytest -rs --tb=short
+CPU 643 passed in 64.82s.
+$ python -m pip wheel --no-cache-dir --no-deps --no-build-isolation --no-index -w "$wheel_dir" .
+Built in Conda jrt. Used the isolated Python wheel command from
+CONTRIBUTING.md, asserted jrt.__file__ inside the wheel and cleared
+pytest pythonpath. CPU 643 passed in 73.16s.
+
+Documentation and tutorials
+
+The first strict build found an incorrect parameter order in DirectJob,
+ambiguous shape markup and unresolved page references. Included linked
+material in the handbook and corrected the docstrings. For the two
+frozen pre-reformulation pages checked the original file contents against
+6174660, the mapped revision for 29ea834. Resolve their relative links
+against that tree at build time. No historical page was edited.
+
+In a separate Python 3.12 environment
+$ python -m pip install -r docs/requirements.txt
+$ python -m pip check
+No broken requirements found.
+$ python -m sphinx -E -W --keep-going -b html -c docs . build/handbook
+Build succeeded. Numpydoc PR02 and PR03 check named parameters and order
+on the selected reference. MyST-NB ran no notebook code. Both generated
+notebook copies contained zero outputs. Local HTML validation followed
+4,089 relative links across 44 HTML pages and checked file and HTML
+fragment targets. None missing. The reference contained 186 JRT API
+anchors. External web targets were outside this check.
+
+$ python -m pytest tests/test_documentation.py tests/experiment/test_structure.py::test_experiment_guide tests/run/test_execution.py::test_host_guide -q
+16 passed. Counting doctest attempts across these tests gave 426.
+$ python docs/check_notebooks.py
+01_datamodel.ipynb passed including the expected rejected string label
+02_ridge_recovery.ipynb passed
+49 code cells in two independent kernels. Checked in Conda jrt and in
+the isolated test environment. Fresh clone also passed. Temporary run
+directories discarded. The saved local ridge output was left in place.
+
+Limits and next action
+
+Local checks only. No remote GitHub Actions run or publication. No new
+Phase 3 acceptance case. Retain the M08f ledger and configuration variants.
+Discuss M08g architecture and intensity scaling with the researcher before
+implementing a classifier. RUN-03 remains unrun.

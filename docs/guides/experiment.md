@@ -48,7 +48,8 @@ True
 ```
 
 The library registers both housing studies and also supplies
-`observed_samples`, the [grid view](#recover-named-pixels-from-a-grid)
+`observed_samples`, the [digit reader](#prepare-keyed-digit-batches),
+the [grid view](#recover-named-pixels-from-a-grid)
 and the [class components](#score-labelled-class-probabilities).
 The other six workflows still need additional registrations. Controlled
 registrations in validation tests supply missing signatures.
@@ -341,8 +342,80 @@ The corresponding selectors are `class_index`, `accuracy`,
 `negative_log_likelihood` and `cross_entropy_logits`. A dataset registration
 can publish `attributes` metadata keyed by logical quantity. With a known
 single model `output_width`, validation checks the class count before
-construction. The complete `digit_probabilities` study still needs
-`digits` and `cnn`. These component calls require no training run.
+construction. These component calls require no training run.
+
+## Prepare keyed digit batches
+
+Use the two-by-three grid and position map from
+[the grid example](#recover-named-pixels-from-a-grid). Each image has an
+explicit ID, a label and a partition. The test image is the only example
+of class 9. It still has its own logit position.
+
+```pycon
+>>> from jrt.data import CatalogueSplit
+>>> from jrt.data.classification import ClassBatches
+>>> digit = Attribute("categorical", meaning="Digit", levels=list(range(10)))
+>>> table = Table("One image", {
+...     "digit_id": Attribute("categorical", meaning="Image ID"),
+...     "standard": Attribute("categorical", meaning="Partition"),
+...     "digit": digit, **dict.fromkeys("abcdef", intensity),
+... }, key=("digit_id",))
+>>> records = [
+...     dict(digit_id="C", digit=9, standard="test",  a=0, b=0, c=0, d=0, e=0, f=0),
+...     dict(digit_id="B", digit=7, standard="train", a=6, b=2, c=5, d=1, e=3, f=4),
+...     dict(digit_id="A", digit=2, standard="train", a=0, b=1, c=2, d=3, e=4, f=5),
+... ]
+>>> source = Dataset("static", {"images": table}).bind(images=rows(records))
+>>> view = GridView(table, grid, {"intensity": positions})
+>>> classes = ClassIndex(digit, labels=(7, 9, 1, 4, 2, 8, 6, 3, 0, 5))
+>>> indexed = view.bind(source["images"])
+>>> reader = ClassBatches(indexed, view.channels, classes, CatalogueSplit("standard"),
+...                       reference="digit", key=("digit_id",), evaluation="test")
+>>> reader.partitions["train"], tuple(reader.coverage.values())
+(('A', 'B'), (0, 0, 1, 0, 0, 0, 0, 1, 0, 0))
+>>> classes.encode(9)
+1
+
+```
+
+Keep the source stable while the reader scans it once. It retains the
+selected records in memory. The split uses sorted IDs. An explicit
+sequence can repeat IDs within the chosen partition. Use the numerical
+extra for `arrays`. The stream can resume at the next unread occurrence
+when reconstructed with the same snapshot, order and size.
+
+```pycon
+>>> stream = reader.stream("train", 2, keys=["B", "A", "B"])
+>>> blocks = stream.batches(0)
+>>> first = next(blocks)
+>>> x, y, valid = reader.arrays(first)
+>>> first.keys, x.shape, y.tolist(), valid.tolist()
+(('B', 'A'), (2, 2, 3), [0, 4], [True, True])
+>>> x[0].tolist(), stream.capture()
+([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]], {'epoch': 0, 'offset': 2})
+>>> last = next(blocks)
+>>> x, y, valid = reader.arrays(last)
+>>> last.keys, y.tolist(), valid.tolist(), classes.decode(y[0])
+(('B',), [0, 0], [True, False], 7)
+
+```
+
+Each call returns independent NumPy arrays. Only the intensity values
+enter `x`, in item, row, column order, cast to float32 without rescaling.
+The int32 targets index the declared logit order. Use the Boolean mask
+to distinguish class position zero from padding. Keys stay on the host.
+Keep labels aligned with pixels at the source. Swapping two labels can
+preserve training counts while changing both answers.
+
+For a [native indexed attribute](datamodel.md#one-image-per-item) pass
+its bound table directly and select the attribute by name. The same
+`ClassBatches` call works for both layouts. It accepts one quantitative
+attribute and obtains its axes from the table. Keep the view and source
+for recovery of the original named measurements. Supply `key` to
+check a study's requested key against the table. The `digits` selector
+uses this reader for the example study. The complete
+`digit_probabilities` study still needs `cnn` and a classification
+adapter before it can run through `Experiment`.
 
 ## Set a comparison tolerance
 
@@ -447,6 +520,48 @@ deviations. NumPy solves the full-rank design by reduced QR on row blocks.
 The reader and key index still require enough memory for the selected
 snapshot. Direct Dask collections are unsupported. A preparation can run
 once, even on failure. Close an unused preparation with `prepared.close()`.
+
+## Fit a scalar response from a bound table
+
+When you already have a JRT catalogue, select `table` and pass its
+bound part to `run`. This check uses the same observations as above,
+reverses their storage order and changes the names of the key and
+reference. The source owns field meanings and units. The problem selects
+the quantity, key and expected unit independently.
+
+```pycon
+>>> from jrt.datamodel import Attribute, Dataset, Table, rows
+>>> fields = {
+...     "item": Attribute("categorical", meaning="House identifier"),
+...     "area": Attribute("quantitative", meaning="Floor area", unit="m²"),
+...     "bedrooms": Attribute("quantitative", meaning="Bedrooms", unit="count"),
+...     "age": Attribute("quantitative", meaning="Age", unit="year"),
+...     "sale": Attribute("quantitative", meaning="Sale price", unit="CAD"),
+... }
+>>> sales = Table("One sale", fields, key=("item",), cardinality=len(houses))
+>>> records = [dict(r, item=r["house_id"], sale=r["price"]) for r in reversed(houses)]
+>>> bound = Dataset("static", {"sales": sales}).bind(sales=rows(records))
+>>> spec = study.to_config()
+>>> spec["data"]["dataset"] = {"_target_": "table"}
+>>> spec["problem"]["evidence"]["reference"] = "sale"
+>>> spec["problem"]["requests"]["prediction"].update(key=["item"], quantity="sale")
+>>> refit = Experiment(spec).run(source=bound["sales"])
+>>> refit.keys == run.keys, refit.metrics == run.metrics
+(True, True)
+>>> prediction = refit.predictions["prediction"]
+>>> prediction.layout, prediction.unit, prediction.values == answer.values
+(('item',), 'CAD', True)
+
+```
+
+The current fit supports one scalar mean request called `prediction`,
+one explicit sortable key of strings or integers and uniform item weights.
+The input vector selects numeric fields and, for an MLP, declared
+categorical fields. The model receives only numerical coordinates.
+The fitted export retains the logical input order, input units, key,
+quantity and output unit. Supply logical names to `predict`, `regenerate`
+and `rescore`. A bound table lets JRT verify the units before a read.
+With raw rows the caller is responsible for supplying those units.
 
 ## Use the selected fit
 

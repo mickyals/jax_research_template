@@ -2,7 +2,7 @@
 
 import pytest
 
-from jrt.data import Housing, fit_inputs, partition
+from jrt.data import TableSource, fit_inputs, partition
 from jrt.representation import Vector
 
 
@@ -13,7 +13,7 @@ def test_test_only_city_cannot_enter_training_vocabulary():
             for i, (key, city) in enumerate(zip("ABCDE", ("West", "East", "North",
                                                          "Valley", "South"), strict=True))]
     vector = Vector(standardize=("area", "age"), one_hot=("location",), unknown_category="error")
-    index, _ = Housing().read(rows, None, features, "price", {}, categorical=vector.one_hot)
+    index, _ = TableSource().read(rows, None, features, "price", {}, key="house_id", categorical=vector.one_hot)
     parts = partition(index, lambda keys, seed: {"train": "BCA", "validation": "D", "test": "E"},
                       42, "test")
 

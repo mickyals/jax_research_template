@@ -17,7 +17,7 @@ from Python rows or a declared CSV. All three paths score by house ID and
 export a reloadable predictor. The in-memory reader preserves masked tails.
 The [optional training stack](jrt-v3-design.md#dependencies) ran on CPU
 and an RTX 4080 Laptop GPU. The earlier default GPU run failed RUN-02.
-Both backends passed [624 tests at M08e](#m08e-verification-on-2026-12-29)
+Both backends passed [643 tests after alignment](#alignment-and-handbook-verification)
 with the [recorded process settings](#cpu-and-gpu-verification-on-2026-12-29).
 Exact MLP continuation depends on the execution environment. The
 [replay policy](jrt-v3-design.md#exact-and-best-effort-continuation) distinguishes
@@ -25,13 +25,15 @@ exact continuation from a best-effort option that remains unimplemented.
 
 | Start here | Current state |
 |---|---|
-| [M08e](#m08e-verification-on-2026-12-29) | [Apply a supplied function](guides/experiment.md#apply-a-function-to-keyed-observations) to observations selected by key and argument role. [M08f](#next-behaviour) is next. |
+| [Alignment and handbook](#alignment-and-handbook-verification) | [Trace a guarantee](jrt-v3-design.md#tracing-a-guarantee), [fit a bound table](guides/experiment.md#fit-a-scalar-response-from-a-bound-table) or [build the handbook](../CONTRIBUTING.md#verify-the-research-handbook). |
+| [M08f](#m08f-verification-on-2026-12-29) | [Prepare labelled images](guides/experiment.md#prepare-keyed-digit-batches) from bound tables. [Review of dataset assumptions](#review-of-dataset-assumptions). [M08g](#next-behaviour) needs researcher decisions. |
+| [M08e](#m08e-verification-on-2026-12-29) | [Apply a supplied function](guides/experiment.md#apply-a-function-to-keyed-observations) to observations selected by key and argument role. |
 | [M08d](#m08d-verification-on-2026-12-29) | [Recover named pixels from a grid](guides/experiment.md#recover-named-pixels-from-a-grid). CLS-03 passed. |
 | [M08c](#m08c-verification-on-2026-12-29) | [Read one image and label per item](guides/datamodel.md#one-image-per-item). Attributes share named dimensions and keep their own axis order. |
 | [M08b](#m08b-verification-on-2026-12-29) | [Set a comparison tolerance](guides/experiment.md#set-a-comparison-tolerance) for accuracy. An explicit zero restores exact comparison. |
-| [M08a](#m08a-verification-on-2026-12-29) | [Map and score classes](guides/experiment.md#score-labelled-class-probabilities) from supplied logits. The digit reader and CNN remain open. |
+| [M08a](#m08a-verification-on-2026-12-29) | [Map and score classes](guides/experiment.md#score-labelled-class-probabilities) from supplied logits. |
 | [New device and Codex](#continue-on-another-device) | Check the revision, install the declared extras and run the CPU and CUDA checks separately. |
-| [Supplementary dataset checks](#supplementary-dataset-checks) | 15 passed on the tracked files, including [grid recovery on MNIST](../tests/real_data/test_mnist_view.py). Run `python -m pytest tests/real_data -v` separately. |
+| [Supplementary dataset checks](#supplementary-dataset-checks) | 16 checks on the tracked files, including [labelled batches from both MNIST parts](../tests/real_data/test_image_batches.py). Run `python -m pytest tests/real_data -v` separately. |
 | [CPU and GPU verification](#cpu-and-gpu-verification-on-2026-12-29) | At `a5ba5d2`, default CUDA failed the float32 NumPy comparison. Higher matrix precision restored numerical agreement. Repeated recovery exposed separate execution variability on both backends. |
 | [M07](#m07-verification-on-2026-12-29) | REG-01–03 and RUN-02 passed. Fitted training transforms, decoded prices once and selected by validation RMSE. A fresh process reproduced raw-input predictions. |
 | [M06](#m06-verification-on-2026-12-29) | STATE-01–02, SAVE-01, SAVE-03–04, SAVE-06 and LIFE-03 passed. Recovered a prefetched Adam run and verified earlier-tie selection, failure isolation and ridge refits from records. |
@@ -57,15 +59,23 @@ Start at docs/jrt-v3/README.md, then read the reformulation brief and
 the current handoff in docs/build-map.md. Check the implementation and
 tests against the relevant specifications before making recommendations.
 
-M00–M07 and M08a–e are implemented on v3-layer0.
-Review docs/evidence/2026-12-29-m08e/transcript.txt and the earlier GPU
-and supplementary evidence linked in the build map. Use Conda jrt.
+M00–M07 and M08a–f are implemented on v3-layer0.
+Read docs/evidence/2026-12-29-alignment/transcript.txt, the M08f
+transcript and the linked GPU and supplementary evidence. Use Conda jrt.
+Trace the guarantee in docs/jrt-v3-design.md from the mathematical
+definition to the code, counterexample and executable example.
 Preserve dependency pins, historical evidence and its original revision
 IDs, and my local ridge notebook outputs. Keep the NumPy and JAX boundaries.
 
-Review M08f and the digit_probabilities declaration before implementation.
-Check digit keys, grid correspondence, class coverage, integer targets
-and tail masks against the existing housing reader and training boundary.
+Read the review of dataset assumptions in the build map. Access data
+through the JRT data model and the abstractions built on it. Only a
+researcher may explicitly add dataset-specific functionality. Keep shared
+code simple and independent of example names, units, shapes and sources.
+Researchers decide which operations JRT needs to understand individually.
+
+Review M08g and the digit_probabilities declaration before implementation.
+Trace labelled image batches into the numerical training boundary. Discuss
+the unresolved model and scaling choices with the researcher first.
 The early Linen code is historical context. Keep classifier design and
 scaling open for the researcher. Keep supplementary checks separate from
 acceptance. Leave the Boston study, JPEG interpretation and replay runtime
@@ -148,15 +158,14 @@ on the other device. A CPU checkpoint cannot establish exact GPU replay.
 
 ### Next behaviour
 
-When delegated, start M08f in [the reader tests](../tests/data/).
-Prepare a small keyed digit block with a class missing from training,
-reordered occurrences and a masked tail. Compare each image and integer
-target with the [grid](../tests/representation/test_grid.py) and
-[class mapping](../tests/representation/test_classification.py).
-Report coverage in catalogue order. Keep labels out of the inputs,
-keys on the host and NumPy blocks independent of the device runtime.
-Recheck direct QR, housing batches and continuation. Leave intensity
-scaling and classifier design open.
+Start M08g with discussion of the [researcher's choices](jrt-v3-design.md#decisions-needed-by-particular-consumers).
+Review the [labelled image batches](../tests/data/test_images.py), the
+[current supervised step](../src/jrt/ml/training.py) and the
+[logit loss](../tests/ml/test_classification.py). When delegated after
+those decisions, check one logit vector per image in the declared class
+order. Change only padded slots and compare valid outputs, loss, gradients
+and all updated state. Recheck regression and continuation. Preserve the
+[dataset independence rule](jrt-v3-design.md#keep-dataset-choices-in-declarations).
 
 These steps subdivide [M08](jrt-v3/Specifications/JRT-v3-phase-4-implementation-plan.md#m08--image-classification)
 without changing the original fixtures, acceptance cases or prerequisites.
@@ -168,7 +177,7 @@ without changing the original fixtures, acceptance cases or prerequisites.
 | M08c · Indexed attributes | [Verified](#m08c-verification-on-2026-12-29) shared dimensions, omitted axes, scalar and length-one values, cardinality and undeclared names. |
 | M08d · Views | [CLS-03 passed](#m08d-verification-on-2026-12-29). Restored shuffled pixels and rejected a missing map before inference. |
 | M08e · Operations | [Verified](#m08e-verification-on-2026-12-29) keyed retrieval, repeated argument sources and exclusion of ineligible evidence for a supplied function. |
-| M08f · Preparation | Bind digit keys, class coverage and integer targets. Preserve occurrence order, masks, NumPy blocks, direct QR and housing replay. |
+| M08f · Preparation | [Verified](#m08f-verification-on-2026-12-29) keyed images, class coverage, integer targets, repeated occurrences, masks, NumPy blocks, direct QR and housing replay. |
 | M08g · Classifier | Resolve [scientific choices](jrt-v3-design.md#decisions-needed-by-particular-consumers) first. Check image-level logits and the effect of padding on valid outputs and state. |
 | M08h · Public workflow | Run the real declaration (RUN-03). Export and reload both class orders, predict by image key, decode once and independently recompute scores. |
 
@@ -216,7 +225,10 @@ the expectation. Continue independent authorised work.
 2. Implement only the agreed behaviour. Identify state owners, ordering,
    resource lifetime and failure effects. Give each additional test a
    distinct defect to catch. Keep fixtures and temporary registrations
-   out of production.
+   out of production. Trace data access through the bound data model.
+   Apply the [dataset independence check](jrt-v3-design.md#keep-dataset-choices-in-declarations)
+   with a second catalogue and available real observations. Keep fixed
+   acceptance cases and supplementary results separate.
 3. Check the consumer and its dependencies. Update the [public API and examples](../CONTRIBUTING.md#write-the-public-api-documentation)
    and [migration notes](jrt-v3-design.md#migrating-names-from-the-original-design)
    where appropriate. Follow the [layer and full-suite checks](#choosing-the-checks).
@@ -351,8 +363,8 @@ Its recorded SHA-256 is
    inverse and require success. Repeat on a two-by-three grid to check stride.
 4. Record the first differing address and both values. Keep this supplementary
    round trip separate from [CLS-03](#m08d-verification-on-2026-12-29).
-   M08 still needs to bind the study's `digit_id`, `intensity` and `digit` roles
-   and run a classifier.
+   [M08f](#m08f-verification-on-2026-12-29) binds the study's `digit_id`,
+   `intensity` and `digit` roles. A classifier remains open.
 
 ### First fit and original M1
 
@@ -542,6 +554,84 @@ its own evidence. None is an extra prerequisite for M00.
 
 ## 5. Testing, by kind
 
+### M08f verification on 2026-12-29
+
+**Tier 1 · `c5f8ea5` plus uncommitted M08f work.** The first reader test
+failed with `KeyError: 'house_id'`. [Batching](../src/jrt/data/__init__.py)
+now carries the requested keys. The original M08f reader,
+`LabelledImages`, used a bound table, a declared grid view, a catalogue
+split and a class mapping. [ClassBatches](../src/jrt/data/classification.py)
+now also accepts native indexed attributes. The [reader tests](../tests/data/test_images.py) check digit
+and drawing catalogues. Reversing storage preserved the images for
+B, A, B and their logit positions 0, 4, 0. Class 9 had no training
+members and retained position 1. The last real zero and padded zero had
+mask `(True, False)`. Restoring after prefetch yielded B exactly once.
+
+The [transcript](evidence/2026-12-29-m08f/transcript.txt) records failures,
+13,128 occurrence checks, 7,782 restored cursors and 14 injected faults.
+The controlled CPU layers passed 366, 24, 48, 36 and 161. CPU and CUDA
+passed 635 each. A fresh checkout with the implementation overlaid and
+its offline CPU wheel passed 635 each. The final test-only adjustments
+were checked separately against the checkout and wheel.
+
+The [selector check](../tests/experiment/test_classification.py) passes
+the integer targets to the original-logit loss. Production validation
+still reports `REGISTRY_OPTION` for `cnn`. The
+[ledger](evidence/2026-12-29-m08f/acceptance-ledger.csv) retains 34 passed,
+30 unrun including RUN-03, zero failed and zero blocked. All 15
+[CFG-02 variants](evidence/2026-12-29-m08f/configuration-variants.csv)
+passed. M08f adds no acceptance case.
+
+### Review of dataset assumptions
+
+**29 December 2026 · Source review and isolated probes.** The
+[dataset independence rule](jrt-v3-design.md#keep-dataset-choices-in-declarations)
+applies from the first consumer. The table records findings **before**
+the [alignment changes](#alignment-and-handbook-verification). At that point
+the existing housing tests still passed.
+
+| Boundary | Evidence and consequence | Required counterexample or check |
+|---|---|---|
+| [Evaluation](../src/jrt/evaluation/__init__.py) | `masked_scores` silently reports CAD when the caller omits units. `evaluate` rejects the same scalar comparison with a different key name or unit. [Metric registrations](../src/jrt/experiment/components.py) also restrict RMSE and MAE to CAD. | Supply units and keys from the answer declaration. Preserve missing, duplicate and mismatched-unit failures while changing the declared unit consistently. |
+| [Reading](../src/jrt/data/__init__.py) | `project` requires `house_id` before binding. `Housing.read` assigns field meanings and units in code. Raw inference and rescoring call the same projection. | Bind the source catalogue first. Repeat the same numerical study with unrelated logical key and field names, including an incompatible binding. |
+| [Assembly](../src/jrt/experiment/preparation.py) | With only a controlled model registration the image declaration validates, then preparation rejects the dataset for lacking a housing adapter. [Compatibility](../src/jrt/experiment/compatibility.py) and the factory checks encode the price workflow. | Assemble from the declared roles. Keep the check that rejects a replaced factory with an incompatible adapter before any source read. |
+| [Export](../src/jrt/experiment/fitted.py) and [records](../src/jrt/experiment/record.py) | The versioned price artifacts, layout IDs and fitted transform records encode the housing contract. Changing their meaning in place would invalidate recovery evidence. | Check old artifacts independently of any new format. Preserve exact reload and next-update checks. |
+
+The [supervised step](../src/jrt/ml/training.py) assumes a matrix and
+floating scalar responses. This limits the supported method separately
+from dataset naming. The classifier transition remains open.
+
+### Alignment and handbook verification
+
+**29 December 2026 · Tier 1 · `c5f8ea5` plus the local M08f and alignment changes.**
+The [verification transcript](evidence/2026-12-29-alignment/transcript.txt)
+records the failures, scope and tested environments. The current reader
+accepts [native indexed values or grid views](../tests/data/test_images.py).
+Both paths recovered all 10,976 values and the labels from the 14 actual
+MNIST previews in the [supplementary check](../tests/real_data/test_image_batches.py).
+A repeated occurrence retains its position. Neither a paired reference
+nor a catalogue partition may enter the predictors.
+
+The [scalar fit](guides/experiment.md#fit-a-scalar-response-from-a-bound-table)
+predicted 11 K by integer key on an independent catalogue. Reload and
+rescore retained the unit. Changing the input unit from metres to
+kilometres failed before prediction. The [MLP check](../tests/integration/test_housing_mlp.py)
+also rejected incompatible restart and continuation. A [linear resume](../tests/recovery/test_continuation.py)
+reproduced the saved state with refitting disabled. See the
+[migration table](jrt-v3-design.md#migrating-names-from-the-original-design)
+for changed calls.
+
+The CPU, CUDA, isolated CPU checkout and offline CPU wheel each passed
+643 tests. All 16 separate data checks passed. The
+[handbook](../CONTRIBUTING.md#verify-the-research-handbook) built with
+warnings treated as errors. All 426 executable examples and the 49
+tutorial code cells ran, including the deliberate invalid label.
+The [workflow](../.github/workflows/checks.yml) has been checked locally.
+Remote CI and publication remain unverified. The
+[M08f ledger](evidence/2026-12-29-m08f/acceptance-ledger.csv) remains
+at 34 passed and 30 unrun. No Phase 3 case was added. Next discuss
+[M08g](#next-behaviour), including architecture and intensity scaling.
+
 ### M08e verification on 2026-12-29
 
 **Tier 1 · `7df7645` plus uncommitted M08e work.** The first
@@ -695,6 +785,14 @@ fitted export. [M08b](#m08b-verification-on-2026-12-29) covers experiment-level
 tolerance. Recovery behaviour and the Phase 3 limits are unchanged.
 
 ### Supplementary dataset checks
+
+**M08f update.** The [image batch check](../tests/real_data/test_image_batches.py)
+uses the tutorial's two bound tables. Within the verified archive each
+address includes the member and original row index. The shared reader
+matched the preview for 14 labels and 10,976 pixels after reversing storage.
+Each final block contained three valid images and one padded position.
+All 16 supplementary tests passed separately. This check uses small
+excerpts, with no classifier training or research evaluation.
 
 **M08d update.** The [15th check](../tests/real_data/test_mnist_view.py)
 uses the new grid view on the tracked MNIST snapshot. See the

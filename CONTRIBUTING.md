@@ -19,6 +19,9 @@ positional calls preserve their meaning. Declare configurable parameters explici
 allowlist, the module calling `register()` or `replace()` must be on it.
 Follow the [package import directions](docs/jrt-v3-design.md#3-layers-and-the-tree).
 Shared library code must remain independent of individual experiments.
+Follow the [dataset independence rule](docs/jrt-v3-design.md#keep-dataset-choices-in-declarations).
+For a reader or other shared operation, exercise a second catalogue with
+different names and verify the results by key.
 
 **Recommended** — Start a new idea alongside the experiment that motivates
 it. For a loss that gives more weight to errors in intense tropical cyclones,
@@ -148,6 +151,56 @@ Leave a blank line before the closing fence. Each page starts fresh.
 Examples on the same page share a session. Test higher-layer examples in
 the package that owns them. The [experiment guide check](tests/experiment/test_structure.py)
 keeps Layer 4 imports out of Layer 0.
+
+### Verify the research handbook
+
+Follow one [mathematical definition through a working example](docs/jrt-v3-design.md#tracing-a-guarantee).
+Describe the guarantee in the public docstring. Keep the counterexample
+in the owning test and the usage example in its guide. A generated page
+can reproduce a signature. A researcher still specifies the meaning of
+each quantity, its units and what may change in a comparison.
+
+```text
+Mathematical definition
+    |-- invariant ------> Python contract ----> generated API reference
+    |-- counterexample -> regression test ---> automated checks
+    `-- worked example -> executable guide --> handbook and doctest
+```
+
+In VS Code, [autoDocstring](https://marketplace.visualstudio.com/items?itemName=njpwerner.autodocstring)
+can scaffold a NumPy-style docstring. Choose the `numpy` format and
+replace the placeholders. Review the resulting assumptions by hand.
+
+Build the searchable handbook from the repository root. These commands
+use a separate Python 3.12 environment on Linux. The
+[documentation pins](docs/requirements.txt) leave the training and runtime
+environments alone.
+
+```bash
+python -m venv build/docs-env
+build/docs-env/bin/python -m pip install -r docs/requirements.txt
+build/docs-env/bin/python -m pip check
+build/docs-env/bin/python -m sphinx -W --keep-going -b html -c docs . build/handbook
+```
+
+Open `build/handbook/docs/index.html`. Sphinx imports the public objects
+listed in [the reference](docs/api.rst). Keep imports free of numerical
+runtime requirements and side effects. Numpydoc checks unknown parameter
+names and parameter order. MyST-NB renders the Markdown and notebook
+sources. The build clears outputs in memory and never runs notebook code.
+
+Run `python docs/check_notebooks.py` from the training environment with
+`nbclient` and `ipykernel` available. To reproduce the test environment
+in a fresh Python 3.12 environment, install with
+`python -m pip install -c docs/requirements.txt ".[test,training]" nbclient ipykernel`.
+Each tutorial runs with a fresh kernel and temporary working directory.
+Only the first tutorial's deliberate rejection of the string label is
+expected. Its full archive check belongs to `tests/real_data`.
+
+The [verification workflow](.github/workflows/checks.yml) runs the
+architecture check, CPU tests, tutorials and supplementary data checks.
+A separate job builds the handbook without the training extra. Publication
+and device-specific verification remain separate.
 
 ### Make objects easy to inspect
 

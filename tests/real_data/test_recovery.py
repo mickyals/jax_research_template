@@ -38,8 +38,7 @@ def run(source, directory, *, resume=None, mismatch=False):
     images = source == "images"
     size, interval = (2, 1) if images else (64, 3)
     keys = tuple(IMAGES) if images else tuple(map(str, range(len(records))))
-    # TrainingStream reads an opaque string key from this slot. No housing study is bound.
-    index = {k: {"house_id": k, "bytes": v} for k, v in zip(keys, records, strict=True)}
+    index = {k: {"bytes": v} for k, v in zip(keys, records, strict=True)}
     stream = TrainingStream(index, keys, size, seed=42)
     digest = fingerprint(identity)
     if mismatch:

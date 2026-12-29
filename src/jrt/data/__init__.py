@@ -1,4 +1,4 @@
-"""Bind finite keyed housing snapshots and iterate their partitions."""
+"""Bind finite snapshots and iterate ordered occurrences by key."""
 
 import csv
 import math
@@ -11,7 +11,8 @@ from numbers import Real
 from pathlib import Path
 from types import MappingProxyType
 
-from jrt.datamodel import Attribute, Dataset, Table, rows
+from jrt.datamodel import Attribute, Dataset, Table
+from jrt.datamodel.access import BoundTable
 from jrt.utils.hashing import fingerprint
 
 
@@ -23,15 +24,16 @@ def availability(source, path):
         return "Supply rows at preparation. Recovery depends on the source."
     if isinstance(source, Iterator):
         return "One-use stream. Regeneration requires a separate copy of the inputs."
+    if isinstance(source, BoundTable):
+        return "Resupply the same bound table snapshot, including units and keys."
     if isinstance(source, Sequence):
         return "Resupply the original rows. JRT keeps no copy after cleanup."
     return "Replay unverified. Preserve a separate copy of the inputs."
 
 
-def number(value, name, *, csv_text=False):
+def number(value, name):
     """Require a concrete finite numerical value in the declared units."""
-    if not (csv_text and isinstance(value, str)) and (
-            isinstance(value, bool) or not isinstance(value, Real)):
+    if isinstance(value, bool) or not isinstance(value, Real):
         raise ValueError(f"Expected a number for {name!r}.")
     result = float(value)
     if not math.isfinite(result):
@@ -53,29 +55,102 @@ def _category(value, name):
     return value
 
 
-def project(records, fields, bindings, *, csv_text=False, categorical=()):
-    """Copy selected columns into logical coordinates, rejecting repeated keys."""
+def _components(value, depth):
+    if depth == 0:
+        return value
+    return tuple(_components(value[i], depth - 1) for i in range(len(value)))
+
+
+def snapshot(table, names):
+    """Copy a projected finite table into a read-only index by one explicit key.
+
+    The part remains available on the bound table. Indexed values
+    are copied in declared axis order to detach borrowed arrays.
+    """
+    if len(table.description.key_names) != 1:
+        raise ValueError("Expected one explicit key.")
+    key, = table.description.key_names
+    indexed = {name: len(table.description.attributes[name].axes) for name in names
+               if table.description.attributes[name].axes}
+    index = {}
+    for (item,), row in table.items(names=names):
+        if item in index:
+            raise ValueError(f"{table.name}: duplicate {key} {item!r}.")
+        for name, depth in indexed.items():
+            row[name] = _components(row[name], depth)
+        index[item] = MappingProxyType(row)
+    count = table.description.cardinality
+    if count is not None and count != len(index):
+        raise ValueError(f"{table.name}: expected {count} items, found {len(index)}.")
+    return MappingProxyType(index)
+
+
+def project(records, fields, bindings, *, key, csv_text=False, categorical=(), units=None):
+    """Read keyed scalar coordinates through their logical table declaration.
+
+    A bound table supplies its own types, names and units. For Python rows
+    or CSV, bind the physical columns to the requested logical attributes
+    before reading. Consume a one-use source only within this projection.
+    """
     if hasattr(records, "__dask_graph__"):
-        raise TypeError("Supply concrete rows. The housing reader is in-memory.")
-    columns = {name: bindings.get(name, name) for name in ("house_id", *fields)}
-    if len(set(columns.values())) != len(columns):
+        raise TypeError("Supply concrete rows for an in-memory snapshot.")
+    names = (key, *fields)
+    columns = {name: bindings.get(name, name) for name in names}
+    if len(set(columns.values())) != len(names):
         raise ValueError("Each logical field requires a distinct source column.")
-    result = {}
-    for index, record in enumerate(records):
-        if csv_text and (None in record or None in record.values()):
-            raise ValueError(f"Row {index} does not match the CSV header.")
-        if not isinstance(record, Mapping):
-            raise ValueError(f"Row {index} must be a mapping.")
+    units = units or {}
+    if isinstance(records, BoundTable):
+        native = records.description
+        if native.key_names != (columns[key],):
+            raise ValueError(f"Expected key {columns[key]!r}.")
         for name, column in columns.items():
-            if column not in record:
-                raise MissingColumn(index, name, column)
-        key = record[columns["house_id"]]
-        if not isinstance(key, str) or not key.strip() or key in result:
-            raise ValueError(f"Row {index} has a missing or duplicate house_id.")
-        result[key] = {"house_id": key, **{
-            name: (_category(record[columns[name]], name) if name in categorical
-                   else number(record[columns[name]], name, csv_text=csv_text))
-            for name in fields
+            attr = native.attributes.get(column)
+            if attr is None:
+                raise MissingColumn(0, name, column)
+            expected = "categorical" if name in categorical else "quantitative"
+            if attr.axes or (name != key and attr.value_type != expected):
+                raise ValueError(f"Incompatible scalar declaration for {name!r}.")
+            if name in units and attr.unit != units[name]:
+                raise ValueError(f"Expected unit {units[name]!r} for {name!r}.")
+        source = records
+    else:
+        attributes = {
+            column: Attribute("categorical" if name == key or name in categorical
+                              else "quantitative", meaning=name, unit=units.get(name))
+            for name, column in columns.items()
+        }
+        table = Table("One item", attributes, key=(columns[key],))
+
+        def scan(requested):
+            for i, row in enumerate(records):
+                if not isinstance(row, Mapping):
+                    raise ValueError(f"Row {i} must be a mapping.")
+                if csv_text and (None in row or None in row.values()):
+                    raise ValueError(f"Row {i} does not match the CSV header.")
+                for name, column in columns.items():
+                    if column not in row:
+                        raise MissingColumn(i, name, column)
+                yield {col: (float(row[col]) if csv_text and
+                             attributes[col].value_type == "quantitative" else row[col])
+                       for col in requested}
+
+        source = Dataset("static", {"items": table}).bind(items=scan)["items"]
+
+    try:
+        selected = snapshot(source, tuple(columns.values()))
+    except ValueError as exc:
+        if isinstance(exc.__cause__, MissingColumn):
+            raise exc.__cause__
+        raise
+    result = {}
+    for item, row in selected.items():
+        if isinstance(item, str):
+            _category(item, key)
+        elif type(item) is not int:
+            raise ValueError("Scalar fits require string or integer keys.")
+        result[item] = {key: item, **{
+            name: (_category(row[columns[name]], name) if name in categorical
+                   else number(row[columns[name]], name)) for name in fields
         }}
     return result
 
@@ -87,12 +162,12 @@ def digest(index, keys, fields):
 
 
 @dataclass(frozen=True)
-class Housing:
-    """Read a UTF-8 CSV or a caller-supplied iterable into an owned snapshot."""
+class TableSource:
+    """Read a bound table, UTF-8 CSV or iterable into an owned snapshot."""
 
     path: str | None = None
 
-    def read(self, source, base_dir, features, reference, bindings, *, categorical=()):
+    def read(self, source, base_dir, features, reference, bindings, *, key, units=None, categorical=()):
         """Bind one finite source and release open streams even on failure."""
         if (source is None) == (self.path is None):
             raise ValueError("Supply exactly one of source or data.dataset.path.")
@@ -112,20 +187,8 @@ class Housing:
                     raise ValueError("Expected distinct CSV column names.")
             elif hasattr(source, "close"):
                 stack.callback(source.close)
-            index = project(source, fields, bindings, csv_text=self.path is not None,
-                            categorical=categorical)
-
-        attributes = {"house_id": Attribute("categorical", meaning="House identifier")}
-        units = {"area": "m²", "age": "year", "bedrooms": "count", reference: "CAD"}
-        for name in fields:
-            if name in categorical:
-                attributes[name] = Attribute("categorical", meaning=name)
-            else:
-                attributes[name] = Attribute("quantitative", meaning=name, unit=units.get(name))
-        catalogue = Dataset(availability="static", parts={
-            "houses": Table("One record per house", attributes, key=("house_id",)),
-        })
-        catalogue.bind(houses=rows(index.values())).check()
+            index = project(source, fields, bindings, key=key, units=units,
+                            csv_text=self.path is not None, categorical=categorical)
         return index, location
 
 
@@ -170,7 +233,7 @@ def partition(index, split, seed, evaluation):
     keys = [key for group in parts.values() for key in group]
     if (parts.keys() != {"train", "validation", "test"} or len(keys) != len(index)
             or set(keys) != index.keys()):
-        raise ValueError("Expected exactly one split assignment per house.")
+        raise ValueError("Expected exactly one split assignment per key.")
     if not parts["train"] or not parts[evaluation]:
         raise ValueError("Training and evaluation partitions must be nonempty.")
     return MappingProxyType(parts)
@@ -196,7 +259,7 @@ def batches(index, keys, size):
 class TrainingBatch:
     """Keep real source keys separate from the padded numerical positions."""
 
-    keys: tuple[str, ...]
+    keys: tuple
     records: tuple[Mapping, ...]
     valid: tuple[bool, ...]
 
@@ -214,6 +277,7 @@ def shuffle():
 def training_batches(index, keys, size, *, seed, epoch, order=None):
     """Traverse training keys once and mask the final batch within this epoch."""
     sequence = keys if order is None else order(keys, seed, epoch)
-    for records in batches(index, sequence, size):
-        valid = (True,) * len(records) + (False,) * (size - len(records))
-        yield TrainingBatch(tuple(row["house_id"] for row in records), records, valid)
+    for group in batched(sequence, size):
+        records = tuple(index[key] for key in group)
+        valid = (True,) * len(group) + (False,) * (size - len(group))
+        yield TrainingBatch(group, records, valid)

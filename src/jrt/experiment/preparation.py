@@ -1,7 +1,7 @@
-"""Adapt a freshly resolved housing declaration to a single host execution."""
+"""Adapt a freshly resolved scalar regression declaration to a single host execution."""
 
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from itertools import batched
 from math import isfinite
 from pathlib import Path
@@ -10,9 +10,11 @@ from types import MappingProxyType
 from jrt.data import (CatalogueSplit, MissingColumn, availability, batches, digest,
                       fit_inputs, partition, project, training_batches)
 from jrt.data.stream import TrainingStream
-from jrt.evaluation import evaluate, prices
+from jrt.datamodel.access import BoundTable
+from jrt.evaluation import evaluate, scalars
 from jrt.ml import MLP
 from jrt.ml.training import TrainerSpec
+from jrt.problem import Request
 from jrt.representation import FittedVector, Scale, Standardize
 from jrt.run import Checkpoints, DirectJob, ExecutionError, FitReport, IterativeJob, StepResult, execute
 from jrt.run.checkpoint import inventory, load
@@ -25,7 +27,7 @@ from .validation import Report
 
 
 def _binding(path, message):
-    return StudyError(Issue("prepare", "BINDING", path, message, "usable housing study",
+    return StudyError(Issue("prepare", "BINDING", path, message, "usable scalar study",
                             None, "Check the declaration, source and numerical extra."))
 
 
@@ -44,6 +46,8 @@ class Description:
     input_digest: str
     reference_digest: str
     replayable: bool
+    request: Request
+    feature_units: tuple[str | None, ...]
 
     @property
     def features(self):
@@ -91,41 +95,47 @@ class Run:
             raise ValueError("Expected the selected fit and transforms.")
         if evidence is None:
             raise ValueError("Original inputs unavailable. " + self.description.recovery)
-        index = project(evidence, selected.features, {}, categorical=self.description.inputs.vocabulary)
+        index = selected._project(evidence, self.description.inputs.vocabulary)
         if (index.keys() != set(self.keys)
                 or digest(index, self.keys, selected.features) != self.description.input_digest):
             raise ValueError("Inputs differ from the original evaluation snapshot.")
         size = int(self.description.report.effective["data"]["batch_size"])
         values = [value for rows in batches(index, self.keys, size)
                   for value in selected.predict(rows)["prediction"].values]
-        return MappingProxyType({"prediction": prices(self.keys, values)})
+        return selected._answer(self.keys, values)
 
     def rescore(self, references, *, evidence=None):
-        """Recalculate scores with matching references and retained or regenerated prices."""
+        """Recalculate scores with matching references and retained or regenerated predictions."""
         if references is None:
             raise ValueError("Original references unavailable.")
-        index = project(references, ("price",), {})
+        request = self.description.request
+        key, = request.key
+        reference = request.quantity
+        index = project(references, (reference,), {}, key=key, units={reference: request.unit})
         if (index.keys() != set(self.keys)
-                or digest(index, self.keys, ("price",)) != self.description.reference_digest):
+                or digest(index, self.keys, (reference,)) != self.description.reference_digest):
             raise ValueError("References differ from the original evaluation snapshot.")
         answers = self.predictions or self.regenerate(evidence)
         split = self.description.report.effective["evaluation"]["split"]
-        expected = {key: index[key]["price"] for key in self.keys}
+        expected = {item: index[item][reference] for item in self.keys}
         size = int(self.description.report.effective["data"]["batch_size"])
         answer = answers["prediction"]
-        groups = (prices(keys, values) for keys, values in zip(
-            batched(answer.keys["house_id"], size), batched(answer.values, size), strict=True))
-        return evaluate(groups, expected, self.keys, self._reducers, split, False)[0]
+        groups = (scalars(keys, values, key=key, unit=request.unit) for keys, values in zip(
+            batched(answer.keys[key], size), batched(answer.values, size), strict=True))
+        return evaluate(groups, expected, self.keys, self._reducers, split, False,
+                        key=key, unit=request.unit)[0]
 
 
-def _saved_mapping(path):
+def _saved_mapping(path, network):
     # Use immutable reconstruction metadata to size the new model. Checkpoints.begin
     # independently checks the recomputed layout ID, source and complete identity
     # before live state is restored or any batch is requested.
     try:
         manifest, _ = load(path)
         mapping = manifest["identity"]["settings"]["transforms"]
-        return FittedVector(**mapping["inputs"]), Scale(**mapping["target"])
+        if network:
+            return FittedVector(**mapping["inputs"]), Scale(**mapping["target"])
+        return FittedVector(mapping["features"], mapping["means"], mapping["scales"], {}), None
     except (OSError, KeyError, TypeError, ValueError):
         # A missing or unreadable mapping cannot supply dimensions. Build the
         # local shape so the host can report the original checkpoint mismatch.
@@ -137,12 +147,12 @@ def prepare(report, doc, source, base_dir, *, resume=None):
     if report.errors:
         raise StudyError(report.errors[0])
     for path, entry in report._entries.items():
-        if path != "/data/split" and entry.metadata.get("housing_factory") is not entry.target:
-            raise _binding(path, "Component has no housing adapter.")
+        if path != "/data/split" and entry.metadata.get("scalar_factory") is not entry.target:
+            raise _binding(path, "Component has no scalar regression adapter.")
     network = doc["algorithm"]["model"]["_target_"] == "mlp"
     required = "float32" if network else "float64"
     if doc["precision"] != required:
-        raise _binding("/precision", f"This housing model requires {required}.")
+        raise _binding("/precision", f"This regression model requires {required}.")
     try:
         import numpy as np
     except ImportError as exc:
@@ -182,6 +192,12 @@ def prepare(report, doc, source, base_dir, *, resume=None):
         name: build(f"/evaluation/metrics/{name}/metric") for name in evaluation["metrics"]
     })
     path = "/data/dataset"
+    request = replace(report.requests["prediction"], measure=None)
+    metadata = report._entries[path].metadata
+    if metadata.get("bound") and not isinstance(source, BoundTable):
+        raise _binding(path, "Supply the declared bound table.")
+    units = dict(metadata.get("units", ()))
+    units[request.quantity] = request.unit
     try:
         if isinstance(procedure, TrainerSpec):
             procedure.check_backend()
@@ -189,7 +205,13 @@ def prepare(report, doc, source, base_dir, *, resume=None):
         membership = (split.partition,) if isinstance(split, CatalogueSplit) else ()
         index, location = reader.read(source, base_dir, (*evidence.inputs, *membership),
                                       evidence.reference, data.get("bindings", {}),
+                                      key=request.key[0], units=units,
                                       categorical=(*vector.one_hot, *membership))
+        feature_units = ()
+        if isinstance(source, BoundTable):
+            bindings = data.get("bindings", {})
+            feature_units = tuple(source.description.attributes[bindings.get(name, name)].unit
+                                  for name in evidence.inputs)
         path = "/data/split"
         parts = partition(index, split, doc["seed"], evaluation["split"])
         if isinstance(procedure, TrainerSpec):
@@ -208,7 +230,7 @@ def prepare(report, doc, source, base_dir, *, resume=None):
                 if not scheduled:
                     raise ValueError("No scheduled validation. A final-validation policy is unresolved.")
         path = "/representation/inputs"
-        saved = _saved_mapping(resume) if network and resume is not None else None
+        saved = _saved_mapping(resume, network) if resume is not None else None
         if saved is not None:
             inputs, scale = saved
         else:
@@ -233,7 +255,9 @@ def prepare(report, doc, source, base_dir, *, resume=None):
             report, location, recovery, digest(index, index, (*evidence.inputs, evidence.reference)),
             parts, precision, inputs, scale,
             digest(index, keys, evidence.inputs), digest(index, keys, (evidence.reference,)),
-            location is not None or (isinstance(source, Sequence) and not isinstance(source, Iterator)),
+            location is not None or (isinstance(source, (Sequence, BoundTable))
+                                     and not isinstance(source, Iterator)),
+            request, feature_units,
         )
     except ImportError as exc:
         raise _binding("/algorithm/procedure", "Install the training extra for Flax NNX.") from exc
@@ -242,7 +266,7 @@ def prepare(report, doc, source, base_dir, *, resume=None):
             path = pointer("/data/bindings", exc.name)
         raise _binding(path, str(exc)) from exc
     except (OSError, UnicodeError) as exc:
-        raise _binding(path, f"Cannot read the housing source ({type(exc).__name__}).") from exc
+        raise _binding(path, f"Cannot read the table source ({type(exc).__name__}).") from exc
     except (ValueError, TypeError, ArithmeticError) as exc:
         raise _binding(path, str(exc)) from exc
     except Exception as exc:
@@ -301,7 +325,7 @@ class Prepared:
         d = self._description
         x = (d.inputs.encode(rows) if isinstance(self._model, MLP)
              else self._model.design(rows, d.features, d.means, d.scales))
-        y = np.array([self._target(row["price"]) for row in rows], dtype=d.precision)
+        y = np.array([self._target(row[d.request.quantity]) for row in rows], dtype=d.precision)
         return x, y
 
     def _batches(self, epoch):
@@ -316,7 +340,7 @@ class Prepared:
 
         consumed = len(batch.keys)
         if (not 0 < consumed <= self._size or len(batch.valid) != self._size
-                or batch.keys != tuple(r["house_id"] for r in batch.records)
+                or batch.keys != tuple(r[self._description.request.key[0]] for r in batch.records)
                 or any(batch.valid[consumed:])):
             raise ValueError("Misaligned training keys or padding mask.")
         x, y = self._design(batch.records)
@@ -336,8 +360,8 @@ class Prepared:
     def _select(self, coefficients):
         d = self._description
         self._fitted = Fitted(d.features, d.means, d.scales, tuple(coefficients),
-                              self._model.intercept)
-        pairs = ((p, row["price"]) for rows in self._rows("train")
+                              self._model.intercept, request=d.request, feature_units=d.feature_units)
+        pairs = ((p, row[d.request.quantity]) for rows in self._rows("train")
                  for p, row in zip(self._fitted.predict(rows)["prediction"].values, rows, strict=True))
         self._train_mse = self._cost(pairs, self._measure(len(d.partitions["train"])))
         self._objective = self._cost.objective(self._train_mse, coefficients, self._model.intercept)
@@ -357,14 +381,16 @@ class Prepared:
         if isinstance(self._model, MLP):
             d = self._description
             self._fitted = FittedMLP(d.inputs, d.target, self._model,
-                                     self._module.providers()["model"].capture())
+                                     self._module.providers()["model"].capture(), request=d.request,
+                                     feature_units=d.feature_units)
         elif self._module is not None:
             self._select(self._module.coefficients)
         keys = self._description.partitions[split]
         predictions = (self._fitted.predict(rows)["prediction"] for rows in self._rows(split))
-        references = {key: self._index[key]["price"] for key in keys}
+        request = self._description.request
+        references = {key: self._index[key][request.quantity] for key in keys}
         self._metrics, self._answer = evaluate(predictions, references, keys, self._reducers,
-                                                split, retain)
+                                                split, retain, key=request.key[0], unit=request.unit)
         return {name: score.value for name, score in self._metrics.items()}
 
     def _check_progress(self, snapshots, progress, start):
@@ -438,6 +464,8 @@ class Prepared:
             raise _binding("/algorithm/procedure", "Restart requires a training procedure.")
         fitted = Fitted.load(path)
         d = self._description
+        if fitted.request != d.request or fitted.feature_units != d.feature_units:
+            raise _binding("/problem/requests/prediction", "Restart requires the same scalar request and input units.")
         if isinstance(self._model, MLP):
             if (not isinstance(fitted, FittedMLP) or fitted.inputs != d.inputs
                     or fitted.target != d.target or fitted.model != self._model):

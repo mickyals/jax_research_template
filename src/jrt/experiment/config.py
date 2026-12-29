@@ -24,6 +24,7 @@ class ConfigError(ValueError):
 
 
 def pointer(path, key):
+    """Append one field using JSON Pointer escaping."""
     return path + "/" + str(key).replace("~", "~0").replace("/", "~1")
 
 
@@ -160,5 +161,6 @@ def redact(value, path=""):
 
 
 def error(code, path, message, expected, actual, hint):
+    """Report a validation issue with redacted input and a correction hint."""
     return Issue("validate", code, path, message, freeze(expected),
                  freeze(redact(actual, path)), hint)

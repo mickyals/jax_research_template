@@ -378,3 +378,26 @@ def test_unresolved_monitor_policy_does_not_synthesize_a_final_score(tmp_path):
 
 if __name__ == "__main__":
     print(json.dumps(_child(*(Path(value) for value in sys.argv[2:]))))
+
+
+def test_linear_resume_restores_training_coordinates_without_refitting(tmp_path, monkeypatch):
+    from jrt.representation import Standardize
+
+    base = study(epochs=2, monitor=False, interval=1)
+    spec = base.to_config()["representation"]
+    spec["inputs"]["standardize"] = ["x"]
+    run = base.replace(representation=spec)
+    control = run.run(source=rows(), run_dir=tmp_path / "control")
+    first = min(boundaries(tmp_path / "control"), key=lambda b: b[1]["progress"]["steps"])[0]
+    monkeypatch.setattr(Standardize, "fit", lambda *a: pytest.fail("refitted during resume"))
+    resumed = run.resume(first, source=rows()[::-1], run_dir=tmp_path / "child")
+    assert resumed.fitted == control.fitted and resumed.metrics == control.metrics
+    assert checkpoint.load(resumed.artifacts["latest"]) == checkpoint.load(control.artifacts["latest"])
+
+
+def test_named_cost_requires_compatible_adapter_before_any_read():
+    current = study()
+    algorithm = current.to_config()["algorithm"]
+    algorithm["costs"] = {"default": algorithm.pop("cost")}
+    issue, = current.replace(algorithm=algorithm).validate().errors
+    assert (issue.code, issue.path) == ("INCOMPATIBLE", "/algorithm/costs")

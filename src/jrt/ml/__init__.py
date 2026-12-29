@@ -51,9 +51,11 @@ def cross_entropy_logits():
                 or not jnp.issubdtype(logits.dtype, jnp.floating)):
             raise TypeError("Expected integer class indices and floating logits.")
         log_p = jax.nn.log_softmax(logits, axis=-1)
-        selected = jnp.take_along_axis(log_p, indices[:, None], axis=-1,
-                                       mode="fill", fill_value=jnp.nan, wrap_negative_indices=False)
-        return -selected[:, 0]
+        # Gather can narrow wide indices. Check the original class positions first.
+        positions = indices if indices.dtype.itemsize >= 4 else jnp.asarray(indices, dtype=jnp.int32)
+        valid = (positions >= 0) & (positions < logits.shape[1])
+        selected = jnp.take_along_axis(log_p, jnp.where(valid, positions, 0)[:, None], axis=-1)
+        return jnp.where(valid, -selected[:, 0], jnp.nan)
 
     return loss
 

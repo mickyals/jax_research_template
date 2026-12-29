@@ -31,8 +31,6 @@ class DirectJob(_Job):
 
     Parameters
     ----------
-    solve : callable
-        Fit once and return a FitReport without training counters.
     split : {'train', 'validation', 'test'}
         Permitted final evaluation split.
     evaluate : callable
@@ -45,6 +43,8 @@ class DirectJob(_Job):
         Observers implementing on_event(event), called in order.
     artifacts : mapping of str to str, optional
         Adapter-owned references copied after export and before close.
+    solve : callable
+        Fit once and return a FitReport without training counters.
     """
 
     kind: ClassVar[Literal["direct"]] = "direct"

@@ -1,0 +1,179 @@
+JRT v3 M08f | 29 December 2026 | Prepare keyed labelled images
+
+Scope
+$ git rev-parse HEAD
+c5f8ea51b84929c211997238370d9b2038385843
+$ git status --short --branch
+## v3-layer0...origin/v3-layer0 [ahead 4]
+ M notebooks/tutorials/02_ridge_recovery.ipynb
+
+Results include uncommitted M08f work on this base. Notebook SHA-256
+before and after checks, matching the prior evidence
+bbafc7521f393a25171a511af6bc7e85a7273e2a2960555451797c06f44c6e7a
+No dependency, source dataset, notebook, earlier evidence, numerical
+training, evaluation or runtime changes.
+
+Conda jrt on Linux, Python 3.12.16, NumPy 2.6.0, JAX and jaxlib
+0.11.2, Flax 0.12.12, Optax 0.2.9, pytest 9.2.0. NVIDIA GeForce
+RTX 4080 Laptop GPU, driver 620.85.02.
+$ python -m pip check
+No broken requirements found.
+$ python -m pip list --disable-pip-version-check --format=freeze | diff -u docs/evidence/2026-12-29-gpu/environment.txt -
+No differences. Used PYTHONDONTWRITEBYTECODE=1,
+JAX_DEFAULT_MATMUL_PRECISION=highest, XLA_PYTHON_CLIENT_PREALLOCATE=false.
+CPU used JAX_PLATFORMS=cpu with XLA_FLAGS unset. CUDA used
+JAX_PLATFORMS=cuda XLA_FLAGS=--xla_gpu_autotune_level=0. In a separate
+CUDA process compiled addition returned 2.0 on cuda:0.
+
+Development checks | Tier 1
+Before editing, 56 focused checks and one separate tutorial grid check
+passed. A digit index raised KeyError('house_id') before the first
+delivery. An unrelated house_id column silently replaced every requested
+ID. Changing the two training labels on A and B preserved structural
+validity and catalogue counts. Both targets changed.
+
+$ taskset -c 0 python -m pytest tests/data/test_digits.py -q --tb=short
+The first new stream test reproduced the KeyError in training_batches.
+Grouping requested keys before lookup fixed the failure. The next
+test failed importing the missing reader. An early implementation then
+missed a Boolean ID substituted for 1 in a modified batch and emitted
+a RuntimeWarning on casting 1e100 to float32. The reader now verifies
+the ID and reports a ValueError at the source key on overflow. The
+selector check initially failed on both missing registrations. With
+the reader registered, using the reference itself as the paired class
+key passed validation. The check now gives INCOMPATIBLE at
+/problem/requests/prediction/key when the model metadata is supplied.
+
+The first version named its reader and fields after the example. It
+passed 634 tests per controlled backend but did not establish reuse.
+Following review, replaced it with jrt.data.images.LabelledImages.
+The additional catalogue check first failed importing that module.
+Requiring the caller's evaluation partition exposed a missing keyword.
+The example name survives only as a registration for the shared reader.
+The bound catalogue, view, split, reference and class mapping supply
+the roles. No new selector syntax. Test files below use the final names.
+
+$ taskset -c 0 python -m pytest tests/data/test_images.py -q --tb=short
+10 passed. One scan for digit_id, d, b, e, f, c, a, digit, standard.
+No other column required. Reverse storage and compare all six readings
+against independently ordered values. Seed 42 in the bare stream
+control. No random order or draws in the reader. Original catalogue
+0 through 9, logit order 7,9,1,4,2,8,6,3,0,5. Training counts
+1,1,1,1,1,1,1,1,1,0. The held-out label 9 encoded to 1.
+
+Occurrence  ID   Expected and observed image    Label  Index  Valid
+0           B    [[13,11,14],[15,12,10]]        7      0      True
+1           A    [[3,1,4],[5,2,0]]              2      4      True
+2           B    [[13,11,14],[15,12,10]]        7      0      True
+padding     -    [[0,0,0],[0,0,0]]              -      0      False
+
+Independent float32, int32 and Boolean NumPy arrays. No scaling.
+Resume at epoch 0 offset 2 yielded the same last B and ended at epoch 1
+offset 0. Mutating returned arrays or original source records left a
+fresh read unchanged. An isolated child forbade NumPy until arrays()
+and forbade JAX, jaxlib, Flax, Optax and Dask throughout. A second
+catalogue used drawing_id, reading, shape, fold, two string classes
+and validation with no test members. Both real and padded target
+zeros preserved their distinct masks.
+
+The real digit_probabilities selectors composed with an explicitly
+bound table and catalogue split. Batch size 128 with one real image
+preserved intensity 255 and encoded 7 as 2 under reversed logit order.
+The selected loss on that valid index and supplied logits matched ln(2)
+within the Phase 3 float32 rule. The complete declaration still reports
+REGISTRY_OPTION for cnn at /algorithm/model/_target_.
+
+Independent enumeration
+For lengths 1 through 5 generate every sequence from A, B, C with
+replacement. Use sizes 1 through 4 independently in both original and
+reversed row and column orders. For bases 0,10,20 compare each image
+against the base plus [[3,1,4],[5,2,0]], target positions 4,0,5
+respectively. Compare masks and zero tails exactly. At every delivery
+restore a fresh stream and compare the remaining IDs to the original
+suffix. All 7,782 blocks, 13,128 occurrences and 7,782 restored cursors
+matched. No device stack imported. Cursor checks presume the same
+snapshot, order and batch size.
+
+Fault checks
+In a disposable copy 10 image tests passed before injection. Each
+isolated fault failed a reader test. Restored the source after each.
+- Rebuild IDs from house_id or deduplicate requests. Lost a key or tail.
+- Count all splits. Class 9 acquired one training member.
+- Use raw labels. First block targets were [7,2] instead of [0,4].
+- Reverse image rows. B started with 15 instead of 13.
+- Mark padding valid. The second slot of the tail counted.
+- Overwrite duplicate keys. Only the later cardinality check failed.
+- Permit held-out keys or conflate True with 1. Expected rejection absent.
+- Import JAX in arrays(). The isolated child rejected the import.
+- Force test evaluation, intensity, digit or digit_id separately.
+  All four broke the drawing catalogue check.
+After injection the stream test was tightened to take a projection
+from a bound table, and a supplementary image test was added.
+
+Verification
+$ python tests/architecture.py
+15 direct package imports used, 41 permitted. All 12 packages accounted for.
+$ taskset -c 0 python -m pytest --layer 0 --collect-only -q
+366 collected.
+$ taskset -c 0 python -m pytest --layer N -rs
+CPU layers 0 through 4 passed 366, 24, 48, 36 and 161 respectively.
+$ taskset -c 0 python -m pytest -rs
+635 passed in 56.97s.
+$ JAX_PLATFORMS=cuda XLA_FLAGS=--xla_gpu_autotune_level=0 python -m pytest -rs
+635 passed in 51.13s. Includes direct QR, masked housing training,
+housing continuation, ridge reproduction and declaration checks.
+
+$ git clone --no-hardlinks . <tmp>/checkout
+Verified clean c5f8ea5. Overlaid the changed source, tests, README and
+executable guide byte for byte. Excluded the local notebook. The layer
+checks above and full CPU run passed, 635 in 53.66s for the full run.
+$ python -m pip wheel --no-cache-dir --no-deps --no-build-isolation --no-index -w <tmp> .
+Built jrt-3.0.0.dev0-py3-none-any.whl in the disposable checkout.
+CPU 0, python -I -B, wheel prepended to sys.path. Verified import
+location, all 44 Python modules and packaged schema byte for byte.
+pytest.main(["-o", "pythonpath=", "-rs"]) passed 635 in 64.48s.
+These full checkout and wheel runs preceded the last test-only edits.
+Reapplied the final tests, reran CPU Layer 2 (48) and the new real-data
+test (1) in the checkout. The wheel matched the final library and passed
+all 11 focused image tests together. Same Conda environment throughout.
+No fresh dependency installation. No final skips or expected failures.
+
+Supplementary | separate from Phase 3
+$ taskset -c 2 python -m pytest tests/real_data -v -rs
+16 passed in 68.64s. The earlier 15 passed before the new image test.
+The tracked archive SHA-256 was
+f61368472600334d2f10d049df95f53d001bb0625eaa98de46b2bc5bbee2d636.
+tests/real_data/test_image_batches.py reads the two bound tutorial
+parts, retaining member and row within that snapshot. Reverse storage,
+project through the shared grid view and compare with the independent
+CSV previews. All 14 labels and 10,976 intensities matched exactly.
+Both last masks were [True,True,True,False]. First train label 5,
+6x13 = 3, 13x6 = 0. First test label 7. Counts in catalogue order
+1,2,1,0,1,1,0,0,0,1. The separate raw byte continuation probes no
+longer supply an artificial housing ID column.
+
+Review of existing assumptions
+The scan of src/jrt and direct probes found these earlier constraints.
+- project with sensor_id and x failed on missing house_id.
+- masked_scores([1.], [0.], [True], {"mae": mae()}) gave 1.0 CAD
+  with no unit specified. evaluate with one scalar prediction 2 and
+  reference 1 at A gave 1.0 for house_id and CAD. Changing just the
+  key name to sensor_id or just the unit to K gave ValueError.
+- With the real reader and controlled cnn metadata, validate succeeded
+  and prepare raised BINDING at /data/dataset for a missing housing
+  adapter. The first supplied record was still unread.
+- Inspection of fitted.py and record.py found versioned price formats
+  and housing-specific transform records. These are migration concerns.
+No changes to the older price contracts, artifact meanings or replay
+policy. The general reader requires one explicit sortable key, a labelled
+finite source, one quantitative channel and a catalogue partition.
+The classifier, scaling policy and end-to-end experiment remain open.
+
+Acceptance
+Draft 2020-12 accepted all eight original declarations with and without
+tol=0.25. Applied NEG-01 through NEG-15 independently to fresh documents.
+The schema rejected all 15 and JRT reported CONFIG_SHAPE at the recorded
+paths. The new copies of both ledgers match M08e. All original revision
+IDs and artifact references retained. 34 passed, 30 unrun including
+RUN-03 through RUN-08, zero failed or blocked. No new Phase 3 case.
+The software checks establish no scientific result.

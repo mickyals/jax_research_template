@@ -1,11 +1,11 @@
-"""Exercise the actual class selectors before the digit reader and CNN exist."""
+"""Exercise the digit reader and class selectors without a CNN."""
 
 from math import log
 from pathlib import Path
 
 import pytest
 
-from jrt.datamodel import Attribute, Grid, Table
+from jrt.datamodel import Attribute, Dataset, Grid, Table, rows
 from jrt.experiment import ConfigError, Experiment, StudyError
 from jrt.representation import ClassIndex
 from jrt.utils.registry import Registry
@@ -42,23 +42,57 @@ def test_cls_02_known_output_width_fails_before_any_construction():
     assert [(e.code, e.path) for e in missing.errors] == [("INCOMPATIBLE", "/data/dataset")]
 
 
-def test_only_reader_and_cnn_remain_unregistered_and_real_selectors_compose():
+def test_only_cnn_remains_unregistered_and_real_selectors_compose():
     import jax.numpy as jnp
 
     study = Experiment.from_config(EXAMPLES, name="digit_probabilities")
     report = study.validate()
-    assert [(e.code, e.actual) for e in report.errors] == [
-        ("REGISTRY_OPTION", name) for name in ("digits", "cnn")]
+    assert [(e.code, e.path, e.actual) for e in report.errors] == [
+        ("REGISTRY_OPTION", "/algorithm/model/_target_", "cnn")]
     slots = study._registries
-    index = slots["target"].build("class_index")(DIGIT, labels=tuple(reversed(DIGIT.levels)))
+    settings = report.effective["data"]
+    table = Table("One image", {
+        "digit_id": Attribute("categorical", meaning="Image"),
+        "standard": Attribute("categorical", meaning="Partition"),
+        "digit": DIGIT, "pixel": Attribute("quantitative", meaning="Intensity"),
+    }, key=report.requests["prediction"].key)
+    source = Dataset("static", {"images": table}).bind(images=rows([
+        dict(digit_id="A", digit=7, standard="train", pixel=255),
+        dict(digit_id="B", digit=3, standard="test", pixel=0),
+    ]))["images"]
+    grid = Grid.uniform(axes=(("row", 1), ("column", 1)), origin=(1, 1),
+                        step=(1, 1), frame="image", unit="pixel")
+    view = slots["inputs"].build(**report.representation.inputs)(
+        table, grid, {"intensity": {(0, 0): "pixel"}})
+    target = slots["target"].build(**report.representation.target_for("prediction"))
+    index = target(DIGIT, labels=tuple(reversed(DIGIT.levels)))
+    reader = slots["dataset"].build(**settings["dataset"])(
+        view.bind(source), view.channels, index, slots["split"].build(**settings["split"]),
+        reference=report.effective["problem"]["evidence"]["reference"],
+        evaluation=report.effective["evaluation"]["split"],
+        key=report.requests["prediction"].key)
+    batch, = reader.stream("train", settings["batch_size"]).batches(0)
+    images, targets, valid = reader.arrays(batch)
+    assert images.shape == (128, 1, 1) and images[0, 0, 0] == 255
+    assert batch.keys == ("A",) and valid.sum() == 1 and targets[valid].tolist() == [2]
     logits = jnp.zeros((1, 10)).at[0, 2].set(log(9))
     loss = slots["loss"].build("cross_entropy_logits")
-    value = loss(jnp.asarray([index.encode(7)]), logits)
+    value = loss(jnp.asarray(targets[valid]), logits)
     assert abs(float(value[0]) - log(2)) <= 1e-5 + 1e-5 * log(2)
     answer = index.distribution(logits[0].tolist())
     assert slots["metric"].build("accuracy")(7, answer) == 1
     nll = slots["metric"].build("negative_log_likelihood")(7, answer)
     assert abs(nll - log(2)) <= 1e-5 + 1e-5 * log(2)
+
+
+def test_paired_digit_request_cannot_use_the_label_as_its_key():
+    model = digits(10)._registries["model"]
+    study = Experiment.from_config(EXAMPLES, name="digit_probabilities", registries={"model": model})
+    assert study.validate().ok
+    problem = study.to_config()["problem"]
+    problem["requests"]["prediction"]["key"] = ["digit"]
+    issue, = study.replace(problem=problem).validate().errors
+    assert (issue.code, issue.path) == ("INCOMPATIBLE", "/problem/requests/prediction/key")
 
 
 def test_grid_selector_requires_correspondence_and_matches_the_declared_evidence():
@@ -196,3 +230,16 @@ def test_logit_loss_cannot_replace_the_housing_objective():
     algorithm["cost"]["loss"] = {"_target_": "cross_entropy_logits"}
     report = study.replace(algorithm=algorithm).validate()
     assert [(e.code, e.path) for e in report.errors] == [("INCOMPATIBLE", "/algorithm/cost/loss")]
+
+
+def test_unused_input_cannot_hide_the_reference_or_partition():
+    study = digits(10)
+    assert study.validate().ok
+    problem = study.to_config()["problem"]
+    problem["evidence"]["inputs"].append("digit")
+    issue, = study.replace(problem=problem).validate().errors
+    assert (issue.code, issue.path) == ("INCOMPATIBLE", "/problem/evidence/inputs")
+    data = study.to_config()["data"]
+    data["split"]["partition"] = "digit"
+    issue, = study.replace(data=data).validate().errors
+    assert (issue.code, issue.path) == ("INCOMPATIBLE", "/data/split/partition")

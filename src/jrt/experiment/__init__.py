@@ -118,9 +118,12 @@ class Experiment:
     def _resolve(self):
         document = self.to_config()
         report = validate(document, self._registries)
-        if report.ok and report.effective["data"]["dataset"]["_target_"] == "housing":
+        if report.ok and report._entries["/data/dataset"].metadata.get("table"):
             path = report.effective["data"]["dataset"].get("path")
-            report = replace(report, recovery=availability(None, path))
+            recovery = ("Supply a bound table and preserve its snapshot for replay."
+                        if report._entries["/data/dataset"].metadata.get("bound")
+                        else availability(None, path))
+            report = replace(report, recovery=recovery)
         return report, document
 
     def describe(self, *, source=None) -> Report:
@@ -135,8 +138,9 @@ class Experiment:
 
         Parameters
         ----------
-        source : iterable of mappings, optional
-            Supply finite housing rows when the declaration has no CSV path.
+        source : BoundTable or iterable of mappings, optional
+            For the table selector, pass a bound table. The housing example
+            also accepts finite rows when the declaration has no CSV path.
             Binding consumes the stream and closes it if it has a close method.
 
         Raises
@@ -150,7 +154,7 @@ class Experiment:
         return prepare(report, document, source, self._base_dir)
 
     def run(self, *, source=None, retain_predictions=True, run_dir=None):
-        """Prepare afresh and execute once, retaining keyed prices by default."""
+        """Prepare afresh and execute once, retaining keyed predictions by default."""
         if type(retain_predictions) is not bool:
             raise TypeError("retain_predictions must be a boolean.")
         return self.prepare(source=source).run(retain_predictions=retain_predictions, run_dir=run_dir)

@@ -43,3 +43,21 @@ def test_cross_entropy_keeps_items_separate_and_never_wraps_invalid_indices():
         loss(jnp.asarray([0]), logits)
     with pytest.raises(TypeError, match="integer"):
         loss(jnp.asarray([0., 1.]), logits)
+
+
+def test_index_outside_the_logit_axis_cannot_wrap_during_gather():
+    import jax
+    import jax.numpy as jnp
+    import numpy as np
+
+    from jrt.ml import cross_entropy_logits
+
+    with jax.enable_x64(False):
+        labels = np.array([2**32, 2**32 + 1], dtype=np.int64)
+        assert np.isnan(cross_entropy_logits()(labels, jnp.zeros((2, 2)))).all()
+    with jax.enable_x64(True):
+        y = jnp.array([1, 2**32 + 1, -(2**32)], dtype=jnp.int64)
+        logits = jnp.zeros((3, 2), dtype=jnp.float32)
+        values = jax.jit(cross_entropy_logits())(y, logits)
+        assert values[0] == pytest.approx(log(2))
+        assert np.isnan(values[1:]).all()

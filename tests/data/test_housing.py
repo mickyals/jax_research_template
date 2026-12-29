@@ -1,6 +1,6 @@
 import pytest
 
-from jrt.data import Housing, batches, partition, project
+from jrt.data import TableSource, batches, partition, project
 
 
 def test_split_coverage_and_tail_follow_keys():
@@ -19,14 +19,14 @@ def test_split_coverage_and_tail_follow_keys():
 @pytest.mark.parametrize("bad", [float("nan"), True, "19", None])
 def test_require_concrete_finite_logical_values(bad):
     with pytest.raises(ValueError):
-        project([{"house_id": "c", "area": bad}], ("area",), {})
+        project([{"house_id": "c", "area": bad}], ("area",), {}, key="house_id")
 
 
 def test_csv_duplicate_columns_cannot_overwrite_a_feature(tmp_path):
     source = tmp_path / "duplicate.csv"
     source.write_text("house_id,x,x,price\nA,1,2,3\n")
     with pytest.raises(ValueError, match="column"):
-        Housing(str(source)).read(None, None, ("x",), "price", {})
+        TableSource(str(source)).read(None, None, ("x",), "price", {}, key="house_id")
 
 
 def test_lazy_input_rejected_before_iteration():
@@ -38,14 +38,14 @@ def test_lazy_input_rejected_before_iteration():
             pytest.fail("Iterated a lazy collection")
 
     with pytest.raises(TypeError, match="in-memory"):
-        project(Lazy(), ("x",), {})
+        project(Lazy(), ("x",), {}, key="house_id")
 
 
 def test_ragged_csv_cannot_shift_or_drop_a_coordinate(tmp_path):
     source = tmp_path / "ragged.csv"
     source.write_text("house_id,x,price\nA,1,2,3\n")
     with pytest.raises(ValueError, match="header"):
-        Housing(str(source)).read(None, None, ("x",), "price", {})
+        TableSource(str(source)).read(None, None, ("x",), "price", {}, key="house_id")
 
 
 def test_partition_order_and_independent_seeded_draws_keep_epoch_tails_separate():

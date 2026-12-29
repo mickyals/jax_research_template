@@ -407,3 +407,44 @@ def test_mlp_unknown_held_out_city_and_price_never_change_training(tmp_path):
         study.run(source=rows, run_dir=tmp_path / "constant")
     assert rejected.value.issue.path == "/representation/targets/prediction"
     assert not (tmp_path / "constant").exists()
+
+
+def test_bound_mlp_units_survive_export_and_guard_restart_and_resume(tmp_path):
+    from jrt.datamodel import Attribute, Dataset, Table, rows
+    from jrt.run import ExecutionError
+
+    doc = price_study().to_config()
+    doc["data"]["dataset"] = {"_target_": "table"}
+    doc["problem"]["requests"]["prediction"].update(quantity="temperature",
+                                                     key=["sample"], unit="K")
+    doc["problem"]["evidence"].update(inputs=["height"], reference="temperature")
+    doc["representation"]["inputs"] = {"_target_": "vector", "standardize": ["height"]}
+    study = Experiment(doc)
+    assert study.validate().ok
+
+    def source(unit):
+        table = Table("Reading", {
+            "sample": Attribute("categorical", meaning="Sample"),
+            "height": Attribute("quantitative", meaning="Height", unit=unit),
+            "temperature": Attribute("quantitative", meaning="Temperature", unit="K"),
+            "standard": Attribute("categorical", meaning="Membership"),
+        }, key=("sample",))
+        measurements = [dict(sample=i, height=i, temperature=282+i, standard=part)
+                        for i, part in enumerate(("train", "train", "validation", "test"))]
+        return Dataset("static", {"obs": table}).bind(obs=rows(measurements))["obs"]
+
+    run = study.run(source=source("m"), run_dir=tmp_path / "fit")
+    output = run.artifacts["fitted"]
+    loaded = Fitted.load(output)
+    answer = loaded.predict(source("m"))["prediction"]
+    assert answer.keys == {"sample": (0, 1, 2, 3)} and answer.unit == "K"
+    assert run.predictions["prediction"].values == pytest.approx(answer.values[-1:])
+    with pytest.raises(ValueError, match="unit"):
+        loaded.predict(source("km"))
+    with pytest.raises(StudyError, match="same scalar request"):
+        study.restart(output, source=source("km"), run_dir=tmp_path / "restart")
+    with pytest.raises(ExecutionError) as mismatch:
+        study.resume(run.artifacts["latest"], source=source("km"), run_dir=tmp_path / "bad")
+    assert mismatch.value.issue.code == "RESUME_MISMATCH"
+    same = study.resume(run.artifacts["latest"], source=source("m"), run_dir=tmp_path / "ok")
+    assert same.fitted == loaded and same.metrics == run.metrics

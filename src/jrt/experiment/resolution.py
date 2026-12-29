@@ -136,6 +136,7 @@ class Resolver:
         return result
 
     def slot(self, obj, field, path, kind=None):
+        """Resolve one selected child exactly once in the enclosing declaration."""
         # A linked child was checked by the registry, including on binding failure.
         if path in self.entries and field in self.entries[path].components:
             return
@@ -156,6 +157,7 @@ class Resolver:
                                           pointer(pointer(path, field), i))
 
     def resolve(self, doc):
+        """Resolve declared slots without building components or opening data."""
         data = doc["data"]
         for field in ("dataset", "split", "sampler"):
             self.slot(data, field, "/data")

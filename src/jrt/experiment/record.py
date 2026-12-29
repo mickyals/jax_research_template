@@ -1,4 +1,4 @@
-"""Local evidence for the housing adapter, separate from inference and training state."""
+"""Local evidence for the scalar adapter, separate from inference and training state."""
 
 import json
 import platform
@@ -67,8 +67,10 @@ def identity(description, training):
     mapping = {"features": list(d.features), "means": list(d.means), "scales": list(d.scales),
                "fitted_on": "train", "target": "identity"}
     if d.target is not None:
-        mapping = {**transforms(d.inputs, d.target), "fitted_on": "train",
-                   "columns": thaw(d.inputs.columns), "ddof": 0, "unit": "CAD"}
+        mapping = {**transforms(d.inputs, d.target, d.request, d.feature_units), "fitted_on": "train",
+                   "columns": thaw(d.inputs.columns), "ddof": 0, "unit": d.request.unit}
+    if d.feature_units:
+        mapping["feature_units"] = list(d.feature_units)
     components = {}
     for path, entry in d.report._entries.items():
         target = entry.target if hasattr(entry.target, "__qualname__") else type(entry.target)

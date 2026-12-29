@@ -787,3 +787,49 @@ else:
     raise AssertionError("Unexpected training backend")
 """, str(Path(jrt.__file__).parents[1]), __file__], capture_output=True, text=True, timeout=30)
     assert process.returncode == 0, process.stderr
+
+
+def test_same_scalar_problem_on_a_bound_table_preserves_roles_and_units(tmp_path):
+    from jrt.datamodel import Attribute, Dataset, Table, rows
+    from jrt.experiment import Fitted, StudyError
+
+    doc = line().to_config()
+    doc["data"].update(dataset={"_target_": "table"},
+                       split={"_target_": "catalogue", "partition": "fold"})
+    problem = doc["problem"]
+    problem["evidence"].update(reference="temperature", inputs=["height"])
+    problem["requests"]["prediction"].update(key=["sample"], quantity="temperature", unit="K")
+    study = Experiment(doc)
+    records = [dict(sample=i, height=i, temperature=3 + 2*i, fold="test" if i == 4 else "train")
+               for i in (2, 0, 4, 1)]
+    seen = []
+
+    def bound(unit, height_unit="m"):
+        attrs = {"sample": Attribute("categorical", meaning="Sample identifier"),
+                 "temperature": Attribute("quantitative", meaning="Temperature", unit=unit),
+                 "height": Attribute("quantitative", meaning="Height", unit=height_unit),
+                 "fold": Attribute("categorical", meaning="Partition")}
+        def scan(names):
+            seen.append(names)
+            return rows(records)(names)
+        table = Table("One reading", attrs, key=("sample",))
+        return Dataset("static", {"readings": table}).bind(readings=scan)["readings"]
+
+    assert study.validate().ok
+    with pytest.raises(StudyError, match="unit"):
+        study.prepare(source=bound("m"))
+    assert not seen
+    original = bound("K")
+    result = study.run(source=original, run_dir=tmp_path / "run", retain_predictions=False)
+    assert len(seen) == 1
+    assert result.keys == (4,) and result.metrics["test/mae"].unit == "K"
+    fit = Fitted.load(result.artifacts["fitted"])
+    test = [records[2]]
+    answer = fit.predict(test)["prediction"]
+    assert answer.keys == {"sample": (4,)} and answer.unit == "K"
+    assert answer.values == pytest.approx((11.,))
+    assert fit.predict(original)["prediction"].keys == {"sample": (2, 0, 4, 1)}
+    assert result.rescore(test, evidence=test) == result.metrics
+    with pytest.raises(ValueError, match="unit"):
+        fit.predict(bound("K", "km"))
+    assert len(seen) == 2

@@ -19,6 +19,7 @@ def _role_path(algorithm, kind, role):
 
 
 def compatibility(doc, metadata):
+    """Report contradictions between resolved roles before any factory runs."""
     issues = []
 
     def reject(path, expected, actual, hint):
@@ -34,8 +35,6 @@ def compatibility(doc, metadata):
         for part in dict.fromkeys(("train", doc["evaluation"]["split"])):
             if not split[part]:
                 reject("/data/split/" + part, "positive", 0, "Assign rows to this partition.")
-    if data["dataset"]["_target_"] == "housing" and metadata["/algorithm/procedure"].get("housing"):
-        _housing(doc, reject)
     sampler = data.get("sampler", {})
     counts = sampler.get("per_batch")
     if counts is not None and (
@@ -47,6 +46,21 @@ def compatibility(doc, metadata):
                "Make the observed counts sum to batch_size. Exclude domain draws.")
 
     evidence = doc["problem"]["evidence"]
+    if evidence["_target_"] == "paired":
+        inputs = evidence.get("inputs", [])
+        reference = evidence.get("reference")
+        if reference in inputs:
+            reject("/problem/evidence/inputs", "independent evidence", inputs,
+                   "Keep the reference out of every predictor input.")
+        if split["_target_"] == "catalogue":
+            field = split["partition"]
+            if field in inputs or field == reference or any(
+                    field in request["key"] for request in doc["problem"]["requests"].values()):
+                reject("/data/split/partition", "separate membership field", field,
+                       "Keep partition information outside the features, key and reference.")
+    dataset = metadata["/data/dataset"]
+    if dataset.get("table") and metadata["/algorithm/procedure"].get("scalar_fit"):
+        _scalar_fit(doc, dataset.get("request"), reject)
     if metadata["/representation/inputs"].get("grid") and evidence["_target_"] == "paired":
         channels = doc["representation"]["inputs"]["channels"]
         inputs = evidence.get("inputs", [])
@@ -68,6 +82,10 @@ def compatibility(doc, metadata):
             reject(path + "/key", requests[name]["key"], transform["key"],
                    "Use a key belonging to the mapped request.")
         elif transform["_target_"] == "class_index":
+            if (evidence["_target_"] == "paired"
+                    and evidence.get("reference") in requests[name]["key"]):
+                reject(f"/problem/requests/{name}/key", "item key", requests[name]["key"],
+                       "Keep the class label separate from the item key.")
             _class_axis(requests[name], metadata, reject)
 
     metrics = doc["evaluation"]["metrics"]
@@ -152,11 +170,16 @@ def _class_axis(request, metadata, reject):
         reject("/algorithm/model", count, width, "Supply one logit for every declared class.")
 
 
-def _housing(doc, reject):
-    """Check the concrete price contract before opening a reader."""
+def _scalar_fit(doc, declared, reject):
+    """Check the supported single-response regression roles before reading."""
     data, problem = doc["data"], doc["problem"]
     evidence = problem["evidence"]
     procedure = doc["algorithm"]["procedure"]
+    for role in ("model", "cost"):
+        if role not in doc["algorithm"]:
+            reject(f"/algorithm/{role}s", f"one {role}", list(doc["algorithm"][role + "s"]),
+                   "Select a single model and cost for the scalar fit.")
+            return
     iterative = procedure["_target_"] == "trainer"
     if iterative and procedure["module"]["_target_"] == "gradient" and not procedure["estimator"]:
         reject("/algorithm/procedure/estimator", "scalar estimator", None,
@@ -171,7 +194,7 @@ def _housing(doc, reject):
     target = doc["representation"].get("targets", {}).get("prediction", {}).get("_target_", "identity")
     if network != (target == "standardize"):
         reject("/representation/targets/prediction", "standardize" if network else "identity",
-               target, "Match the target space to the housing model.")
+               target, "Match the target space to the regression model.")
     if categorical and (not network or not set(categorical) <= set(inputs)
                         or set(categorical) & set(standardize)):
         reject("/representation/inputs/one_hot", "unscaled MLP inputs", categorical,
@@ -182,48 +205,50 @@ def _housing(doc, reject):
     penalties = doc["algorithm"]["cost"].get("penalties")
     loss = doc["algorithm"]["cost"].get("loss", {}).get("_target_")
     if loss == "cross_entropy_logits":
-        reject("/algorithm/cost/loss", "mse", loss, "Use a scalar price loss.")
+        reject("/algorithm/cost/loss", "mse", loss, "Use a scalar regression loss.")
     if penalties and (network or standardize or len(penalties) != 1):
         reject("/algorithm/cost/penalties", "one ridge penalty on unscaled slopes", penalties,
                "Use one slope penalty and unscaled inputs for this comparison.")
-    if evidence["_target_"] != "paired" or evidence.get("reference") != "price":
-        reject("/problem/evidence", "paired inputs and price", evidence,
-               "Use the logical price reference in CAD.")
+    requests = problem["requests"]
+    if list(requests) != ["prediction"]:
+        reject("/problem/requests", ["prediction"], list(requests), "Supply one prediction.")
         return
-    if (not isinstance(inputs, list) or not inputs or
-            any(not isinstance(name, str) or name in ("house_id", "price") for name in inputs)):
+    request = requests["prediction"]
+    expected = {"estimand": "mean", "measure": {"_target_": "uniform_items"}}
+    if declared is not None:
+        expected.update(key=list(declared.key), quantity=declared.quantity, unit=declared.unit)
+    for name, value in expected.items():
+        if request.get(name) != value:
+            reject("/problem/requests/prediction/" + name, value, request.get(name),
+                   "Match the declared scalar response.")
+    if len(request["key"]) != 1:
+        reject("/problem/requests/prediction/key", "one key", request["key"],
+               "Select one scalar item key.")
+        return
+    key, = request["key"]
+    reference = request["quantity"]
+    if (evidence["_target_"] != "paired" or evidence.get("reference") != reference
+            or key == reference):
+        reject("/problem/evidence", "paired inputs and requested response", evidence,
+               "Use a separate reference matching the requested quantity.")
+        return
+    if key in inputs:
         reject("/problem/evidence/inputs", "independent coordinates", inputs,
-               "Keep the house key and price separate.")
-        return
+               "Keep the item key separate.")
     if not isinstance(standardize, list) or not all(name in inputs for name in standardize):
         reject("/representation/inputs/standardize", inputs, standardize,
                "Select coordinates from the evidence inputs.")
-    names = ("house_id", *inputs, "price")
+    names = (key, *inputs, reference)
     if data["split"]["_target_"] == "catalogue":
-        field = data["split"]["partition"]
-        if field in names:
-            reject("/data/split/partition", "separate membership field", field,
-                   "Keep partition information outside the features, key and reference.")
-        names = (*names, field)
+        names = (*names, data["split"]["partition"])
     bindings = data.get("bindings", {})
     columns = [bindings.get(name, name) for name in names]
-    if set(bindings) - set(names) or len(columns) != len(set(columns)):
+    if set(bindings) - set(names) or len(set(names)) != len(set(columns)):
         reject("/data/bindings", names, bindings, "Map each role to a distinct column.")
-    requests = problem["requests"]
-    if list(requests) != ["prediction"]:
-        reject("/problem/requests", ["prediction"], list(requests),
-               "Supply one price prediction.")
-        return
-    request = requests["prediction"]
-    for name, expected in (("key", ["house_id"]), ("quantity", "price"), ("unit", "CAD"),
-                           ("estimand", "mean"), ("measure", {"_target_": "uniform_items"})):
-        if request.get(name) != expected:
-            reject("/problem/requests/prediction/" + name, expected, request.get(name),
-                   "Match the housing price contract.")
     for parent, item, key in (("/evaluation", doc["evaluation"], "draws"),
                               ("/evaluation", doc["evaluation"], "sampler"),
                               ("/problem", problem, "constraints"),
                               ("", doc, "monitor")):
         if item.get(key):
             reject(parent + "/" + key, "absent", item[key],
-                   "This option is unavailable for housing fits.")
+                   "This option is unavailable for scalar fits.")

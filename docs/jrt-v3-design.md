@@ -8,8 +8,8 @@ evidence, requested answers and evaluation, then testing the change.
 Research Template. The checkout supports [direct QR](guides/experiment.md#fit-a-housing-study),
 [iterative linear fitting](guides/experiment.md#train-the-linear-model) and
 [an MLP with fitted transforms](guides/experiment.md#train-the-housing-mlp)
-through the [host](guides/run.md) to a reloaded predictor. The housing
-adapter supports [local run records and continuation](guides/experiment.md#recover-a-run). See the
+through the [host](guides/run.md) to a reloaded predictor. The [scalar regression adapter](guides/experiment.md#fit-a-scalar-response-from-a-bound-table)
+supports [local run records and continuation](guides/experiment.md#recover-a-run). See the
 [current handoff](build-map.md#current-handoff) for acceptance evidence.
 
 - **Starting a study** — [Workflow](#the-research-workflow) · [What counts as an answer](#the-population-to-account-for) · [Configuration](#10-registry-and-configs)
@@ -27,6 +27,8 @@ implementation evidence.
 
 | Problem and alternative | Decision and consequence | Discriminating check |
 |---|---|---|
+| 29 December 2026 · A storage layout, spelling or implicit unit could determine which study runs. | [Bind the catalogue first](#71-stores). Supply the key, evidence, quantitative inputs and units explicitly. Preserve the original price exports. | [Reorder and rename the source](guides/experiment.md#fit-a-scalar-response-from-a-bound-table), then [change an input unit](../tests/integration/test_housing_mlp.py) with the values held fixed. |
+| 29 December 2026 · A passing example can hide a missing mathematical condition. | [Trace the guarantee](#tracing-a-guarantee) in the existing design and tests. Build a [searchable handbook](../CONTRIBUTING.md#verify-the-research-handbook) from those sources. | Render documented signatures, run both tutorials separately and exercise each counterexample in the owning package. |
 | A second catalogue in the loader could assign different identities to the same journey. | Keep [Dataset and its bindings](#catalogue-ownership). Carry the source key through every exact mapping. | KEY-01–03, [network tests](../tests/datamodel/test_network.py) |
 | A repeated endpoint name forces every event to loop. Two endpoint values can legitimately coincide. | Require distinct roles by name for [M01](#structural-declarations). Keep the general constructor policy explicit in Q19. Retain directed and undirected trees. | Declaration failure, legal loop and invalid tree orientation |
 | A reader can drop the same station from both predictions and references. | Declare [the question and population](#the-population-to-account-for) before selecting a method. Check coverage independently in `evaluation`, outside ML. | FC-04–05 plus removal from both inputs |
@@ -35,6 +37,7 @@ implementation evidence.
 | 29 December 2026 · Inferring axes from lengths loses the difference between rows and columns of a square image. | Resolve [ordered attribute axes](#attribute-axes) by name within a table. Keep the key and row count independent of shape. | [Scalar versus one component](../tests/datamodel/test_attribute.py), [shared lengths and reversed axes](../tests/datamodel/test_table.py) |
 | 29 December 2026 · Storage order can change without moving a pixel in the original image. | [GridView](#72-views) resolves each channel and destination index to a named scalar column. Keep the native table accessible. | [CLS-03](../tests/representation/test_grid.py), a rectangular image and a missing map before inference. |
 | 29 December 2026 · A formula alone cannot specify its operands or scientific interpretation. | Separate [operations and their applications](#operations-and-their-applications). Researchers choose which steps JRT sees. | [Use one attribute twice](../tests/representation/test_application.py) with distinct time maps. Alter an ineligible revision. |
+| 29 December 2026 · Taking the key from a housing column broke the same stream for images. | [Keep dataset choices in declarations](#keep-dataset-choices-in-declarations). Name shared code for the behaviour it implements. | [Read drawings and digits](../tests/data/test_images.py) with different IDs, channels, labels and partitions. |
 | 29 December 2026 · Training counts and tensor positions can both obscure class identity. | Preserve [catalogue order and logit order](#class-probabilities) separately. Interpret ties independently of scoring. | CLS-01–02, a missing training class and a tied maximum under permutation. |
 | 29 December 2026 · Precision alone cannot prescribe when two predictions count as tied. | Allow a [comparison tolerance](#comparison-tolerance) with component overrides. | [An explicit zero restores exact comparison](../tests/experiment/test_classification.py). Phase 3 limits stay fixed. |
 | A fixed seed applied to row numbers can move houses between splits. | Preserve [membership by logical key](#75-splits-and-fitted-statistics). Track occurrence order separately. | Repack the same 640 houses and compare the assigned keys |
@@ -168,6 +171,50 @@ relationships and interpretation. An exact view of a subset states its scope.
 A finite table can represent recorded values while leaving the field between
 samples undetermined. A hard constraint limits admissible solutions. A finite
 penalty can still admit a violating solution.
+
+### Keep dataset choices in declarations
+
+Access observations through the JRT data model and the abstractions built
+on it. Start with the catalogue and its bound sources. Reuse the existing
+access, mapping and sampling operations. Apply this to real data and test
+fixtures alike. Only a researcher may explicitly add dataset-specific
+functionality. Keep it with the study.
+
+In `src/jrt/`, implement the behaviour needed by the current consumer
+using the roles it declares. Keep dataset names, field spellings,
+units, class levels, dimensions and scientific choices in the catalogue,
+study or its explicit bindings. A required example selector such as
+`digits` can register a reusable reader. Its spelling supplies no grid
+geometry, reference name or scaling policy.
+
+Try the same operation with an unrelated catalogue. Change the names
+and values supplied by the caller. Check the result by key and make one
+incompatible binding fail. Exercise available real observations through
+the same path. State any limitation of the operation, such as one channel
+or a scalar target. Add only what a consumer needs. Researchers choose
+which operations to expose individually.
+
+Apply this rule from the first implementation. The
+[review of existing housing assumptions](build-map.md#review-of-dataset-assumptions)
+identifies earlier exceptions. Preserve the checks on old fitted formats
+and continuation until a migration has been agreed and verified.
+
+### Tracing a guarantee
+
+Use these paths to inspect the behaviour behind an example. The
+[build map](build-map.md#current-handoff) records what has passed and
+what remains open. A rendered equation or a successful example alone
+cannot establish the guarantee.
+
+| Definition | Invariant and implementation | Counterexample | Executable example |
+|---|---|---|---|
+| [Data model §§1–2](jrt-v3/Specifications/datamodel-v0.1.md#2-assumptions-and-invariants) | [Bind and project](../src/jrt/data/__init__.py) the selected quantities by logical key. | [Change the key and units](../tests/integration/test_housing.py) independently of storage order. | [Fit a bound table](guides/experiment.md#fit-a-scalar-response-from-a-bound-table) |
+| [§09 Representation](jrt-v3/JRT-v3-mathematical-framework.md#09-what-must-a-representation-preserve) | [Map coordinates by name](../src/jrt/representation/grid.py) and preserve the source key. | [Permute columns or remove a map](../tests/representation/test_grid.py). | [Recover named pixels](guides/experiment.md#recover-named-pixels-from-a-grid) |
+| [§17 Occurrences](jrt-v3/JRT-v3-mathematical-framework.md#17-a-batch-contains-occurrences) | [Preserve repeats and mask padding](../src/jrt/data/classification.py) independently of partition membership. | [Repeat an item with target zero before a padded zero](../tests/data/test_images.py). | [Prepare batches](guides/experiment.md#prepare-keyed-digit-batches) |
+| [§20 Evidence](jrt-v3/JRT-v3-mathematical-framework.md#20-describe-the-question-before-the-model) | [Check all paired inputs](../src/jrt/experiment/compatibility.py) before reading. | [Append the label or partition as an extra predictor](../tests/experiment/test_classification.py). | [Inspect the study](guides/experiment.md#inspect-what-is-available) |
+| [§23 Answers](jrt-v3/JRT-v3-mathematical-framework.md#23-an-answer-is-more-than-an-array) | [Align by key and unit](../src/jrt/evaluation/__init__.py) against the expected population. | [Drop the same key from predictions and references](../tests/evaluation/test_prices.py). | [Use the selected fit](guides/experiment.md#use-the-selected-fit) |
+| [§26 Logits](jrt-v3/JRT-v3-mathematical-framework.md#26-from-logits-to-class-probabilities) | [Gather the declared target](../src/jrt/ml/__init__.py) from the original logits. | [Supply an index that would wrap to zero if narrowed](../tests/ml/test_classification.py). | [Score probabilities](guides/experiment.md#score-labelled-class-probabilities) |
+| [§34 Continuation](jrt-v3/JRT-v3-mathematical-framework.md#34-state-ownership-and-exact-continuation) | [Restore fitted coordinates](../src/jrt/experiment/preparation.py) from the saved boundary. | [Make any second fit fail](../tests/recovery/test_continuation.py). | [Recover a run](guides/experiment.md#recover-a-run) |
 
 ### The population to account for
 
@@ -521,6 +568,23 @@ owned, finite snapshot and close opened streams even on binding failure.
 The sorted-key shuffle uses a local seeded generator. Round cumulative
 partition boundaries to the nearest integer, with ties to even.
 
+**29 December 2026 · Scalar regression.** The `table` selector takes
+a bound table, one explicit sortable string or integer key, a vector
+of inputs and a single uniformly weighted mean request named
+`prediction`. The paired reference supplies the requested quantity.
+The existing `housing` declaration supplies its original roles and units
+for CSV or Python rows. Both routes bind before the shared projection.
+Check separate roles, types and units before fitting. A raw row supplied
+later to a predictor carries no unit declaration. The caller must use
+the units of the fit.
+
+The [export](../src/jrt/experiment/fitted.py) retains the request and
+ordered input units for bound tables in `jrt.linear-scalar.float64.v1`
+or `jrt.mlp-scalar.float32.v1`. A changed input unit invalidates reuse
+even when all numerical values match. The original price formats retain
+their conventions and layout identities. Restore fitted statistics when
+continuing a run, including linear standardisation.
+
 ### 7.2 Views
 
 The dataset's native organisation is its implicit default view. Alternative
@@ -649,7 +713,7 @@ support and guarantees. Trusted code can still perform undeclared I/O.
 Validate the resulting keys, units, validity and coverage independently.
 
 Use ordinary callables and existing trusted registrations first. Today's
-housing adapter checks factory identities before opening data. Future
+scalar regression adapter checks factory identities before opening data. Future
 adapters need to establish compatible inputs, effects and export behaviour
 for study-supplied operations. Preserve the safety check until then.
 Distinguish independent blocks, neighbourhoods crossing block boundaries
@@ -703,6 +767,22 @@ of another. Verify the actual occurrence sequence, epoch boundaries, dropped
 items and next unread position. A prefetch cursor can be ahead of consumption.
 A worker failure must propagate to the run.
 
+**M08f · Classification batches.** [ClassBatches](../src/jrt/data/classification.py)
+reads a finite bound table with one explicit ID and one quantitative
+attribute, scalar or indexed. Native attributes and grid views supply
+their own axis order. It checks the requested key, reference and
+partition against the declaration before a projected scan. The source
+must already align its pixels and labels. Count each training member once
+in catalogue order, independently of later sampling. Group the requested
+IDs before fetching their records so a repeat keeps its own position.
+
+The [example](guides/experiment.md#prepare-keyed-digit-batches) returns
+one unscaled float32 NumPy block in item and grid axis order, int32
+logit positions and a Boolean mask. A padded zero and a valid class
+position zero share a value. Only the valid one has a key. Keep the
+classifier's channel layout and any intensity transform open for the
+researcher.
+
 ### 7.5 Splits and fitted statistics
 
 - Partition logical keys. Keep grouped holdouts intact. For chronological
@@ -729,7 +809,7 @@ A worker failure must propagate to the run.
 the wrong city order or the wrong training mean. Expand each categorical
 coordinate in place, sorting the training labels so row order cannot
 choose the columns. The [fitted vector](../src/jrt/representation/__init__.py)
-owns this vocabulary and the numerical coordinates. The [housing adapter](../src/jrt/experiment/fitted.py)
+owns this vocabulary and the numerical coordinates. The [scalar regression adapter](../src/jrt/experiment/fitted.py)
 identifies the complete mapping with a versioned fingerprint of raw feature
 order, fitted means, scales, categories and the target transform. Reuse an
 encoded matrix only with that identity. It describes the mapping and does
@@ -945,7 +1025,7 @@ differentiation. Empty groups fail unless `on_empty: skip` is declared.
 parameters and Optax buffers as candidates. Check finiteness before
 publishing either. Each preparation owns its state. The
 [masked transition tests](../tests/ml/test_training.py) use populated
-Adam buffers so an accidental reset is visible. The housing adapter
+Adam buffers so an accidental reset is visible. The scalar regression adapter
 converts numerical reports to host events. The host has no backend dependency.
 
 For the unscaled comparison apply one `ridge` penalty to all slopes,
@@ -1319,7 +1399,9 @@ govern today's calls. No automatic conversion of old YAML is assumed.
 | `Grid.dims` and draft grid topologies | `Grid.uniform` takes ordered `axes`, origin, signed step, frame and unit. A `Field` associates named arrays with the grid. |
 | `Loaded`, `available_at`, `reference_time` | Use `Dataset.bind()` for data. Record clocks as attributes. Eligibility belongs to the problem and its applied reading. A row offset needs a known relation to elapsed time. |
 | `Loaded → Loaded` operations | Preserve labelled correspondence and provenance. Place reusable numerical work with its dependencies and derived study choices with their consumer. |
-| `ml.evaluation`, monolithic TrainerModule, `run(cfg)` | [`run.execute(job)`](guides/run.md) drives prepared work. The housing adapter assembles `ml` and `evaluation` in `experiment`. `ml.TrainerModule` owns the numerical transition. |
+| `Housing`, `LabelledImages` | [TableSource](../src/jrt/data/__init__.py) reads scalar coordinates. [ClassBatches](../src/jrt/data/classification.py) accepts a native or viewed bound table. The example selectors remain available. |
+| `evaluation.prices`, implicit CAD | Pass `key=` and `unit=` to `evaluation.scalars` and `evaluate`. Omitted units on `masked_scores` remain unspecified. |
+| `ml.evaluation`, monolithic TrainerModule, `run(cfg)` | [`run.execute(job)`](guides/run.md) drives prepared work. The scalar regression adapter assembles `ml` and `evaluation` in `experiment`. `ml.TrainerModule` owns the numerical transition. |
 
 Legacy formats may contain additional assumptions about timing anchors,
 physical ranges, complex values, unit vocabularies and layout. Preserve
@@ -1411,7 +1493,7 @@ evidence or a study decision. Only work depending on that choice needs to wait.
 | 11 | **Other algorithms.** Defer non-JAX integration. | A concrete consumer must establish fitting, input and export requirements. |
 | 12 | **MCMC and Langevin.** The energy fixture requires persistent model sampling. | Defer the transition convention for a focused sampling review. Adaptive sampling of a residual domain is a separate question. |
 | 13 | **Uncertainty.** Leave the method to the study. | Group or time-block resampling, perturbations and repeated runs quantify different effects. |
-| 14 | **Predictions.** The researcher [chooses retention or recomputation](#prediction-retention-and-recomputation) with recovery limits visible. | The housing adapter accepts `retain_predictions` at execution. Extend the controls to selected and stochastic states when needed. |
+| 14 | **Predictions.** The researcher [chooses retention or recomputation](#prediction-retention-and-recomputation) with recovery limits visible. | The scalar regression adapter accepts `retain_predictions` at execution. Extend the controls to selected and stochastic states when needed. |
 | 15 | **Decompositions.** Keep SVD as a reusable numerical primitive. Consult [SVD-ROM for out-of-core work](#75-splits-and-fitted-statistics). | Rank, weighting and preprocessing belong with the use. FFT scope, backend and any common interface remain open. |
 | 16 | **Generated edges.** Keep observed links separate from chosen connectivity. Preserve the forecast fixture's neighbour-to-recipient direction. | Defer a general edge-building interface until a concrete view establishes what needs reuse. |
 | 17 | **Flax.** Use NNX first for new modules. | Verify variable sharing, compiled transitions, statistics, evaluation and recovery before deciding whether to migrate older Linen components. |

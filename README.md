@@ -27,7 +27,8 @@ from their saved declarations.
 You can also [score labelled class probabilities](docs/guides/experiment.md#score-labelled-class-probabilities)
 from supplied logits and [set a comparison tolerance](docs/guides/experiment.md#set-a-comparison-tolerance)
 for accuracy. [Build an image from named columns](docs/guides/experiment.md#recover-named-pixels-from-a-grid)
-using a reversible grid view. The digit reader and CNN remain open.
+using a reversible grid view and [prepare keyed digit batches](docs/guides/experiment.md#prepare-keyed-digit-batches)
+with integer targets and a padding mask. Training a CNN remains open.
 [Apply your own function to keyed observations](docs/guides/experiment.md#apply-a-function-to-keyed-observations)
 when the same quantity plays several roles or only some observations are eligible.
 
@@ -38,6 +39,12 @@ when the same quantity plays several roles or only some observations are eligibl
 | Add an implementation | Start with the study that needs it. You decide when to [share it across experiments](CONTRIBUTING.md#extend-the-template). |
 
 [Moving to another device or a new Codex session?](docs/build-map.md#continue-on-another-device)
+
+[Build the searchable handbook](CONTRIBUTING.md#verify-the-research-handbook)
+for the mathematical definitions, tutorials and Python API reference.
+If you already have a catalogue, [fit a scalar response from a bound
+table](docs/guides/experiment.md#fit-a-scalar-response-from-a-bound-table)
+using the key and units declared for your study.
 
 ## Install from this checkout
 

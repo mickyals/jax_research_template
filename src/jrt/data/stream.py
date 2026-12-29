@@ -9,13 +9,14 @@ class TrainingStream:
     Parameters
     ----------
     index : mapping
-        Borrowed finite snapshot indexed by house ID.
+        Borrowed finite snapshot indexed by source key. Records need not
+        repeat the key in a column.
     keys : sequence
         Ordered occurrence keys. The same key can appear more than once.
     size : int
         Maximum real items per batch.
-    seed : int
-        Seed for the supplied pure epoch permutation.
+    seed : int or None
+        Seed for the supplied pure epoch permutation. Unused without it.
     order : callable, optional
         Derive the order from keys, seed and zero-based epoch.
 

@@ -46,6 +46,7 @@ class EmpiricalMean:
     """Estimate a scalar mean squared error on paired, eligible observations."""
 
     def estimate(self, predicted, observed, valid):
+        """Average squared residuals over a nonempty Boolean mask of aligned items."""
         import jax.numpy as jnp
 
         residual = jnp.where(valid, predicted, 0.) - jnp.where(valid, observed, 0.)
@@ -70,6 +71,7 @@ class Supervised(Gradient):
     """Use the paired empirical mean by default for supervised regression."""
 
     def estimator(self, explicit):
+        """Choose the supplied estimator or the paired empirical mean."""
         return explicit if explicit is not None else EmpiricalMean()
 
 

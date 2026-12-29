@@ -3,11 +3,16 @@ from math import sqrt
 
 import pytest
 
-from jrt.evaluation import evaluate, mae, prices, rmse
+from jrt.evaluation import evaluate, mae, rmse, scalars
+
+
+def prices(keys, values):
+    return scalars(keys, values, key="house_id", unit="CAD")
 
 
 def score(answers, refs):
-    return evaluate(answers, refs, ("a", "b", "c"), {"r": rmse(), "m": mae()}, "test", True)
+    return evaluate(answers, refs, ("a", "b", "c"), {"r": rmse(), "m": mae()}, "test", True,
+                    key="house_id", unit="CAD")
 
 
 def test_unequal_batches_align_by_key_before_global_reduction():
@@ -45,3 +50,25 @@ def test_key_04_padding_has_no_error_or_population_weight(padding):
     assert scores["rmse"].value == sqrt(2)
     for score in scores.values():
         assert score.count == 2 and score.excluded == 1
+
+
+def test_unit_is_never_assumed_and_scalar_scores_follow_the_declared_key():
+    import numpy as np
+    from jrt.evaluation import masked_scores
+
+    assert masked_scores([1.], [0.], [True], {"m": mae()})["m"].unit is None
+    answer = scalars([7], [np.uint8(0)], key="scan", unit="K")
+
+    def aligned(key, unit, expected=7):
+        return evaluate([answer], {expected: np.uint8(1)}, (expected,), {"m": mae()},
+                        "test", True, key=key, unit=unit)
+
+    scores, retained = aligned("scan", "K")
+    assert scores["test/m"].value == 1 and scores["test/m"].unit == "K"
+    assert retained.keys == {"scan": (7,)} and retained.layout == ("scan",)
+    for key, unit in [("scan", "m"), ("sensor", "K")]:
+        with pytest.raises(ValueError):
+            aligned(key, unit)
+    answer = scalars([True], [0.], key="scan", unit="K")
+    with pytest.raises(ValueError):
+        aligned("scan", "K", 1)
