@@ -116,7 +116,7 @@ identifies. Use explicit IDs when joining across independently sorted files.
 
 ```
 
-**Invariant.** An explicit key names distinct attributes of its table in
+**Invariant.** An explicit key names distinct scalar attributes of its table in
 lookup order. Use `key="index"` for the implicit row index. Use
 `key=("index",)` to look up values in a column named `index`.
 Follow `test_table_owns_names_and_derives_roles_in_order` to the `values`
@@ -257,6 +257,39 @@ Binding borrows sources. The caller controls their lifetime and guarantees
 stability during a scan or check. Keep columns aligned. Equal lengths alone
 cannot detect an independent permutation. No check result is cached.
 
+### One image per item
+
+Suppose a source already supplies each image as a rectangular array.
+One item is a frame. The image has two axes and each row of pixels
+has one recorded offset. The label applies to the whole frame.
+
+```pycon
+>>> frames = Table("One frame", {
+...     "id": Attribute("categorical", meaning="Frame identifier"),
+...     "label": label,
+...     "image": replace(intensity, axes=("row", "column")),
+...     "offset": Attribute("quantitative", meaning="Row offset", axes=("row",)),
+... }, key=("id",), dimensions={"row": 2, "column": 3}, cardinality=1)
+>>> [frames.attribute_shape(name) for name in frames.values]
+[(), (2, 3), (2,)]
+>>> frame = {"id": "a", "label": 5, "image": [[1, 2, 3], [4, 5, 6]], "offset": [0, 1]}
+>>> scans = Dataset("static", {"frames": frames}).bind(frames=rows([frame]))
+>>> scans.check()
+>>> item = scans["frames"].at(("a",), names=("image", "label"))
+>>> item["image"][1][2], item["label"]
+(6, 5)
+
+```
+
+The six pixels belong to one item. Both indexed attributes use the
+same `row` dimension. Change its length and both shapes change together.
+The [access tests](../../tests/datamodel/test_access.py) also check a
+transposed NumPy array with its axes declared in the new order.
+
+This example starts with an array. Building one from the 784 named
+MNIST columns requires a correspondence between pixel names and positions.
+For a square image a transpose preserves the shape while moving values.
+
 ### Reuse a reading across consumers
 
 One study estimates temperature at a station and hour. Another uses the
@@ -376,8 +409,8 @@ ordered sequence of positions and has no measured attributes.
 
 The package currently checks point samples on uniform grids and open
 polylines. Interpolation, coordinate conversion and numerical operators
-belong to consumers. General meshes, tensor basis conventions, missing
-value policies and array-valued table cells are outside this API.
+belong to consumers. General meshes, tensor basis conventions and
+missing-value policies are outside this API.
 
 ## Moving from the previous JRT declarations
 

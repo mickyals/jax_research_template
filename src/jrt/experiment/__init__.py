@@ -25,6 +25,9 @@ class Experiment:
     config : mapping or path, optional
         A versioned document or YAML file. Alternatively pass the study fields
         by keyword to use schema version 3.0-draft.2.
+        The optional field ``tol`` is a finite nonnegative comparison tolerance.
+        Its default is 0.0 at either precision. Components marked with
+        ``comparison_tol=True`` inherit it unless given an explicit ``tol``.
     name : str, optional
         Required when selecting from multiple documents or using keyword fields.
     base_dir : path-like, optional
@@ -103,7 +106,9 @@ class Experiment:
         -------
         Report
             An owned snapshot of the submitted and effective settings with
-            common credentials masked. A malformed built-in procedure gives
+            common credentials masked. The effective settings include the
+            experiment and component tolerances after resolution.
+            A malformed built-in procedure gives
             CONFIG_SHAPE. A registered default that invalidates an otherwise
             valid procedure gives REGISTRY_OPTION.
         """

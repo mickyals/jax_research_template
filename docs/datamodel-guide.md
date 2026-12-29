@@ -79,8 +79,8 @@ still requires explicit sources.
 | `readings.attributes["temperature"]` | Details of a single property, independent of its table role |
 | `archive.describe()` | Complete Markdown, including every declared attribute and level |
 
-Counts include key attributes. Tables with the same key and identical
-attributes in the same order share one preview. The preview shows the
+Counts include key attributes. Tables with the same key, dimensions and
+identical attributes in the same order share one preview. The preview shows the
 number of levels for vocabularies longer than ten. Bound datasets use
 the same summary, even after a check. See the
 [MNIST walkthrough](guides/datamodel.md#inspect-mnist-before-opening-a-file).
@@ -89,7 +89,7 @@ the same summary, even after a check. See the
 
 ## Attribute semantics and types
 
-`Attribute(value_type, *, meaning, unit=None, temporal=False, levels=(), ordering=None, centre=None, period=None)`
+`Attribute(value_type, *, meaning, unit=None, temporal=False, levels=(), ordering=None, centre=None, period=None, axes=())`
 
 Supply a nonblank meaning. A unit records the source's spelling.
 `temporal=True` identifies a time-related attribute. The enclosing table
@@ -103,7 +103,7 @@ determines whether that attribute participates in its key.
 
 Labels may be strings, booleans or finite real numbers. A declared
 vocabulary retains label types and rejects duplicates, including labels
-that collide in a Python lookup. `Attribute.check(value)` returns `True`
+that collide in a Python lookup. For a scalar, `Attribute.check(value)` returns `True`
 for a valid value and raises `ValueError` otherwise. It never casts the
 value. Quantitative values must be finite real numbers.
 Temporal quantities also accept Python dates, datetimes and durations.
@@ -118,11 +118,16 @@ For ordinal and quantitative attributes, the ordering direction is optional.
 A period describes a cycle. It does not select a display range, wrap
 observations or choose how to encode them.
 
+For a scalar classification target, declare all admissible categorical levels,
+including labels absent from training. The [class mapping](guides/experiment.md#score-labelled-class-probabilities)
+retains that sequence separately from the order of model outputs.
+Using declaration order to report a tie assigns no rank to the categories.
+
 <a id="51-item-sets"></a>
 
 ## Table items and keys
 
-`Table(item, attributes, key="index", *, cardinality=None)`
+`Table(item, attributes, key="index", *, cardinality=None, dimensions=...)`
 describes what one row represents
 and maps each column name to an attribute. A table needs at least one
 attribute. If known, declare the expected number of items as a nonnegative
@@ -137,14 +142,45 @@ and raises `ValueError` on a mismatch. A lookup checks only its own request.
 | `key=("station", "hour")` | An ordered composite key | `observations.at((7, 1))` |
 
 Identical rows have distinct indices. Reordering can change which item an
-index identifies. For an explicit key, each name must be distinct and present in
-`attributes`. The full tuple must be unique in the observations. The key
+index identifies. An explicit key names distinct scalar attributes in the
+table. The full tuple must be unique in the observations. The key
 alone makes no promise that every combination occurs.
 
 `key_names` lists explicit key names in lookup order. `values` lists
 the remaining attribute names in declaration order. Both return tuples.
 A set can be described by its member IDs, a list by adding a sequence
 number, and overlapping clusters by (member, group) pairs.
+
+### Indexed attributes
+
+Declare component counts once per table in `dimensions`, a mapping from
+nonblank names to positive integers. It defaults to an empty mapping.
+Each attribute's `axes` names the dimensions it uses, in order. The table
+owns a read-only copy of the mapping. Each attribute owns a tuple of
+distinct names. Unknown dimensions fail at table construction.
+
+With `dimensions={"row": 2, "column": 3, "band": 1}`, the following
+shapes describe a single item.
+
+| Attribute axes | `table.attribute_shape(name)` | Example value |
+|---|---|---|
+| Omitted or `()` | `()` | `5` |
+| `("band",)` | `(1,)` | `[5]` |
+| `("row", "column")` | `(2, 3)` | `[[1, 2, 3], [4, 5, 6]]` |
+| `("column", "row")` | `(3, 2)` | `[[1, 4], [2, 5], [3, 6]]` |
+
+For a grid, `dimensions=dict(grid.axes)` reuses the names and lengths.
+The grid retains the coordinate frame, origin and spacing. Equal lengths
+alone imply no shared identity. A table's cardinality counts items
+regardless of their component counts.
+
+Pass nested sequences or concrete arrays with zero-based indexing.
+Use `attribute.check(value, dimensions=table.dimensions)` to check a
+single indexed value. The bound table supplies dimensions automatically.
+Each read checks the shape of every branch of each requested cell and
+applies the attribute's scalar rules to every component. A returned row
+is a fresh dictionary whose arrays still belong to the source. Copy an
+array before editing it. See [one image per item](guides/datamodel.md#one-image-per-item).
 
 <a id="32-finding-a-variable-in-the-data"></a>
 
@@ -210,7 +246,7 @@ the key of each table that refers to a particular replicate.
 `Network(nodes, links, endpoints, directed=False)` refers to two named
 tables. A node uses a single identifier or an implicit row index.
 Constructing a `Dataset` calls `Network.validate(parts)` and requires two
-distinct link attributes for the endpoint roles. A standalone `Network`
+distinct scalar link attributes for the endpoint roles. A standalone `Network`
 can still be constructed with repeated names. Equal values in distinct
 fields form a legal network loop. Each link has its own table key,
 allowing several journeys between the same stations.
@@ -235,7 +271,7 @@ node with no links is a valid tree. See the
 | Declaration | Interpretation and access |
 |---|---|
 | `Grid.uniform(axes=..., origin=..., step=..., frame=..., unit=...)` | Ordered (name, length) pairs define `shape`. Origin and signed nonzero step give the sample coordinates in each direction. `position(index)` returns coordinates. `neighbours(index)` yields axial neighbours without wraparound. |
-| `Field(grid, attributes, vectors=...)` | Each named array must cover the grid. `sample(index)` returns the measured values. A named vector declares ordered (axis, attribute) pairs with matching units. `vector(name, index)` reads them in that order. |
+| `Field(grid, attributes, vectors=...)` | Each named array must supply a scalar at every grid position. `sample(index)` returns the measured values. A named vector declares ordered (axis, attribute) pairs with matching units. `vector(name, index)` reads them in that order. |
 | `Geometry("polyline", coordinates, frame, unit)` | At least two finite positions form an open line. `positions()` returns the vertices in order and `segments()` yields consecutive pairs. |
 
 Indices are zero-based integer tuples in grid order. Matching array
@@ -248,11 +284,11 @@ grid positions requires an interpolation choice by a consumer. See the
 
 ## Boundaries of the current API
 
-The package supports scalar table entries, uniform point-sampling grids
-and open polylines. An image and its label can be identified together by
-an ID, but a whole array as one table cell is outside the current contract.
-General meshes, tensor bases, missing-value policies, storage formats and
-automatic unit conversions are also outside this API.
+The package supports scalar and fixed-shape indexed table entries, uniform
+point-sampling grids and open polylines. A table may have sparse item keys.
+Each indexed cell must cover all its declared positions. Variable-length
+cells, general meshes, tensor bases, missing-value policies, storage formats
+and automatic unit conversions are outside this API.
 
 An experiment selects samples, inputs, targets and transformations.
 Plotting code chooses marks and colours. Consumers decide whether to use
@@ -274,6 +310,7 @@ The source owner keeps them stable during each operation.
 |---|---|---|---|
 | Attribute | Levels retain their declared types and order in an owned tuple. | A value belongs to the vocabulary. | [`test_ordinal_levels_are_owned_and_checked_without_sorting`](../tests/datamodel/test_attribute.py) |
 | Table | An owned, ordered mapping and an implicit row index or a key of distinct declared names | Explicit keys are unique and the row count matches any declared cardinality. | [`test_cardinality_distinguishes_empty_from_unknown_and_checks_each_snapshot`](../tests/datamodel/test_inspection.py) |
+| Indexed value | Every axis resolves by name in attribute order. | Every branch has the required length and every component is valid. | [`test_indexed_projection_checks_each_branch_and_component_in_declared_order`](../tests/datamodel/test_access.py) |
 | Dataset | Named parts are read-only. Network references resolve within the declaration. | Each part and all relationships hold for the snapshot. | [`test_parts_are_local_names_and_network_requires_no_third_source`](../tests/datamodel/test_dataset.py) |
 | Network | The endpoint pair retains its order. Dataset validation requires distinct field names. | Both ends of each link identify nodes. | [`test_catalogue_rejects_one_field_in_both_endpoint_roles` and `test_missing_destination_reports_network_journey_and_endpoint_without_repair`](../tests/datamodel/test_network.py) |
 | Tree | The declaration adds a tree constraint to the network. | Connectivity, edge count and any directed parent constraints hold. | [`test_tree_needs_more_than_an_edge_count`](../tests/datamodel/test_network.py) |
@@ -288,8 +325,8 @@ criteria in older design records refer to the previous implementation.
 
 | Module | What its tests check |
 |---|---|
-| [Attribute](../tests/datamodel/test_attribute.py) | Type, meaning, order, immutable levels and cycles |
-| [Table](../tests/datamodel/test_table.py) | Attribute ownership, implicit row indices and explicit key declarations |
+| [Attribute](../tests/datamodel/test_attribute.py) | Type, meaning, order, immutable levels, cycles and scalar versus vector values |
+| [Table](../tests/datamodel/test_table.py) | Shared dimensions, attribute ownership, implicit row indices and explicit key declarations |
 | [Dataset](../tests/datamodel/test_dataset.py) | Offline inspection, availability, named parts and reference checks |
 | [Inspection](../tests/datamodel/test_inspection.py) | Bounded previews, metadata, declared counts, HTML escaping and source independence |
 | [Access](../tests/datamodel/test_access.py) | Layout independence, projected reads, malformed observations and duplicate keys |

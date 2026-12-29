@@ -48,8 +48,9 @@ True
 ```
 
 The library registers both housing studies and also supplies
-`observed_samples`. The other six examples use controlled
-registrations in acceptance tests until their components are implemented.
+`observed_samples` and the [class components](#score-labelled-class-probabilities).
+The other six workflows still need additional registrations. Controlled
+registrations in validation tests supply missing signatures.
 Unknown selectors give a visible error in ordinary use.
 
 `describe()` and `validate()` each return a fresh read-only report without
@@ -157,6 +158,91 @@ Default slots are filled only when absent. A custom registry replaces a
 whole slot. The housing adapter accepts a partition factory returning a
 callable of keys and seed. A changed predictor needs a matching export
 adapter. An incompatible replacement fails before opening observations.
+
+## Score labelled class probabilities
+
+Start with the complete catalogue. Here a training partition contains no
+examples of rain. Its logit still has a position. The catalogue order
+governs ties even when the model emits columns in the opposite order.
+
+```pycon
+>>> from jrt.datamodel import Attribute
+>>> from jrt.representation import ClassIndex
+>>> from jrt.evaluation import accuracy, negative_log_likelihood
+>>> weather = Attribute("categorical", meaning="Weather", levels=("rain", "sun"))
+>>> classes = ClassIndex(weather, labels=("sun", "rain"))
+>>> dict(classes.coverage(["sun", "sun"]))
+{'rain': 0, 'sun': 2}
+>>> classes.encode("rain"), classes.decode(1)
+(1, 'rain')
+>>> answer = classes.distribution([4., 4.])
+>>> dict(answer.probabilities)
+{'rain': 0.5, 'sun': 0.5}
+>>> answer.winners(), answer.winners(policy="first_declared")
+(('rain', 'sun'), ('rain',))
+>>> accuracy()("sun", answer), accuracy(policy="first_declared")("sun", answer)
+(0.5, 0.0)
+>>> round(negative_log_likelihood()("sun", answer), 6)
+0.693147
+
+```
+
+Supply one ordered vector of finite logits on the host. Each metric
+returns one contribution with the truth first. Both `answer.winners()`
+and `accuracy()` accept their own `tol` in probability units. A class
+within that distance of the maximum wins, including equality. The default
+is zero. Negative log likelihood uses the saved log probability even if
+the probability rounds to zero.
+
+With the training extra, call `jrt.ml.cross_entropy_logits()` to get the
+JAX loss. Supply a vector of integer target positions and the original
+matrix of logits in the same order, one row per item. The result contains
+one loss in nats per row.
+
+The corresponding selectors are `class_index`, `accuracy`,
+`negative_log_likelihood` and `cross_entropy_logits`. A dataset registration
+can publish `attributes` metadata keyed by logical quantity. With a known
+single model `output_width`, validation checks the class count before
+construction. The complete `digit_probabilities` study still needs
+`digits`, `grid` and `cnn`. These component calls require no training run.
+
+## Set a comparison tolerance
+
+Set `tol` alongside `seed` and `precision` in YAML or use `replace()`.
+The default is `0.0` at both precisions. Use a finite nonnegative number.
+For accuracy, the distance is the gap between the largest probability
+and the probability of a candidate class.
+
+Here two metrics score the same prediction. The first inherits the
+experiment setting. The second explicitly requires an exact tie.
+You can inspect both settings while the digit study still has unresolved
+components. Check `report.ok` before preparing any study.
+
+```pycon
+>>> digits = Experiment.from_config(examples, name="digit_probabilities")
+>>> evaluation = digits.to_config()["evaluation"]
+>>> evaluation["metrics"]["exact"] = {
+...     "answer": "prediction", "metric": {"_target_": "accuracy", "tol": 0}}
+>>> report = digits.replace(tol=0.1, evaluation=evaluation).validate()
+>>> metrics = report.effective["evaluation"]["metrics"]
+>>> report.effective["tol"], metrics["accuracy"]["metric"]["tol"], metrics["exact"]["metric"]["tol"]
+(0.1, 0.1, 0)
+>>> "tol" in report.declaration["evaluation"]["metrics"]["accuracy"]["metric"]
+False
+>>> "tol" in metrics["negative_log_likelihood"]["metric"]
+False
+
+```
+
+Only `accuracy` currently inherits this setting. A custom component can
+opt in by declaring an optional `tol` argument and registering with
+`metadata={"comparison_tol": True}`. An unrelated solver may also have a
+`tol` option and keep its own default. Direct calls such as
+`answer.winners(tol=0.1)` take their settings from the caller.
+
+The run manifest keeps the submitted settings under `declaration` and
+resolved values under `identity.effective`. Scientific thresholds and
+verification limits remain independent.
 
 ## Fit a housing study
 

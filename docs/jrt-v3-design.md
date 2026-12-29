@@ -31,6 +31,11 @@ implementation evidence.
 | A repeated endpoint name forces every event to loop. Two endpoint values can legitimately coincide. | Require distinct roles by name for [M01](#structural-declarations). Keep the general constructor policy explicit in Q19. Retain directed and undirected trees. | Declaration failure, legal loop and invalid tree orientation |
 | A reader can drop the same station from both predictions and references. | Declare [the question and population](#the-population-to-account-for) before selecting a method. Check coverage independently in `evaluation`, outside ML. | FC-04–05 plus removal from both inputs |
 | Shape alone cannot identify an image or a fitted transform. | Start [representation](#72-views) with a mapping and a recovery test. Carry the fitted state needed for reuse. | Digit check, CLS-03, REG-03 |
+| 29 December 2026 · Expanding a digit into pixels can change split membership. | Keep [views and statistical units](#72-views) explicit. Share [named dimensions](#attribute-axes) in the collection. | Reassemble by image ID and check every pixel, split and answer key. |
+| 29 December 2026 · Inferring axes from lengths loses the difference between rows and columns of a square image. | Resolve [ordered attribute axes](#attribute-axes) by name within a table. Keep the key and row count independent of shape. | [Scalar versus one component](../tests/datamodel/test_attribute.py), [shared lengths and reversed axes](../tests/datamodel/test_table.py) |
+| 29 December 2026 · A formula alone cannot specify its operands or scientific interpretation. | Separate [operations and their applications](#operations-and-their-applications). Researchers choose which steps JRT sees. | Use one attribute twice with distinct time maps. Alter an ineligible revision. |
+| 29 December 2026 · Training counts and tensor positions can both obscure class identity. | Preserve [catalogue order and logit order](#class-probabilities) separately. Interpret ties independently of scoring. | CLS-01–02, a missing training class and a tied maximum under permutation. |
+| 29 December 2026 · Precision alone cannot prescribe when two predictions count as tied. | Allow a [comparison tolerance](#comparison-tolerance) with component overrides. | [An explicit zero restores exact comparison](../tests/experiment/test_classification.py). Phase 3 limits stay fixed. |
 | A fixed seed applied to row numbers can move houses between splits. | Preserve [membership by logical key](#75-splits-and-fitted-statistics). Track occurrence order separately. | Repack the same 640 houses and compare the assigned keys |
 | Resolving selectors again after a notebook edit can change the executed study. | [Replace the immutable declaration](#notebook-experiments-and-explicit-replacement) for each variant. Keep registry replacement separate. | CFG-01–06, nested edits and invalid aliases |
 | Reimplementing the Draft 2020-12 rules in Python could diverge from the Phase 2 document. | Use the approved [JSON Schema validator](#configuration-stages) and package a byte-identical schema resource. Keep option validation with the registry owner. | CFG-02, all 15 mutations and the wheel resource check |
@@ -334,15 +339,33 @@ deliberately mismatched label with unchanged shape and class counts.
 
 #### Attribute axes
 
-Today `Attribute` describes scalar entries and preserves meanings, value
-types, ordered levels and declared units. An implicit table key is a row
+An `Attribute` describes a scalar or an indexed value with a common
+meaning, value type, levels and unit. An implicit table key is a row
 index within its ordering. An explicit key can include several fields and
 need not cover a Cartesian product. Use typed labels consistently across
 lookups and joins. Test a Boolean label against a numerically equal integer.
 
-A future array-valued attribute needs an ordered shape for one value,
-separate from item count. A scalar, an unknown shape and zero items are
-different statements. Keep Q21–24 open until their consumers require more.
+**M08c.** Declare shared dimensions once on the table. Each attribute
+names the dimensions it uses in indexing order. Omitted axes and
+`axes=()` both mean scalar. One component on a named axis gives shape
+`(1,)`. A [fixed-shape cell](datamodel-guide.md#indexed-attributes)
+covers every component position. A missing item stays absent. We can
+reuse grid names and lengths without assigning physical coordinates
+to arbitrary components. A field still measures scalars at grid positions.
+The same [array check](../src/jrt/datamodel/attribute.py) can validate
+either layout. Table keys, network endpoints and single-class targets
+keep their scalar contracts. No separate dimension type is needed.
+
+**Coordinate roles for future consumers.** Assign coordinate roles to
+ordinary attributes on the collection. An attribute may have several
+roles and depend on one or several dimensions.
+Coordinates can label dimensions without uniquely identifying observations.
+Allow multiple named coordinate systems with their frames. For example,
+GOES scanning angles in radians can each depend on one axis. Derived
+latitude and longitude depend jointly on both axes and projection metadata.
+An image position remains valid where Earth coordinates are unavailable.
+Transforming coordinates changes their description, reindexing changes
+addresses and resampling obtains values on a different sampling domain.
 
 #### Structural declarations
 
@@ -499,6 +522,26 @@ partition boundaries to the nearest integer, with ties to even.
 
 ### 7.2 Views
 
+The dataset's native organisation is its implicit default view. Alternative
+views are independently inspectable declarations in `representation`.
+Reuse the catalogue structures for the view domain, value space, address
+map and structure, as in the [frozen definition](jrt-v3/Specifications/datamodel-v0.1.md#representation-and-storage).
+
+For a lossless view, granularity follows the division of indexing
+dimensions between item identity and components within an item. On a
+complete domain, a measurement on `K × A` equivalently assigns each
+item in `K` a value indexed by `A`. Preserve the admissible addresses
+for sparse or dependent domains. Group named attributes into dimensions
+or expand them through explicit correspondences. Retain heterogeneous
+types, units and meanings. A layout change alone need not change
+granularity or imply scientific structure.
+
+Distinguish observation identity, view item identity, sampling, partition,
+prediction and evaluation units. Reuse keys and relationships. Pixels may
+have keys `(image_id, row, column)` while sampling, predicting and scoring
+by image. A study can hold out writers by `writer_id`. Changing the view
+must preserve that policy and the intended statistical unit.
+
 A pure view maps a **destination address back to the source**. A bijection
 on the declared addresses recovers the original layout. More general mappings
 can retain a relation or auxiliary information. Choose the guarantee before
@@ -531,6 +574,48 @@ features. Recover the original keyed pixels under a vector, image and shuffled
 coordinate–value pairs. A different convention works when declared with
 its inverse. The [consumer check](build-map.md#independent-digit-check)
 leaves the public mapping syntax open.
+
+#### Operations and their applications
+
+**Agreed direction for future consumers.** An attribute describes a
+property of an item. A computational quantity may supply an intermediate
+result without becoming a visible attribute. A pure view reorganises
+unchanged measurements. A representation can also calculate, fit,
+aggregate or derive values. Keep the calculations outside Layer 0 and
+preserve their origin even when results come from a stored product.
+
+The researcher defines or selects an operation independently of each
+application. A study can call a geoscience package, another trusted
+package or local Python code as one operation. The researcher decides
+which steps to expose individually, which outputs become attributes,
+their scientific meaning, method and assumptions. A single operation
+can produce several outputs, such as latitude, longitude and validity.
+Do not infer a calculation graph from a function body.
+
+For each application name the arguments, their source quantities and the
+destination-to-source correspondence for each role. For example, a
+difference can use the same temperature twice at two distinct times.
+Preserve occurrences and order. A set of column names would lose the
+roles. Resolve dependencies backwards from requested outputs, then
+execute in dependency order. Reject known incompatibilities offline and
+defer checks requiring observations to binding or application.
+
+Use existing `data.bindings` for names. Keep physical reads in `data`.
+The problem sets evidence permissions. Experiment preparation resolves
+them for every dependency, including fitted statistics and external
+lookups. Supply aligned, eligible arguments or scoped retrieval access.
+Record source versions, operations, effective parameters, mappings, fit
+support and guarantees. Trusted code can still perform undeclared I/O.
+Validate the resulting keys, units, validity and coverage independently.
+
+Use ordinary callables and existing trusted registrations first. Today's
+housing adapter checks factory identities before opening data. Future
+adapters need to establish compatible inputs, effects and export behaviour
+for study-supplied operations. Preserve the safety check until then.
+Distinguish independent blocks, neighbourhoods crossing block boundaries
+and population reductions. Keep concrete host blocks separate from future
+Dask scheduling, and differentiable work in ML. Defer a generic executor,
+operation hierarchy and dedicated derived-attribute type.
 
 ### 7.3 Source items and learning samples
 
@@ -716,6 +801,25 @@ dimensions and live variable ownership when they become available. A
 classification loss receives logits with the intended vocabulary. Decode
 probabilities once when answering. Reorder vocabulary and columns together
 to check that named probabilities survive.
+
+#### Class probabilities
+
+Use the explicit categorical levels from the catalogue, including classes
+absent from training. Report training counts by declared label. Representation
+owns the reversible mapping between typed labels and logit positions.
+Preserve both orders in fitted exports. Check output width against the
+whole vocabulary. Keep the original logits for cross-entropy. Decode the
+full distribution once for answering and retain stable log probabilities
+for negative log likelihood.
+
+By default return every winner in catalogue order. A label wins when
+`p_max − p_label ≤ tol`. The optional `first_declared` interpretation
+returns the first such label in the original declaration. Accuracy makes
+its own choice. The default awards `1/k` when the truth is among the
+`k` winners and zero otherwise. Its `first_declared` alternative awards
+one only for the first. Neither decision alters probabilities or negative
+log likelihood. Avoid random tie breaking. Permute labels and logits
+together while holding catalogue order fixed.
 
 ### 8.3 Fitting and using
 
@@ -959,6 +1063,24 @@ backend's own settings. The registry checks the outer name, the owning
 wrapper or backend checks nested settings. Keep them in the resolved
 record after sanitising sensitive information.
 
+### Comparison tolerance
+
+**M08b · 29 December 2026.** The [Phase 2 schema](jrt-v3/Specifications/JRT-v3-phase-2.schema.json)
+accepts a finite nonnegative `tol` alongside `seed` and `precision`. Its
+default is `0.0` for exact comparison at either precision. A component
+can opt in through its registration. This keeps an unrelated solver's
+stopping rule independent even if it has an option with the same name.
+
+The [resolver](../src/jrt/experiment/resolution.py) checks the submitted
+selector for an explicit value, including zero. Registry defaults alone
+would lose this distinction. Resolve children before validating the
+[parent's effective options](../tests/experiment/test_validation.py).
+Keep the declaration intact and record the experiment and component
+values in the [effective settings](guides/experiment.md#set-a-comparison-tolerance).
+Accuracy uses an absolute probability gap. Scientific thresholds belong
+to their quantities. Verification tolerances remain independent, including
+every Phase 3 limit.
+
 ### Configuration stages
 
 Use the [Phase 2 schema](jrt-v3/Specifications/JRT-v3-phase-2.schema.json)
@@ -1150,7 +1272,7 @@ govern today's calls. No automatic conversion of old YAML is assumed.
 
 | Earlier term | Current or intended responsibility |
 |---|---|
-| `Spec`, variable `kind`, `StructuralRole` | Use `Attribute(value_type, meaning=...)` for supported scalar semantics. Keys and structures establish roles. Richer declarations remain subject to Q18–24. |
+| `Spec`, variable `kind`, `StructuralRole` | Use `Attribute(value_type, meaning=...)` for scalars. For indexed values name the `axes` and supply `Table.dimensions`. Keys and structures establish roles. |
 | `ItemSet`, `Model`, `Model.structures` | A `Table` states granularity and ordered keys. `Dataset.parts` holds named declarations. Names can be local to a part. |
 | `key="position"` | Use `key="index"` or omit it for implicit rows. An explicit column named position still uses `("position",)`. |
 | `Graph`, `Tree(Graph)` | Use `Network` and `Tree` with node and link table names and ordered endpoints. |
@@ -1256,7 +1378,7 @@ evidence or a study decision. Only work depending on that choice needs to wait.
 | 18 | **Physical layout.** Check the digit correspondence before choosing public syntax. | One packed array can share an axis order. Separate arrays may require per-variable references and fixed indices. |
 | 19 | **Stored networks and trees.** Keep bound endpoint checks and both tree orientations. Require distinct field names at the M01 boundary. | Extending the restriction to the general constructor or supporting composite endpoints requires a separate decision. |
 | 20 | **Cross-item anchors.** A shared column name cannot establish correspondence. | Repeating a local value simplifies access. A keyed relationship must define missing and ambiguous matches. |
-| 21 | **Scalar and incomplete declarations.** Scalar shape is `()`. Declared axes need lengths. | Whether omitted axes assert a scalar or leave shape unknown remains open. |
+| 21 | **Scalar and incomplete declarations.** [Omitted or empty axes mean scalar](#attribute-axes). Declared axes need lengths. | [M08c](build-map.md#m08c-verification-on-2026-12-29) verifies scalar and length-one values and rejects undeclared dimensions. |
 | 22 | **Cardinality and identity.** Empty and unspecified counts differ. Preserve table keys and single-node trees. | Independent arrays still need a declared alignment or keyed correspondence. |
 | 23 | **Grid and attribute axes.** Preserve mapping direction and distinguish dependency from component order. | Decide whether the consumer must address a separate pixel collection or axes of a particular attribute. |
 | 24 | **Variable length.** Grouped frames with explicit membership and order can represent variable clips. Padding concerns batching. | A new source declaration must establish what can be checked before reading. |
@@ -1265,6 +1387,7 @@ evidence or a study decision. Only work depending on that choice needs to wait.
 
 | Before | Choice and consequence |
 |---|---|
+| Training a digit classifier | Decide intensity scaling and CNN details including kernels, padding, stride, pooling, activation, head and initialisation. Preserve the Phase 2 choices and acceptance inputs. |
 | Opening another configured source | The [housing reader](#71-stores) defines local CSV and mapping paths. Specify any additional locator semantics with the next reader. |
 | Fitting outside the full-rank fixture | Choose rejection or an explicitly specified solution for non-unique designs. |
 | Running a monitored or skippable stream | For a budget of two steps with validation every three, decide between a required final validation and rejecting the schedule. Define a progress bound or failure rule for unbounded skips. |

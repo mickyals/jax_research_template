@@ -60,6 +60,22 @@ def test_preview_respects_order_and_distinct_keys_even_when_names_match():
     assert "Rank" in a._repr_html_()
 
 
+def test_inspection_distinguishes_dimension_lengths_and_shows_each_axis_order():
+    values = Attribute("quantitative", meaning="Reading", axes=("row", "<band>"))
+    short = Table("Scan", {"values": values}, dimensions={"<band>": 1, "row": 2})
+    long = replace(short, dimensions={"<band>": 3, "row": 2})
+    archive = Dataset("static", {"a": short, "b": long})
+    for summary in (str(archive), visible(archive._repr_html_())):
+        assert summary.count("1 quantitative") == 2
+        assert "<band>=1" in summary and "<band>=3" in summary
+        assert "row, <band>" in summary
+    assert "row, &lt;band&gt;" in archive.describe()
+    assert "&lt;band&gt;=3" in archive.describe()
+    for item in (values, long, archive):
+        html = item._repr_html_()
+        assert "<band>" not in html and "&lt;band&gt;" in html
+
+
 def test_untrusted_metadata_is_text_in_every_notebook_display():
     text = '<img src=x onerror="alert(1)"> &'
     attribute = Attribute("ordinal", meaning=text, levels=["A", text], unit=text)

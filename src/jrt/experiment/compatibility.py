@@ -2,6 +2,8 @@
 
 from math import isclose
 
+from jrt.representation.classification import class_count
+
 from .config import error
 
 
@@ -32,7 +34,7 @@ def compatibility(doc, metadata):
         for part in dict.fromkeys(("train", doc["evaluation"]["split"])):
             if not split[part]:
                 reject("/data/split/" + part, "positive", 0, "Assign rows to this partition.")
-    if metadata["/algorithm/procedure"].get("housing"):
+    if data["dataset"]["_target_"] == "housing" and metadata["/algorithm/procedure"].get("housing"):
         _housing(doc, reject)
     sampler = data.get("sampler", {})
     counts = sampler.get("per_batch")
@@ -57,6 +59,8 @@ def compatibility(doc, metadata):
         elif "key" in transform and transform["key"] not in requests[name]["key"]:
             reject(path + "/key", requests[name]["key"], transform["key"],
                    "Use a key belonging to the mapped request.")
+        elif transform["_target_"] == "class_index":
+            _class_axis(requests[name], metadata, reject)
 
     metrics = doc["evaluation"]["metrics"]
     for name, metric in metrics.items():
@@ -124,6 +128,22 @@ def compatibility(doc, metadata):
     return issues
 
 
+def _class_axis(request, metadata, reject):
+    """Compare a known single-model width with the catalogue before construction."""
+    attributes = metadata["/data/dataset"].get("attributes")
+    if attributes is None:
+        return  # Catalogue facts still require binding.
+    quantity = request["quantity"]
+    try:
+        count = class_count(attributes.get(quantity))
+    except ValueError as error:
+        reject("/data/dataset", "declared classes", quantity, str(error))
+        return
+    width = metadata.get("/algorithm/model", {}).get("output_width")
+    if width is not None and (type(width) is not int or width != count):
+        reject("/algorithm/model", count, width, "Supply one logit for every declared class.")
+
+
 def _housing(doc, reject):
     """Check the concrete price contract before opening a reader."""
     data, problem = doc["data"], doc["problem"]
@@ -152,6 +172,9 @@ def _housing(doc, reject):
         reject("/representation/inputs/unknown_category", "error with one_hot",
                vector.get("unknown_category"), "Supply the error policy with categorical inputs.")
     penalties = doc["algorithm"]["cost"].get("penalties")
+    loss = doc["algorithm"]["cost"].get("loss", {}).get("_target_")
+    if loss == "cross_entropy_logits":
+        reject("/algorithm/cost/loss", "mse", loss, "Use a scalar price loss.")
     if penalties and (network or standardize or len(penalties) != 1):
         reject("/algorithm/cost/penalties", "one ridge penalty on unscaled slopes", penalties,
                "Use one slope penalty and unscaled inputs for this comparison.")

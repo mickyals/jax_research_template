@@ -36,7 +36,7 @@ prices = run.fitted.predict(houses)["prediction"]
 Use the same scientific fields from Python or YAML. A new declaration takes an immutable snapshot of the supplied settings. This signature uses the current schema version. A Python factory may replace a selector at a compatible slot if it supplies a construction contract.
 
 ```python
-Experiment(*, name, seed, precision, tier, data, problem,
+Experiment(*, name, seed, precision, tol=0.0, tier, data, problem,
            representation, algorithm, evaluation, monitor=None)
 ```
 
@@ -45,6 +45,7 @@ Experiment(*, name, seed, precision, tier, data, problem,
 | Field | Meaning and required content |
 |---|---|
 | `name`, `seed`, `precision`, `tier` | Nonblank study name, unsigned 32-bit seed, float32 or float64 and tier 1, 2 or 3. Check effective precision before fitting. |
+| `tol` | Optional finite nonnegative comparison tolerance, independent of precision. Record the effective experiment value and each applicable component value. An explicit component override, including zero, wins. See the [M08b amendment](../../jrt-v3-design.md#comparison-tolerance). |
 | `data` | Dataset selector, split selector and positive batch size. An optional sampler selects source items. Optional bindings map logical names to catalogue names. Derived values require an explicit operation. |
 | `problem` | Evidence selector, one or more named requests and optional constraints. Each request gives the quantity, ordered key fields and estimand. Declare measure and unit where relevant. |
 | `representation` | Input selector and optional target transforms keyed by request name. Missing transforms leave values in their declared space. Decoding a model output remains explicit in the resolved plan. |

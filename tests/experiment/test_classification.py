@@ -1,0 +1,154 @@
+"""Exercise the actual class selectors before the digit reader and CNN exist."""
+
+from math import log
+from pathlib import Path
+
+import pytest
+
+from jrt.datamodel import Attribute
+from jrt.experiment import ConfigError, Experiment, StudyError
+from jrt.representation import ClassIndex
+from jrt.utils.registry import Registry
+
+
+EXAMPLES = (Path(__file__).resolve().parents[2] / "docs/jrt-v3/Specifications"
+            / "JRT-v3-phase-2-examples.yaml")
+DIGIT = Attribute("categorical", meaning="Digit", levels=list(range(10)))
+
+
+def digits(width, attribute=DIGIT):
+    def dataset():
+        pytest.fail("Constructed a reader")
+
+    def grid(axes, channels):
+        pytest.fail("Constructed a view")
+
+    def cnn(channels, output):
+        pytest.fail("Constructed a model")
+
+    slots = {name: Registry(name) for name in ("dataset", "inputs", "model")}
+    slots["dataset"].register("digits", dataset, metadata={"attributes": {"digit": attribute}})
+    slots["inputs"].register("grid", grid)
+    slots["model"].register("cnn", cnn, metadata={"output_width": width})
+    return Experiment.from_config(EXAMPLES, name="digit_probabilities", registries=slots)
+
+
+def test_cls_02_known_output_width_fails_before_any_construction():
+    report = digits(10).validate()
+    assert report.ok, report.errors
+    study = digits(9)
+    with pytest.raises(StudyError) as exc:
+        study.prepare()
+    issue = exc.value.issue
+    assert (issue.stage, issue.code, issue.path) == ("validate", "INCOMPATIBLE", "/algorithm/model")
+    assert (issue.expected, issue.actual) == (10, 9)
+    missing = digits(10, Attribute("categorical", meaning="Digit")).validate()
+    assert [(e.code, e.path) for e in missing.errors] == [("INCOMPATIBLE", "/data/dataset")]
+
+
+def test_only_reader_view_and_cnn_remain_unregistered_and_real_selectors_compose():
+    import jax.numpy as jnp
+
+    study = Experiment.from_config(EXAMPLES, name="digit_probabilities")
+    report = study.validate()
+    assert [(e.code, e.actual) for e in report.errors] == [
+        ("REGISTRY_OPTION", name) for name in ("digits", "grid", "cnn")]
+    slots = study._registries
+    index = slots["target"].build("class_index")(DIGIT, labels=tuple(reversed(DIGIT.levels)))
+    logits = jnp.zeros((1, 10)).at[0, 2].set(log(9))
+    loss = slots["loss"].build("cross_entropy_logits")
+    value = loss(jnp.asarray([index.encode(7)]), logits)
+    assert abs(float(value[0]) - log(2)) <= 1e-5 + 1e-5 * log(2)
+    answer = index.distribution(logits[0].tolist())
+    assert slots["metric"].build("accuracy")(7, answer) == 1
+    nll = slots["metric"].build("negative_log_likelihood")(7, answer)
+    assert abs(nll - log(2)) <= 1e-5 + 1e-5 * log(2)
+
+
+def test_metric_settings_and_logit_contract_are_checked_offline():
+    study = digits(10)
+    settings = study.to_config()
+    metric = settings["evaluation"]["metrics"]["accuracy"]["metric"]
+    metric.update(policy="first_declared", tol=0.01)
+    assert study.replace(evaluation=settings["evaluation"]).validate().ok
+    metric.update(policy="random", tol=-1)
+    errors = study.replace(evaluation=settings["evaluation"]).validate().errors
+    assert {e.path for e in errors} == {
+        "/evaluation/metrics/accuracy/metric/policy", "/evaluation/metrics/accuracy/metric/tol"}
+    settings["algorithm"]["model"]["output"] = "probabilities"
+    report = study.replace(algorithm=settings["algorithm"]).validate()
+    assert [(e.code, e.path) for e in report.errors] == [("INCOMPATIBLE", "/algorithm/model/output")]
+
+
+def test_accuracy_inherits_experiment_tolerance_unless_explicitly_overridden():
+    study = digits(10)
+    evaluation = study.to_config()["evaluation"]
+    evaluation["metrics"]["exact"] = {
+        "answer": "prediction", "metric": {"_target_": "accuracy", "tol": 0},
+    }
+    original = study.replace(evaluation=evaluation)
+    assert original.validate().ok
+    variant = original.replace(tol=0.1)
+    report = variant.validate()
+    assert report.ok, report.errors
+    metrics = report.effective["evaluation"]["metrics"]
+    assert report.effective["tol"] == metrics["accuracy"]["metric"]["tol"] == 0.1
+    assert metrics["exact"]["metric"]["tol"] == 0
+    assert "tol" not in metrics["negative_log_likelihood"]["metric"]
+    assert "tol" not in report.declaration["evaluation"]["metrics"]["accuracy"]["metric"]
+    assert "tol" not in original.config
+
+    # Probabilities are 4/15, 3/15 and eight times 1/15.
+    answer = ClassIndex(DIGIT).distribution([log(4), log(3)] + [0.] * 8)
+    scores = {name: variant._registries["metric"].build(**spec["metric"])(1, answer)
+              for name, spec in metrics.items()}
+    assert scores["accuracy"] == 0.5
+    assert scores["exact"] == 0
+    assert answer.winners() == (0,)
+    assert abs(scores["negative_log_likelihood"] - log(5)) <= 1e-10 + 1e-9 * log(5)
+
+
+def test_tolerance_defaults_and_overrides_are_independent_of_precision():
+    study = digits(10)
+    evaluation = study.to_config()["evaluation"]
+    evaluation["metrics"]["accuracy"]["metric"]["tol"] = 0.01
+    for precision in ("float32", "float64"):
+        original = study.replace(precision=precision)
+        default = original.describe()
+        assert default.ok and "tol" not in default.declaration
+        assert default.effective["tol"] == 0.0
+        assert default.effective["evaluation"]["metrics"]["accuracy"]["metric"]["tol"] == 0.0
+        variant = original.replace(tol=0.125, evaluation=evaluation)
+        report = variant.validate()
+        assert report.ok and report.effective["tol"] == 0.125
+        assert report.effective["evaluation"]["metrics"]["accuracy"]["metric"]["tol"] == 0.01
+        assert original.validate() == default
+
+
+def test_invalid_tolerances_fail_at_the_source_shape_or_option_boundary():
+    study = digits(10)
+    evaluation = study.to_config()["evaluation"]
+    option = "/evaluation/metrics/accuracy/metric/tol"
+    for value in (-0.001, True, None, "0"):
+        issue, = study.replace(tol=value).validate().errors
+        assert (issue.stage, issue.code, issue.path) == ("validate", "CONFIG_SHAPE", "/tol")
+        evaluation["metrics"]["accuracy"]["metric"]["tol"] = value
+        issue, = study.replace(tol=1, evaluation=evaluation).validate().errors
+        assert (issue.stage, issue.code, issue.path) == ("validate", "REGISTRY_OPTION", option)
+    for value in (float("inf"), float("nan")):
+        with pytest.raises(ConfigError) as error:
+            study.replace(tol=value)
+        assert error.value.issue.path == "/tol"
+        evaluation["metrics"]["accuracy"]["metric"]["tol"] = value
+        with pytest.raises(ConfigError) as error:
+            study.replace(evaluation=evaluation)
+        assert error.value.issue.path == option
+    assert study.validate().ok
+
+
+def test_logit_loss_cannot_replace_the_housing_objective():
+    study = Experiment.from_config(EXAMPLES, name="housing_linear")
+    algorithm = study.to_config()["algorithm"]
+    algorithm["cost"]["loss"] = {"_target_": "cross_entropy_logits"}
+    report = study.replace(algorithm=algorithm).validate()
+    assert [(e.code, e.path) for e in report.errors] == [("INCOMPATIBLE", "/algorithm/cost/loss")]

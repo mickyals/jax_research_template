@@ -23,6 +23,12 @@
         "float64"
       ]
     },
+    "tol": {
+      "type": "number",
+      "minimum": 0,
+      "default": 0.0,
+      "description": "Absolute comparison tolerance for components that opt in. An explicit component value takes precedence, including zero."
+    },
     "tier": {
       "enum": [
         1,

@@ -20,6 +20,15 @@ def html_table(headers, rows):
             f"<thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>")
 
 
+def _axes(attribute):
+    return f" ({', '.join(attribute.axes)})" if attribute.axes else ""
+
+
+def dimension_summary(table):
+    """List shared lengths separately from the order within each value."""
+    return "Dimensions · " + ", ".join(f"{k}={v}" for k, v in table.dimensions.items())
+
+
 def attribute_rows(attributes, keys=(), *, preview=False):
     """Use the same role and ordering vocabulary in previews and full reports."""
     items = attributes.items()
@@ -41,7 +50,7 @@ def attribute_rows(attributes, keys=(), *, preview=False):
                 kind += f" ({len(attribute.levels)} levels)"
             else:
                 kind += " " + repr(attribute.levels)
-        yield name, attribute.meaning, kind, order, attribute.unit or "—", role
+        yield name, attribute.meaning, kind + _axes(attribute), order, attribute.unit or "—", role
 
 
 def preview(attributes, keys=(), *, html):
@@ -54,7 +63,8 @@ def preview(attributes, keys=(), *, html):
     if html:
         rows = attribute_rows(attributes, keys, preview=True)
         return f"<p>{summary}</p>" + html_table(HEADERS, rows)
-    return summary + "\n" + ", ".join(islice(attributes, PREVIEW))
+    names = (name + _axes(attributes[name]) for name in islice(attributes, PREVIEW))
+    return summary + "\n" + ", ".join(names)
 
 
 def table_facts(table):
@@ -77,7 +87,8 @@ def tables(named_tables, *, html):
         # Mapping equality alone loses column order. Keep the original
         # declaration so inspection never requires hashing attribute values.
         for other, names in groups:
-            if (table.key == other.key and table.attributes == other.attributes
+            if (table.key == other.key and table.dimensions == other.dimensions
+                    and table.attributes == other.attributes
                     and tuple(table.attributes) == tuple(other.attributes)):
                 names.append(name)
                 break
@@ -100,5 +111,8 @@ def tables(named_tables, *, html):
         if len(groups) > 1:
             title = ", ".join(names)
             result.append(f"<strong>{escape(title)}</strong>" if html else title)
+        if table.dimensions:
+            summary = dimension_summary(table)
+            result.append(f"<p>{escape(summary)}</p>" if html else summary)
         result.append(preview(table.attributes, table.key_names, html=html))
     return "\n".join(result)

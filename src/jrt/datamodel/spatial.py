@@ -6,7 +6,7 @@ from itertools import pairwise
 from numbers import Integral, Real
 from types import MappingProxyType
 
-from .attribute import Attribute, _finite, _named, _names, _sequence, _text
+from .attribute import Attribute, _finite, _length, _named, _names, _sequence, _text
 
 
 def _coordinates(name, values, size):
@@ -69,8 +69,7 @@ class Grid:
         axes = _pairs("axes", self.axes)
         _names("axes", [name for name, _ in axes])
         for name, length in axes:
-            if isinstance(length, bool) or not isinstance(length, int) or length < 1:
-                raise ValueError(f"Axis {name!r} needs a positive integer length.")
+            _length(name, length)
         origin = _coordinates("origin", self.origin, len(axes))
         step = _coordinates("step", self.step, len(axes))
         if 0 in step:
@@ -143,6 +142,9 @@ class Field:
         if not isinstance(self.grid, Grid):
             raise TypeError("A field needs a Grid.")
         attributes = _named("attributes", self.attributes, Attribute)
+        for name, attribute in attributes.items():
+            if attribute.axes:
+                raise ValueError(f"Field attribute {name!r} must be scalar at each grid position.")
         if not isinstance(self.vectors, Mapping):
             raise TypeError("vectors must be a mapping.")
         axes = {name for name, _ in self.grid.axes}
@@ -300,15 +302,9 @@ class BoundField:
         """Verify the shape of every branch and the value at every sample."""
         shape = self.description.grid.shape
 
-        def walk(name, values, index):
-            if len(index) == len(shape):
-                self._value(name, index, values)
-                return
-            if (isinstance(values, (str, bytes, Mapping)) or not hasattr(values, "__len__")
-                    or len(values) != shape[len(index)]):
-                raise ValueError(f"{self.name}.{name} expected shape {shape}, mismatch at {index}.")
-            for i in range(len(values)):
-                walk(name, values[i], (*index, i))
-
-        for name in self.description.attributes:
-            walk(name, self._array(name), ())
+        for name, attribute in self.description.attributes.items():
+            values = self._array(name)
+            try:
+                attribute._check_array(values, shape)
+            except ValueError as error:
+                raise ValueError(f"{self.name}.{name} {error}") from error

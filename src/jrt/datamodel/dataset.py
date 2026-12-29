@@ -28,11 +28,14 @@ def _structure(part):
     if isinstance(part, Table):
         kind = "multidimensional table" if len(part.key_names) > 1 else "table"
         identity, count = _display.table_facts(part)
-        return [
+        lines = [
             part.item,
             f"Discrete items and attributes, {kind}, {identity}.",
             f"Declared items {count}. No spatial positions declared by this table.",
         ]
+        if part.dimensions:
+            lines.append(_display.dimension_summary(part))
+        return lines
     if isinstance(part, Geometry):
         return [f"{part.kind} geometry, positions in {part.frame} "
                 f"({part.unit}) ordered by {part.coordinates}."]

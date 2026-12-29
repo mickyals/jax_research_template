@@ -103,6 +103,13 @@ def test_incompatible_units_require_an_explicit_conversion():
         replace(fields, attributes=attrs)
 
 
+def test_grid_positions_index_scalar_samples_not_components_inside_each_sample():
+    field = measurements()
+    indexed = replace(field.attributes["u"], axes=("east",))
+    with pytest.raises(ValueError, match="'u'.*scalar"):
+        replace(field, attributes={"u": indexed})
+
+
 @pytest.mark.parametrize("bad, message", [
     ([[0, 1], [2, 3], [4, 5]], "shape"),
     ([[0, 1, 2], [3, 4]], "shape"),

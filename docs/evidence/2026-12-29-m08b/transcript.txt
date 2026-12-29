@@ -1,0 +1,143 @@
+JRT v3 M08b | 29 December 2026 | Experiment comparison tolerance
+
+Scope and baseline
+$ git rev-parse HEAD
+15dad7b9c9eac65ece7fba3a87c86a7040affd69
+$ git status --short --branch
+## v3-layer0...origin/v3-layer0 [ahead 1]
+Started with uncommitted M08a files and local ridge notebook outputs.
+The notebook SHA-256 before and after was
+bbafc7521f393a25171a511af6bc7e85a7273e2a2960555451797c06f44c6e7a.
+New checks cover this revision plus uncommitted M08a and M08b work.
+This is a tier 1 configuration and component check. No digit training.
+The acceptance ledger carries forward the 33 passes and 31 unrun cases
+with their original revisions. No new case ID or altered Phase 3 limit.
+
+Environment
+Conda jrt, Python 3.12.16, NumPy 2.6.0, JAX and jaxlib 0.11.2,
+Flax 0.12.12, Optax 0.2.9, pytest 9.2.0. RTX 4080 Laptop GPU with
+driver 620.85.02. A compiled JAX operation reported cuda:0.
+$ python -m pip check
+No broken requirements found.
+$ python -m pip list --format=freeze | diff -u docs/evidence/2026-12-29-gpu/environment.txt -
+No differences. JAX_DEFAULT_MATMUL_PRECISION=highest and
+XLA_PYTHON_CLIENT_PREALLOCATE=false on both backends. CPU used
+JAX_PLATFORMS=cpu with XLA_FLAGS unset. Main CPU suite pinned to CPU 0.
+CUDA used JAX_PLATFORMS=cuda and XLA_FLAGS=--xla_gpu_autotune_level=0.
+
+Failure and correction
+$ taskset -c 0 python -m pytest tests/experiment/test_classification.py -q
+First run, 4 passed and 1 failed. Two accuracy metrics validated with
+no global setting. Adding tol=0.1 gave validate CONFIG_SHAPE at /tol.
+After amending the two schema copies, 4 passed and 1 failed. The
+inheriting accuracy still resolved to 0.0 instead of 0.1. After resolving
+from the supplied selector and comparison_tol metadata, all 5 passed.
+
+The expanded tests exposed two additional failures.
+- With a finite integer tolerance of 10**400, math.isfinite attempted a
+  float conversion during scoring. OverflowError reproduced in the
+  representation test. The check now compares the value directly with
+  zero and positive infinity.
+- A parent option rule saw the child's factory default 0.2 instead of
+  the inherited 0.25, giving REGISTRY_OPTION at /monitor/loggers/0/score.
+  Resolve the child's comparison setting before validating the parent.
+  Both nested aliases now resolve, the explicit zero survives, and the
+  parent's unrelated tol remains 3. No construction during validation.
+$ taskset -c 0 python -m pytest tests/experiment tests/representation tests/evaluation/test_classification.py tests/integration/test_housing.py::test_qr_records_tolerance_without_changing_the_fit_or_split_checks -q
+87 passed after correction.
+
+Comparison controls
+Use digit_probabilities with seed 42, no draws. The tests provide only
+the missing digits, grid and cnn registrations. The real accuracy and
+negative_log_likelihood factories use the effective metric options.
+Use truth 1 and host logits [ln(4), ln(3), 0, 0, 0, 0, 0, 0, 0, 0].
+Expected probabilities 4/15, 3/15 and eight times 1/15. The observed
+top two were 0.26666666666666666 and 0.20000000000000004.
+
+Experiment tol   Accuracy tol   Effective   Winners for scoring   Score
+0.1              omitted        0.1         (0, 1)                0.5
+0.1              0              0           (0,)                  0.0
+
+Exact discrete comparisons. Default presentation still returned (0,).
+NLL was 1.6094379124341003 nats, expected ln(5). Keep the independent
+float64 rule abs(actual - reference) <= 1e-10 + 1e-9 * abs(reference).
+Round-tripping the study through YAML produced the same validation report.
+Negative, Boolean, null and string values gave validate CONFIG_SHAPE at
+/tol or validate REGISTRY_OPTION at /evaluation/metrics/accuracy/metric/tol.
+NaN and infinity failed at parse with CONFIG_SOURCE at the supplied path.
+YAML .inf also failed at /tol. The original study remained usable.
+
+Complementary enumeration with the same probabilities and all ten truths
+checked 2,560 scores. For both precisions and both accuracy policies, vary
+the global and local settings independently over omission, 0, nextafter(g,0),
+g, nextafter(g,1), 0.1, 1 and 10**400. Here g = p(0) - p(1) =
+0.06666666666666662. Use the first class below g, the first two from g
+up to the next gap, and all ten starting at p(0) - p(2). Give 1/k to a
+winning truth or use only the first declared winner. No differences.
+Precision here is a declaration setting. These are host scoring checks.
+
+Direct QR control
+Use tests/integration/test_housing.py line() and points(), seed 42,
+float64, fixed partition, x = 0, 1, 2 and prices 3, 5, 7 for training.
+With only the tolerance changed, read declaration and identity.effective
+from each temporary manifest. The separate measurement used CPU with
+normal affinity. Check the prediction at x = 4 within 1e-10 of 11.
+
+Run ID                             Declared   Effective   Prediction
+c446e57c44ec4e2da5ba999b95de3115   omitted    0.0         11.0
+9a8595e697b841f3bf3ff32fdb80ce0f   1          1           11.0
+
+Both coefficient pairs were (3.0000000000000013, 1.9999999999999998).
+The automated comparison also required identical fits, predictions and
+metrics. With tol=1, split fractions summing to 1.2 still gave validate
+INCOMPATIBLE at /data/split. No change to runtime recovery checks.
+
+Fault checks in a disposable copy
+The four selected tests passed before injection. Each individual change
+failed at the expected observation.
+- Treat explicit zero as absent. The exact metric inherited 0.1.
+- Inherit by option name alone. The monitor's 3 became 0.25.
+- Admit booleans as integers. The local diagnostic disappeared.
+- Save the declaration as the effective settings. Default tol was missing.
+- Use experiment tol for split fractions. The invalid split passed.
+
+Regression
+Draft 2020-12 accepted all eight original documents, and each again with
+tol=0.25. Applied NEG-01 through NEG-15 independently to fresh copies.
+Both the schema and JRT rejected each edit. Observed paths are recorded
+in configuration-variants.csv. The authoritative and packaged schema
+SHA-256 was a7fc34de9f2bd5c8c843c78648bddbf45dca350125d6d8a7f803d81d5ceaa032.
+The example file, Phase 3 catalogue, acceptance rules and templates were
+unchanged from HEAD.
+$ python tests/architecture.py
+15 direct package imports used, 41 permitted. All 12 packages accounted for.
+$ taskset -c 0 python -m pytest tests/test_documentation.py tests/experiment/test_structure.py -q
+32 passed.
+$ taskset -c 0 python -m pytest --layer N -rs
+Layers 0 through 4 passed 348, 4, 38, 36 and 158 tests respectively.
+$ taskset -c 0 python -m pytest -rs
+584 passed on CPU in 43.72s.
+$ JAX_PLATFORMS=cuda XLA_FLAGS=--xla_gpu_autotune_level=0 python -m pytest -rs
+584 passed on CUDA in 48.60s.
+$ python -m pytest tests/real_data -v -rs
+14 passed separately on CPU in 62.94s.
+
+Handoff and packaging
+Cloned the local v3-layer0 branch with --no-hardlinks. Verified a clean
+15dad7b and overlaid the uncommitted library, tests, guides, schemas and
+project records, retaining the tracked ridge notebook. The first copy
+command failed on the existing root README.md. Copied that file directly
+and compared all 27 overlay files byte for byte before testing. The
+architecture check passed, Layer 0 passed 348, and the full controlled
+CPU suite passed 584 in 43.40s.
+
+Built a fresh wheel there per CONTRIBUTING.md with --no-cache-dir
+--no-deps --no-build-isolation --no-index. Confirmed the isolated Python
+import came from the wheel and compared all 41 Python files and the
+schema to the source. With pytest's pythonpath disabled the wheel passed
+584 tests on CPU in 43.59s. No skips or expected failures. The M08b
+evidence and final build-map edits followed the code checks.
+
+Next
+M08c covers indexed attributes. CLS-03 and RUN-03 remain unrun.
+The CNN, intensity scaling and deployment of digit predictions remain open.

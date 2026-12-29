@@ -1,9 +1,36 @@
-"""Align scalar price answers by house ID and accumulate uniform error metrics."""
+"""Score labelled class distributions and align scalar prices by house ID."""
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from math import fsum, isfinite, sqrt
 from types import MappingProxyType
+
+
+def accuracy(*, policy="fractional", tol=0.0):
+    """Return a truth-first accuracy contribution for one labelled distribution.
+
+    Award 1/k for the truth among k winners and zero otherwise. With
+    `first_declared` only the first winner receives credit. The absolute
+    probability tolerance and policy are independent of presentation.
+    """
+    if policy not in ("fractional", "first_declared"):
+        raise ValueError("Expected 'fractional' or 'first_declared' for accuracy.")
+
+    def contribution(truth, answer):
+        answer.index.attribute.check(truth)
+        winners = answer.winners(policy="all" if policy == "fractional" else policy, tol=tol)
+        return float(truth in winners) / len(winners)
+
+    return contribution
+
+
+def negative_log_likelihood():
+    """Return a truth-first contribution in nats using the original log probability."""
+    def contribution(truth, answer):
+        answer.index.attribute.check(truth)
+        return -answer.log_probabilities[truth]
+
+    return contribution
 
 
 @dataclass(frozen=True)

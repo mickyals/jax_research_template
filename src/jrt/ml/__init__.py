@@ -1,4 +1,4 @@
-"""Fit scalar means in declared feature order."""
+"""Fit scalar means and evaluate numerical losses."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -28,6 +28,34 @@ class Linear:
 def mse():
     """Return the per-item squared error for a scalar response."""
     return lambda observed, predicted: (predicted - observed)**2
+
+
+def cross_entropy_logits():
+    """Return a differentiable per-item JAX loss in nats, with truth first.
+
+    Supply integer class indices of shape (N,) and original floating logits
+    of shape (N, C) in the same class order. N counts items and C classes.
+    Reduce the returned vector only after applying the study's eligibility
+    policy. Invalid indices yield NaN even under JIT, including negative
+    indices that would otherwise wrap to the last classes.
+    """
+    def loss(indices, logits):
+        import jax
+        import jax.numpy as jnp
+
+        if hasattr(indices, "__dask_graph__") or hasattr(logits, "__dask_graph__"):
+            raise TypeError("Supply materialised batches.")
+        if logits.ndim != 2 or not logits.shape[1] or indices.shape != logits.shape[:1]:
+            raise ValueError("Expected shapes (items,) and (items, classes).")
+        if (not jnp.issubdtype(indices.dtype, jnp.integer)
+                or not jnp.issubdtype(logits.dtype, jnp.floating)):
+            raise TypeError("Expected integer class indices and floating logits.")
+        log_p = jax.nn.log_softmax(logits, axis=-1)
+        selected = jnp.take_along_axis(log_p, indices[:, None], axis=-1,
+                                       mode="fill", fill_value=jnp.nan, wrap_negative_indices=False)
+        return -selected[:, 0]
+
+    return loss
 
 
 @dataclass(frozen=True)

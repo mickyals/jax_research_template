@@ -158,7 +158,8 @@ def validate(document, registries):
         return Report(declaration, declaration, tuple(errors), empty, None, empty)
 
     submitted = document["algorithm"]["procedure"]
-    resolver = Resolver(registries, errors)
+    tol = document.setdefault("tol", _VALIDATOR.schema["properties"]["tol"]["default"])
+    resolver = Resolver(registries, errors, tol=tol)
     resolver.resolve(document)
     defaults = _procedure_defaults(document, submitted)
     errors.extend(defaults)

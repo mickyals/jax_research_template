@@ -5,7 +5,36 @@ from datetime import datetime
 
 import pytest
 
-from jrt.datamodel import Attribute
+from jrt.datamodel import Attribute, Dataset, Table, rows
+
+
+def test_one_component_is_distinct_from_a_scalar_without_adding_items():
+    scalar = Attribute("quantitative", meaning="Reading")
+    assert scalar == replace(scalar, axes=())
+    axes = ["channel"]
+    vector = replace(scalar, axes=axes)
+    axes.clear()
+    assert vector.axes == ("channel",)
+    assert vector != scalar
+
+    table = Table("Scan", {"x": scalar, "y": vector}, dimensions={"channel": 1}, cardinality=2)
+    assert table.attribute_shape("x") == ()
+    assert table.attribute_shape("y") == (1,)
+    assert vector.check([3], dimensions=table.dimensions)
+    with pytest.raises(ValueError, match="channel"):
+        vector.check([3])
+    with pytest.raises(TypeError, match="mapping"):
+        vector.check([3], dimensions=["channel"])
+    archive = Dataset("static", {"scans": table})
+    records = [{"x": 3, "y": [3]}, {"x": 5, "y": [5]}]
+    bound = archive.bind(scans=rows(records))
+    bound.check()
+    assert list(bound["scans"].items()) == [((0,), records[0]), ((1,), records[1])]
+    for name, wrong in (("x", [3]), ("y", 3)):
+        with pytest.raises(ValueError, match=f"scans.*row 0.*'{name}'"):
+            archive.bind(scans=rows([{**records[0], name: wrong}, records[1]])).check()
+    with pytest.raises(ValueError, match="y.*channel"):
+        replace(table, dimensions={"band": 1})
 
 
 def test_type_and_meaning_are_independent():
@@ -70,6 +99,9 @@ def test_time_accepts_timestamps_or_elapsed_quantities():
 
 
 @pytest.mark.parametrize("kind, fields, message", [
+    ("quantitative", {"axes": "row"}, "axes"),
+    ("quantitative", {"axes": ("row", "row")}, "duplicate"),
+    ("quantitative", {"axes": (" ",)}, "blank"),
     ("cyclic", {}, "value_type"),
     ("categorical", {"ordering": "sequential"}, "ordering"),
     ("ordinal", {}, "levels"),

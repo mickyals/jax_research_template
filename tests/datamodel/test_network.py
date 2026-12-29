@@ -104,6 +104,14 @@ def test_catalogue_rejects_one_field_in_both_endpoint_roles():
             transport(routes)
 
 
+def test_network_requires_one_scalar_identifier_per_endpoint():
+    links = replace(JOURNEYS, dimensions={"seat": 1}, attributes={
+        **JOURNEYS.attributes, "destination": replace(ID, axes=("seat",)),
+    })
+    with pytest.raises(ValueError, match="routes.*destination.*journeys.*scalar"):
+        Dataset("static", {**transport().parts, "journeys": links})
+
+
 @pytest.mark.parametrize("fields, message", [
     ({"endpoints": ["origin"]}, "two"), ({"directed": "no"}, "directed"),
     ({"nodes": "missing"}, "missing"), ({"links": "missing"}, "missing"),

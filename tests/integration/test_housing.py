@@ -49,6 +49,28 @@ def test_lin_01_shuffled_points_predict_after_cleanup():
     assert run.train_mse == pytest.approx(0, abs=1e-10, rel=0)
 
 
+def test_qr_records_tolerance_without_changing_the_fit_or_split_checks(tmp_path):
+    import json
+
+    study = line()
+    runs = []
+    for name, variant, expected in (("default", study, 0.0), ("specified", study.replace(tol=1), 1)):
+        run = variant.run(source=points(), run_dir=tmp_path / name)
+        record = json.loads(Path(run.artifacts["manifest"]).read_text())
+        assert record["declaration"] == variant.to_config()
+        assert record["identity"]["effective"]["tol"] == expected
+        runs.append(run)
+    assert runs[0].fitted == runs[1].fitted
+    assert runs[0].predictions == runs[1].predictions
+    assert runs[0].metrics == runs[1].metrics
+
+    # The independent split check must still reject fractions summing to 1.2.
+    data = housing().to_config()["data"]
+    data["split"]["test"] = 0.3
+    issue, = housing().replace(data=data, tol=1).validate().errors
+    assert (issue.code, issue.path) == ("INCOMPATIBLE", "/data/split")
+
+
 def housing():
     return Experiment.from_config(EXAMPLES, name="housing_linear")
 

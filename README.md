@@ -24,6 +24,9 @@ with a training-only city vocabulary and reload it to predict prices in CAD.
 [Recover a training run](docs/guides/experiment.md#recover-a-run)
 from a local checkpoint or [refit both ridge procedures](notebooks/tutorials/02_ridge_recovery.ipynb)
 from their saved declarations.
+You can also [score labelled class probabilities](docs/guides/experiment.md#score-labelled-class-probabilities)
+from supplied logits and [set a comparison tolerance](docs/guides/experiment.md#set-a-comparison-tolerance)
+for accuracy. The digit reader, image view and CNN remain open.
 
 | What you want to do | Where to work |
 |---|---|
@@ -94,6 +97,8 @@ In Jupyter, end a cell with `archive` to inspect the declaration. Use
 `print(archive)` in the terminal or `archive.describe()` for full Markdown.
 The [MNIST example](docs/guides/datamodel.md#inspect-mnist-before-opening-a-file)
 shows how to inspect 785 columns before opening a file.
+If the source supplies an array per item, you can
+[read a whole image and its label under one key](docs/guides/datamodel.md#one-image-per-item).
 The [data model walkthrough](docs/guides/datamodel.md) shows the same
 lookup across layouts, directed links, a wind field and a coastline.
 

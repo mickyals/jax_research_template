@@ -11,6 +11,7 @@ import pytest
 
 from jrt.experiment import Experiment
 from jrt.utils.registry import Registry
+from jrt.utils.schema import Field
 
 
 CASES = {
@@ -244,6 +245,31 @@ def test_redaction_and_ordinary_mapping_with_selector_like_data(study):
     assert report.ok and "hidden-value" not in repr(report)
     assert report.effective["monitor"]["loggers"][0]["backend_options"]["_target_"] == "opaque"
     assert experiment.to_config()["monitor"]["loggers"][0]["backend_options"]["token"] == "hidden-value"
+
+
+def test_only_opted_in_selectors_inherit_tolerance_in_nested_components(study, slots, effects):
+    def compare(tol=0.2):
+        pytest.fail("Built comparison")
+
+    def monitor(score, tol=3):
+        pytest.fail("Built monitor")
+
+    scores = Registry("scores")
+    scores.register("comparison", compare, aliases="cmp", metadata={"comparison_tol": True})
+    score = Field(dict, validator=lambda child: child["tol"] in (0, 0.25))
+    slots["logger"].register("monitor", monitor, components={"score": scores},
+                             metadata={"options": {"score": score}})
+    logs = [{"_target_": "monitor", "score": {"_target_": "cmp"}},
+            {"_target_": "monitor", "score": {"_target_": "cmp", "tol": 0}}]
+    experiment = study("housing_linear").replace(tol=0.25, monitor={"loggers": logs})
+    report = experiment.validate()
+    assert report.ok, report.errors
+    first, second = report.effective["monitor"]["loggers"]
+    assert first["tol"] == second["tol"] == 3
+    assert first["score"] == {"_target_": "comparison", "tol": 0.25}
+    assert second["score"] == {"_target_": "comparison", "tol": 0}
+    assert experiment.to_config()["monitor"]["loggers"] == logs
+    assert effects.total() == 0
 
 
 def test_only_structural_role_maps_exempt_names_from_redaction(study):

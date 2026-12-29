@@ -16,7 +16,7 @@ class Network:
     nodes, links : str
         Dataset part names. Node IDs are single values or implicit row indices.
     endpoints : pair of str
-        Link attribute names. In a directed network the source comes first.
+        Scalar link attribute names. In a directed network the source comes first.
         Dataset validation requires distinct names. Equal node IDs in those
         fields describe a self-loop.
     directed : bool, default=False
@@ -75,6 +75,8 @@ class Network:
         for name in self.endpoints:
             if name not in links.attributes:
                 raise ValueError(f"Missing endpoint {name!r} on {self.links!r}.")
+            if links.attributes[name].axes:
+                raise ValueError(f"Endpoint {name!r} on {self.links!r} must be scalar.")
         if self.endpoints[0] == self.endpoints[1]:
             raise ValueError(
                 f"Expected distinct endpoint fields, got {self.endpoints!r} on {self.links!r}."

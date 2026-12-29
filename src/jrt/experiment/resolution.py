@@ -34,9 +34,10 @@ def discover(registries):
 class Resolver:
     """Resolve one private tree, retaining metadata at original source paths."""
 
-    def __init__(self, registries, errors):
+    def __init__(self, registries, errors, *, tol):
         self.registries = registries
         self.errors = errors
+        self.tol = tol
         self.entries = {}
 
     def _unknown(self, path, value, choices):
@@ -67,6 +68,13 @@ class Resolver:
                 self._resolve(child, selector[key], pointer(path, key))
 
     def _values(self, entry, resolved, path):
+        if entry.metadata.get("comparison_tol") and "tol" in resolved:
+            tol = resolved["tol"]
+            # The configuration snapshot already excludes nonfinite numbers.
+            if type(tol) not in (int, float) or tol < 0:
+                self.errors.append(error("REGISTRY_OPTION", pointer(path, "tol"),
+                                         "Invalid comparison tolerance.", "nonnegative number",
+                                         tol, "Supply a finite nonnegative tolerance."))
         for key, rule in entry.metadata.get("options", {}).items():
             if key in resolved:
                 for reason in rule.errors_for(resolved[key]):
@@ -74,13 +82,19 @@ class Resolver:
                                              "Invalid option value.", reason, resolved[key],
                                              f"Option {key} {reason}"))
 
-    def _inspect(self, entry, resolved, path):
+    def _inspect(self, entry, resolved, supplied, path):
         self.entries[path] = entry
-        self._values(entry, resolved, path)
+        # Registry resolution fills defaults recursively. Only the submitted
+        # selector distinguishes an omitted option from an explicit zero.
+        if entry.metadata.get("comparison_tol") and "tol" in resolved and "tol" not in supplied:
+            resolved["tol"] = self.tol
         for key, child in entry.components.items():
             value = resolved.get(key)
             if value is not None:
-                self._inspect(child.entry(value["_target_"]), value, pointer(path, key))
+                self._inspect(child.entry(value["_target_"]), value, supplied.get(key, {}),
+                              pointer(path, key))
+        # Parent rules can inspect their children's effective options.
+        self._values(entry, resolved, path)
 
     def _resolve(self, registry, selector, path, *, default=None):
         if not isinstance(selector, Mapping):
@@ -118,7 +132,7 @@ class Resolver:
             self.errors.append(error("REGISTRY_OPTION", exc.issue.path, "Invalid registry default.",
                                      "finite JSON data", None, "Check the registered defaults."))
             return selector
-        self._inspect(entry, result, path)
+        self._inspect(entry, result, selector, path)
         return result
 
     def slot(self, obj, field, path, kind=None):

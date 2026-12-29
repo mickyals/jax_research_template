@@ -1,13 +1,15 @@
-"""Assemble the trusted registries for the housing study."""
+"""Assemble trusted registries for the implemented components."""
 
 from numbers import Real
 
 from jrt.data import CatalogueSplit, Housing, RandomSplit, shuffle
-from jrt.evaluation import mae, rmse
-from jrt.ml import MLP, EmpiricalRisk, Linear, Ridge, gelu, least_squares, mse, tanh
+from jrt.evaluation import accuracy, mae, negative_log_likelihood, rmse
+from jrt.ml import (MLP, EmpiricalRisk, Linear, Ridge, cross_entropy_logits, gelu,
+                    least_squares, mse, tanh)
 from jrt.ml.training import EmpiricalMean, Gradient, Supervised, TrainerSpec, adam, sgd
 from jrt.problem import Paired, evidence_registry, uniform_items
 from jrt.representation import Standardize, Vector, identity
+from jrt.representation.classification import class_index
 from jrt.utils.registry import Registry
 from jrt.utils.schema import Field
 
@@ -23,14 +25,15 @@ def registries(overrides):
     if "evidence" not in slots:
         slots["evidence"] = evidence_registry()
 
-    def register(slot, name, factory, *, children=None, **metadata):
+    def register(slot, name, factory, *, children=None, price_adapter=True, **metadata):
         if slot in overrides:
             return
         registry = slots.setdefault(slot, Registry(slot))
         # A replacement inherits metadata by default. An export adapter for
         # one implementation cannot describe an arbitrary replacement.
-        registry.register(name, factory, components=children or {},
-                          metadata={**metadata, "housing_factory": factory})
+        if price_adapter:
+            metadata["housing_factory"] = factory
+        registry.register(name, factory, components=children or {}, metadata=metadata)
 
     path = Field(str, nullable=True, validator=lambda value: bool(value.strip()))
     register("dataset", "housing", Housing, options={"path": path})
@@ -52,6 +55,7 @@ def registries(overrides):
     })
     register("target", "standardize", Standardize)
     register("target", "identity", identity)
+    register("target", "class_index", class_index, price_adapter=False)
     register("model", "linear", Linear, linear=True, options={"intercept": Field(bool)})
     register("activation", "gelu", gelu)
     register("activation", "tanh", tanh)
@@ -60,6 +64,8 @@ def registries(overrides):
     register("model", "mlp", MLP, linear=False, children={"activation": slots["activation"]},
              options={"hidden_dims": widths, "activation": Field(dict)})
     register("loss", "mse", mse)
+    register("loss", "cross_entropy_logits", cross_entropy_logits,
+             price_adapter=False, output="logits")
     register("penalty", "ridge", Ridge, options={
         "strength": Field(Real, minimum=0, validator=lambda v: not isinstance(v, bool)),
     })
@@ -79,4 +85,9 @@ def registries(overrides):
              children={key: slots[key] for key in ("module", "optimiser", "estimator")})
     for name, factory in (("rmse", rmse), ("mae", mae)):
         register("metric", name, factory, estimands=("mean",), units=("CAD",))
+    register("metric", "accuracy", accuracy, price_adapter=False, estimands=("probabilities",),
+             comparison_tol=True,
+             options={"policy": Field(str, choices=("fractional", "first_declared"))})
+    register("metric", "negative_log_likelihood", negative_log_likelihood,
+             price_adapter=False, estimands=("probabilities",))
     return slots

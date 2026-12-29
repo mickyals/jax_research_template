@@ -2,7 +2,7 @@
 
 ## Current handoff
 
-**29 December 2026 · `v3-layer0` · M00–M07 implemented · M08 awaits delegation**
+**29 December 2026 · `v3-layer0` · M00–M07 implemented · M08 in progress**
 
 A researcher can describe a dataset offline, bind available observations,
 check them and retrieve items by key. The [walkthrough](guides/datamodel.md)
@@ -16,14 +16,18 @@ and a [float32 MLP](guides/experiment.md#train-the-housing-mlp)
 from Python rows or a declared CSV. All three paths score by house ID and
 export a reloadable predictor. The in-memory reader preserves masked tails.
 The [optional training stack](jrt-v3-design.md#dependencies) ran on CPU
-and an RTX 4080 Laptop GPU. The default GPU run failed RUN-02. Both
-backends passed 565 tests with the [recorded process settings](#cpu-and-gpu-verification-on-2026-12-29).
+and an RTX 4080 Laptop GPU. The earlier default GPU run failed RUN-02.
+Both backends passed [602 tests at M08c](#m08c-verification-on-2026-12-29)
+with the [recorded process settings](#cpu-and-gpu-verification-on-2026-12-29).
 Exact MLP continuation depends on the execution environment. The
 [replay policy](jrt-v3-design.md#exact-and-best-effort-continuation) distinguishes
 exact continuation from a best-effort option that remains unimplemented.
 
 | Start here | Current state |
 |---|---|
+| [M08c](#m08c-verification-on-2026-12-29) | [Read one image and label per item](guides/datamodel.md#one-image-per-item). Attributes share named dimensions and keep their own axis order. [M08d](#next-behaviour) is next. |
+| [M08b](#m08b-verification-on-2026-12-29) | [Set a comparison tolerance](guides/experiment.md#set-a-comparison-tolerance) for accuracy. An explicit zero restores exact comparison. |
+| [M08a](#m08a-verification-on-2026-12-29) | [Map and score classes](guides/experiment.md#score-labelled-class-probabilities) from supplied logits. The digit reader, grid view and CNN remain open. |
 | [New device and Codex](#continue-on-another-device) | Check the revision, install the declared extras and run the CPU and CUDA checks separately. |
 | [Supplementary dataset checks](#supplementary-dataset-checks) | 14 passed on the tracked files. Run `python -m pytest tests/real_data -v` separately. No new acceptance cases or fitted studies. |
 | [CPU and GPU verification](#cpu-and-gpu-verification-on-2026-12-29) | At `a5ba5d2`, default CUDA failed the float32 NumPy comparison. Higher matrix precision restored numerical agreement. Repeated recovery exposed separate execution variability on both backends. |
@@ -36,7 +40,7 @@ exact continuation from a best-effort option that remains unimplemented.
 | [M01](#m01-verification-on-2026-12-28) | KEY-01–03 passed. Preserved event keys across layouts, separated field validation from node membership and read validity by key. |
 | [M00](#m00-baseline-and-import-rules) | ARC-01 passed. The guard rejects an acyclic `run → ml` import and a separate cycle inside `run`. |
 | [Independent first consumer](#independent-digit-check) | Recover all 784 named pixels, split, source key and label from the existing tutorial. Detect an undeclared transpose. |
-| [Programme](#3-the-order-layer-by-layer) | M08–M15 open. 31 of 64 implementation cases passed. The other 33, including six RUN cases, remain unrun. All 15 CFG-02 mutations passed separately. |
+| [Programme](#3-the-order-layer-by-layer) | M08–M15 open. 33 of 64 implementation cases passed. The other 31, including six RUN cases, remain unrun. All 15 CFG-02 mutations passed separately. |
 | [First complete workflows](#first-fit-and-original-m1) | The [ridge notebook](../notebooks/tutorials/02_ridge_recovery.ipynb) reconstructs both procedures from local run records. |
 | [External use](jrt-v3-design.md#87-external-reproduction) | The researcher will reproduce existing results in the Precursors repository. JRT acceptance is independent of that work. |
 
@@ -51,20 +55,20 @@ Start at docs/jrt-v3/README.md, then read the reformulation brief and
 the current handoff in docs/build-map.md. Check the implementation and
 tests against the relevant specifications before making recommendations.
 
-M00–M07 are implemented on v3-layer0. The CPU and GPU verification used
-a5ba5d2 as its base. Read docs/evidence/2026-12-29-gpu/transcript.txt
-and docs/evidence/2026-12-29-supplement/transcript.txt. Use Conda jrt.
+M00–M07 and M08a–c are implemented on v3-layer0.
+Review docs/evidence/2026-12-29-m08c/transcript.txt and the earlier GPU
+and supplementary evidence linked in the build map. Use Conda jrt.
 Preserve dependency pins, historical evidence and its original revision
 IDs, and my local ridge notebook outputs. Keep the NumPy and JAX boundaries.
 
-Discuss M08, digit classification, before implementation. Review the
-digit_probabilities declaration, CLS-01–03 and RUN-03, and the Phase 4
-work order. Identify what can be reused from M07, the first failing test
-to write when delegated, and any decisions I need to make. Keep MNIST
-tutorial checks separate from the acceptance fixtures. Leave the Boston
+Review M08d and the agreed view direction before implementation.
+Compare the CLS-03 pixel recovery requirement with the current declarations
+and access code. A position map goes from destination to source. Preserve
+image keys, split membership and labels. Keep MNIST tutorial checks
+separate from the acceptance fixtures. Leave the Boston
 study, JPEG interpretation and replay runtime changes outside this review.
 
-Leave files unchanged. Wait for explicit delegation to implement M08,
+Leave files unchanged. Wait for explicit delegation to continue M08,
 change dependencies, commit or push.
 ```
 
@@ -141,13 +145,29 @@ on the other device. A CPU checkpoint cannot establish exact GPU replay.
 
 ### Next behaviour
 
-When delegated, [M08](jrt-v3/Specifications/JRT-v3-phase-4-implementation-plan.md#m08--image-classification)
-starts in `tests/evaluation/` with a permutation of ten class labels and
-their logit positions. Verify the probability for digit 7 by name. Cover
-CLS-01–03 and RUN-03. Preserve the keyed pixel map through shuffling,
-use logits for training and decode probabilities once. Keep the
-[open choices](jrt-v3-design.md#decisions-needed-by-particular-consumers)
-visible. Additional dependencies require approval.
+When delegated, start M08d with CLS-03 in [the representation tests](../tests/representation/).
+Recover all 784 keyed pixels after reordering. Remove the position map
+and require rejection before inference. Follow the agreed [view direction](jrt-v3-design.md#72-views)
+from destination to source. Preserve image keys, labels and splits.
+[Indexed attributes](datamodel-guide.md#indexed-attributes) check shape.
+The view must establish the correspondence. Keep the
+[independent digit check](#independent-digit-check) separate.
+
+These steps subdivide [M08](jrt-v3/Specifications/JRT-v3-phase-4-implementation-plan.md#m08--image-classification)
+without changing the original fixtures, acceptance cases or prerequisites.
+
+| Step | Observable result and check |
+|---|---|
+| M08a · Class identity | [CLS-01–02](#m08a-verification-on-2026-12-29). Permute logits with labels. Preserve reported probabilities, winners and scores. |
+| M08b · Comparison tolerance | [Verified](#m08b-verification-on-2026-12-29) defaults, inheritance, effective values and explicit zero independently of precision. |
+| M08c · Indexed attributes | [Verified](#m08c-verification-on-2026-12-29) shared dimensions, omitted axes, scalar and length-one values, cardinality and undeclared names. |
+| M08d · Views | Restore shuffled positions and reject a missing map before inference (CLS-03). Keep the independent tutorial check separate. |
+| M08e · Operations | [Apply a supplied function](jrt-v3-design.md#operations-and-their-applications) to aligned inputs. Exercise keyed retrieval, repeated argument sources and exclusion of ineligible evidence. |
+| M08f · Preparation | Bind digit keys, class coverage and integer targets. Preserve occurrence order, masks, NumPy blocks, direct QR and housing replay. |
+| M08g · Classifier | Resolve [scientific choices](jrt-v3-design.md#decisions-needed-by-particular-consumers) first. Check the CNN transition uses original logits, including the masked tail. |
+| M08h · Public workflow | Run the real declaration (RUN-03). Export and reload both class orders, predict by image key, decode once and independently recompute scores. |
+
+Additional dependencies require approval.
 The [stratified allocation check](#deferred-declaration-checks) remains due
 in M10. The digit consumer is independent of the numbered work.
 
@@ -459,7 +479,7 @@ for the difference between layer and dependency depth.
 | Need | What remains open |
 |---|---|
 | Read a dataset from a location | A caller currently supplies open sources. File adapters, packed array mappings, YAML round trips and provenance need separate checks. |
-| Read one image and its label | Table cells are scalar. `Grid.shape` gives the number of sample points along each axis. Image–label alignment and variable clip lengths remain open. |
+| Read one image and its label | A [table](guides/datamodel.md#one-image-per-item) can hold both. Independent source alignment, pixel correspondence and variable clip lengths remain open. |
 | Extend spatial coverage | The package handles uniform point samples and open polylines. General meshes, tensor bases and interpolation need a concrete consumer. |
 | Interpret units or time | Unit strings and temporal attributes describe the source. Automatic conversion, calendar arithmetic and study-specific eligibility require separate decisions. |
 | Transform observations | Selection, arithmetic, reduction, complex values, reversible reshape and reconstruction remain planned. Test identity, units and ordering with each operation. |
@@ -513,6 +533,87 @@ its own evidence. None is an extra prerequisite for M00.
 | Layer 5 research | The researcher owns project-specific evidence. The [external reproduction](jrt-v3-design.md#87-external-reproduction) has its own scope outside the 64 cases. |
 
 ## 5. Testing, by kind
+
+### M08c verification on 2026-12-29
+
+**Tier 1 · `15dad7b` plus uncommitted M08a–c work.** The first
+[attribute test](../tests/datamodel/test_attribute.py) failed on the
+unknown `axes` keyword. Omission and `axes=()` now give scalar shape
+`()`. The same reading on a one-component axis requires shape `(1,)`.
+Both declarations kept two entries in a two-item table. A different
+name of the same length failed before binding. A second failure exposed
+one shared preview for tables with different lengths. [Inspection](../tests/datamodel/test_inspection.py)
+now shows both declarations and each attribute's axis order.
+
+The [access tests](../tests/datamodel/test_access.py) checked keyed
+row and column reads, projection, ragged arrays, typed labels and
+non-finite values in borrowed NumPy storage. In a square control, both
+layouts passed the same structural check while component `(0, 1)`
+changed from 2 to 3. [M08d](#next-behaviour) still needs CLS-03.
+
+The [transcript](evidence/2026-12-29-m08c/transcript.txt) records the
+enumeration, fault checks and verification settings. CPU layers passed
+366, 4, 38, 36 and 158 tests. CPU and CUDA each passed 602 tests,
+as did the fresh clone with the changes applied and its offline CPU wheel.
+The separate real-data suite passed 14. All 15
+[CFG-02 variants](evidence/2026-12-29-m08c/configuration-variants.csv)
+passed. This work adds no acceptance case. The [ledger](evidence/2026-12-29-m08c/acceptance-ledger.csv)
+retains 33 passes and 31 unrun with the original revision IDs.
+
+### M08b verification on 2026-12-29
+
+**Tier 1 · `15dad7b` plus uncommitted M08a and M08b work.** The
+[two-accuracy check](../tests/experiment/test_classification.py) first
+failed with `CONFIG_SHAPE` at `/tol`. With only the schema change,
+accuracy still resolved to zero. The [resolver](../src/jrt/experiment/resolution.py)
+now uses the declared experiment value for components that opt in.
+For probabilities 4/15 and 3/15, the second class earned 0.5 at
+`tol=0.1` and zero with an explicit `tol=0`. The default winner and log
+loss stayed fixed. [Nested checks](../tests/experiment/test_validation.py)
+also caught a parent seeing the child's old default. A finite integer
+outside float range exposed an overflow in the comparison. Both defects
+were corrected and retested.
+
+The [QR control](../tests/integration/test_housing.py) saved both
+declarations and effective values and produced identical fits, keyed
+prices and metrics. The [transcript](evidence/2026-12-29-m08b/transcript.txt)
+records 2,560 score checks, five deliberate faults and regression runs.
+CPU layers passed 348, 4, 38, 36 and 158 tests. CPU and CUDA each passed
+584 tests, as did the fresh clone with the changes overlaid and its
+offline CPU wheel. The separate real-data suite passed 14. All 15
+[CFG-02 mutations](evidence/2026-12-29-m08b/configuration-variants.csv)
+passed. This work adds no acceptance case. The [ledger](evidence/2026-12-29-m08b/acceptance-ledger.csv)
+retains 33 passes and 31 unrun. CLS-03 and RUN-03 remain open.
+
+### M08a verification on 2026-12-29
+
+**Tier 1 · `15dad7b` plus uncommitted M08a work.** Started with the
+[label permutation](../tests/evaluation/test_classification.py). The
+first run failed importing `accuracy`. The [mapping](../src/jrt/representation/classification.py)
+retains typed catalogue levels and a separate logit order, including
+classes with no training examples. It rejects unordered inputs. The
+[worked example](guides/experiment.md#score-labelled-class-probabilities)
+shows how to inspect coverage and score a tie.
+
+| Case | Observed result |
+|---|---|
+| CLS-01 | [Named probabilities](evidence/2026-12-29-m08a/probabilities.csv) summed to 1. Class 7 had probability 0.5000000000000001, accuracy 1 and negative log likelihood 0.6931471805599452. |
+| CLS-02 | Class 7 moved to column 0. Every named probability, winner and host score stayed fixed. [Validation](../tests/experiment/test_classification.py) rejected nine outputs for ten classes before construction. [JAX cross-entropy and gradient](../tests/ml/test_classification.py) matched the original-logit reference on both backends. |
+
+The [transcript](evidence/2026-12-29-m08a/transcript.txt) records controls,
+faults and limits. All five CPU layers passed (348, 4, 38, 36, 153).
+The controlled CPU and CUDA suites each passed 579 tests, as did a fresh
+clone with the changes overlaid and its offline CPU wheel. The separate
+real-data run passed 14. The [ledger](evidence/2026-12-29-m08a/acceptance-ledger.csv)
+has 33 passes, 31 unrun, zero failed and zero blocked. All 15
+[configuration variants](evidence/2026-12-29-m08a/configuration-variants.csv)
+passed separately.
+
+The four class components are registered. Only the validation controls
+supply `digits`, `grid` and `cnn` metadata. No classifier ran. CLS-03 and
+RUN-03 remain open, including real training, coverage reporting and
+fitted export. [M08b](#m08b-verification-on-2026-12-29) covers experiment-level
+tolerance. Recovery behaviour and the Phase 3 limits are unchanged.
 
 ### Supplementary dataset checks
 

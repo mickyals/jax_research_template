@@ -85,8 +85,8 @@ class BoundTable:
       It retains no row index or validation result. The caller supplies a
       repeatable scan in stable source order for each operation.
     - Keys are tuples, including a single ID or zero-based row index.
-      Each result is a fresh dictionary. A failed lookup leaves no cursor
-      on the binding.
+      Each result is a fresh dictionary. Indexed values borrow the source
+      arrays. A failed lookup leaves no cursor on the binding.
     """
 
     name: str
@@ -122,6 +122,7 @@ class BoundTable:
             if name not in attributes:
                 raise KeyError(name)
         keys = self.description.key_names
+        dimensions = self.description.dimensions
         requested = tuple(dict.fromkeys((*keys, *selected)))
         try:
             for i, record in enumerate(self._scan(requested)):
@@ -131,7 +132,7 @@ class BoundTable:
                     if name not in record:
                         raise ValueError(f"row {i} lacks attribute {name!r}.")
                     try:
-                        attributes[name].check(record[name])
+                        attributes[name].check(record[name], dimensions=dimensions)
                     except ValueError as error:
                         raise ValueError(f"row {i}, attribute {name!r}: {error}") from error
                 key = tuple(record[name] for name in keys) if keys else (i,)

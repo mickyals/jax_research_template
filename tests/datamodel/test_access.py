@@ -24,6 +24,78 @@ READINGS = Table(
 ARCHIVE = Dataset(availability="static", parts={"obs": READINGS})
 
 
+def test_indexed_cells_preserve_keys_counts_and_borrowed_components_across_layouts():
+    pixels = Attribute("quantitative", meaning="Intensity", axes=("row", "column"))
+    table = Table("Frame", {
+        "id": Attribute("categorical", meaning="Frame ID"),
+        "image": pixels,
+        "offset": Attribute("quantitative", meaning="Column offset", axes=("column",)),
+    }, dimensions={"row": 2, "column": 3}, key=("id",), cardinality=2)
+    archive = Dataset("static", {"frames": table})
+    a = {"id": "a", "image": [[1, 2, 3], [4, 5, 6]], "offset": [2, 1, 0]}
+    b = {"id": "b", "image": [[7, 8, 9], [0, 1, 2]], "offset": [0, 1, 2]}
+    for scan in (rows([b, a]), columns({k: [a[k], b[k]] for k in a})):
+        data = archive.bind(frames=scan)
+        data.check()
+        assert data["frames"].at(("a",), names=("image",))["image"] is a["image"]
+        assert data["frames"].at(("b",)) == b
+    with pytest.raises(ValueError, match="expected 2 items, found 1"):
+        archive.bind(frames=rows([a])).check()
+
+
+def test_strided_numpy_cells_retain_storage_and_check_finite_values_by_position():
+    import numpy as np
+
+    image = Attribute("quantitative", meaning="Reading", axes=("column", "row"))
+    table = Table("Frame", {"image": image}, dimensions={"row": 2, "column": 3})
+    source = np.arange(12, dtype=np.float32).reshape(2, 2, 3).transpose(0, 2, 1)
+    data = Dataset("static", {"frames": table}).bind(frames=columns({"image": source}))
+    data.check()
+    cell = data["frames"].at((1,))["image"]
+    assert cell.shape == (3, 2) and cell[1, 0] == 7
+    assert np.shares_memory(cell, source) and cell.dtype == np.float32
+    source[1, 2, 1] = np.inf
+    with pytest.raises(ValueError, match=r"frames.*row 1.*image.*\(2, 1\).*finite"):
+        data.check()
+
+
+def test_indexed_projection_checks_each_branch_and_component_in_declared_order():
+    labels = Attribute("categorical", meaning="Flag", levels=(0, 1), axes=("y", "x"))
+    table = Table("Scan", {"id": Attribute("categorical", meaning="Scan ID"), "flag": labels},
+                  key=("id",), dimensions={"x": 3, "y": 2})
+    archive = Dataset("static", {"scans": table})
+    record = {"id": "a", "flag": [[0, 0, 1], [0, 1, 1]]}
+    data = archive.bind(scans=rows([record]))
+    data.check()
+    for bad, reason in (
+        ([[0, 0], [1, 1], [0, 1]], r"shape \(2, 3\).*\(\)"),
+        ([[0, 0, 1], [0, 1]], r"shape \(2, 3\).*\(1,\)"),
+        ([[0, 0, 1], [0, 1, True]], r"\(1, 2\).*Invalid label True"),
+    ):
+        record["flag"] = bad
+        assert data["scans"].at(("a",), names=("id",)) == {"id": "a"}
+        for read in (data.check, lambda: data["scans"].at(("a",), names=("flag",))):
+            with pytest.raises(ValueError, match=f"scans.*row 0.*flag.*{reason}"):
+                read()
+
+
+def test_component_axes_require_materialised_positions():
+    class Lazy:
+        def __dask_graph__(self):
+            pytest.fail("Read the task graph")
+
+        def __len__(self):
+            pytest.fail("Read the lazy array")
+
+    label = Attribute("categorical", meaning="Symbol", axes=("slot",))
+    table = Table("Message", {"symbol": label}, dimensions={"slot": 2})
+    archive = Dataset("static", {"messages": table})
+    for value in ("ab", {0: "a", 1: "b"}, {"a", "b"}, Lazy(), ["a", Lazy()]):
+        data = archive.bind(messages=rows([{"symbol": value}]))
+        with pytest.raises(ValueError, match="symbol.*(shape|materialised)"):
+            data.check()
+
+
 def test_lookup_is_independent_of_layout_and_order():
     for order in permutations(OBSERVATIONS):
         packed = {name: [row[name] for row in order] for name in READINGS.attributes}

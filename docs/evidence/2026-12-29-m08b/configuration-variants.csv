@@ -1,0 +1,16 @@
+milestone,case_id,variant_id,document,path,value_json,expected_code,status,observed_code,observed_path,evidence_ref
+M02,CFG-02,NEG-01,housing_linear,/typo,2,CONFIG_SHAPE,pass,CONFIG_SHAPE,/typo,transcript.txt
+M02,CFG-02,NEG-02,housing_linear,/precision,"""float16""",CONFIG_SHAPE,pass,CONFIG_SHAPE,/precision,transcript.txt
+M02,CFG-02,NEG-03,housing_linear,/data/batch_size,0,CONFIG_SHAPE,pass,CONFIG_SHAPE,/data/batch_size,transcript.txt
+M02,CFG-02,NEG-04,housing_linear,/algorithm/models,"{""x"": {""_target_"": ""m""}}",CONFIG_SHAPE,pass,CONFIG_SHAPE,/algorithm,transcript.txt
+M02,CFG-02,NEG-05,housing_linear,/algorithm/procedure/optimiser,"{""_target_"": ""adam""}",CONFIG_SHAPE,pass,CONFIG_SHAPE,/algorithm/procedure/optimiser,transcript.txt
+M02,CFG-02,NEG-06,housing_linear,/problem/requests/prediction/key,"[""id"", ""id""]",CONFIG_SHAPE,pass,CONFIG_SHAPE,/problem/requests/prediction/key,transcript.txt
+M02,CFG-02,NEG-07,housing_mlp,/algorithm/procedure/max_steps,2,CONFIG_SHAPE,pass,CONFIG_SHAPE,/algorithm/procedure,transcript.txt
+M02,CFG-02,NEG-08,housing_mlp,/algorithm/procedure/max_epochs,-1,CONFIG_SHAPE,pass,CONFIG_SHAPE,/algorithm/procedure/max_epochs,transcript.txt
+M02,CFG-02,NEG-09,housing_mlp,/algorithm/procedure/module,{},CONFIG_SHAPE,pass,CONFIG_SHAPE,/algorithm/procedure/module/_target_,transcript.txt
+M02,CFG-02,NEG-10,housing_mlp,/algorithm/procedure/checkpoint,"{""mode"": ""min""}",CONFIG_SHAPE,pass,CONFIG_SHAPE,/algorithm/procedure/checkpoint,transcript.txt
+M02,CFG-02,NEG-11,housing_mlp,/algorithm/procedure/checkpoint,"{""mode"": ""max"", ""monitor"": ""test/rmse""}",CONFIG_SHAPE,pass,CONFIG_SHAPE,/algorithm/procedure/checkpoint/monitor,transcript.txt
+M02,CFG-02,NEG-12,housing_mlp,/evaluation/metrics,{},CONFIG_SHAPE,pass,CONFIG_SHAPE,/evaluation/metrics,transcript.txt
+M02,CFG-02,NEG-13,housing_mlp,/algorithm/costs,"{""role"": {""_target_"": ""m""}}",CONFIG_SHAPE,pass,CONFIG_SHAPE,/algorithm,transcript.txt
+M02,CFG-02,NEG-14,digit_generation,/algorithm/procedure/optimiser,"{""_target_"": ""adam""}",CONFIG_SHAPE,pass,CONFIG_SHAPE,/algorithm/procedure,transcript.txt
+M02,CFG-02,NEG-15,point_generation,/evaluation/draws,0,CONFIG_SHAPE,pass,CONFIG_SHAPE,/evaluation/draws,transcript.txt

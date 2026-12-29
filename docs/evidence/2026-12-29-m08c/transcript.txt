@@ -1,0 +1,124 @@
+JRT v3 M08c | 29 December 2026 | Indexed table attributes
+
+Scope and environment
+$ git status --short --branch
+## v3-layer0...origin/v3-layer0 [ahead 1]
+$ git rev-parse HEAD
+15dad7b9c9eac65ece7fba3a87c86a7040affd69
+
+Started with uncommitted M08a and M08b work and local ridge notebook
+outputs. Checks include the uncommitted M08c changes on that base.
+The SHA-256 of notebooks/tutorials/02_ridge_recovery.ipynb before and
+after the checks was
+bbafc7521f393a25171a511af6bc7e85a7273e2a2960555451797c06f44c6e7a.
+
+Conda jrt, Python 3.12.16, NumPy 2.6.0, JAX and jaxlib 0.11.2,
+Flax 0.12.12, Optax 0.2.9, pytest 9.2.0. RTX 4080 Laptop GPU with
+driver 620.85.02. A compiled JAX addition reported cuda:0.
+$ python -m pip check
+No broken requirements found.
+$ python -m pip list --format=freeze | diff -u docs/evidence/2026-12-29-gpu/environment.txt -
+No differences. Both backends used JAX_DEFAULT_MATMUL_PRECISION=highest
+and XLA_PYTHON_CLIENT_PREALLOCATE=false. CPU used JAX_PLATFORMS=cpu
+with XLA_FLAGS unset. The main CPU suite ran on logical CPU 0.
+
+Tier 1 checks, exact comparison, no fitting, draws or seed for M08c
+$ taskset -c 0 python -m pytest tests/datamodel/test_attribute.py -q
+First run, 25 passed and 1 failed. Replacing an existing scalar with
+axes=() gave TypeError, unexpected keyword argument 'axes'. The new
+test now checks both omitted and empty axes and an owned channel axis.
+For x=3 and y=[3], the shapes are () and (1,). Both rows in the fixture
+retain their implicit keys. Interchanging scalar and vector input fails
+at row 0. Replacing channel with band of the same length fails during
+construction and names attribute y and missing dimension channel.
+
+$ taskset -c 0 python -m pytest tests/datamodel tests/representation tests/experiment/test_classification.py -q
+135 passed after implementing the first behaviour. With the expanded
+tests, 150 passed and 1 failed. With two rows per array and band lengths
+1 and 3, the terminal summary showed one shared preview instead of two.
+Grouping now compares dimensions. Terminal, HTML and Markdown show
+lengths and attribute axis order. HTML escapes the test name <band>.
+
+$ taskset -c 0 python -m pytest tests/datamodel tests/representation tests/experiment/test_classification.py tests/test_documentation.py -q
+166 passed with the final code and tests. A non-contiguous float32
+column with shape (2, 3, 2) returned a (3, 2) cell sharing storage.
+Frame 1, component (1, 0) held 7. Inserting infinity at (1, 2, 1)
+failed the next full check at frames, row 1, image, component (2, 1).
+Projecting only a scalar ID skipped invalid flag arrays. Reading flag
+rejected a short second branch and True at (1, 2) for typed levels
+(0, 1). A lazy stand-in failed before its length or graph was read.
+An isolated catalogue import loaded none of NumPy, JAX, Dask or Flax.
+
+Independent small-domain enumeration
+For row, col and band use every assignment of lengths in {1, 2, 3}.
+Reverse dimension declaration order. For each of the 27 assignments
+take all ordered subsets of the three axes, including the scalar.
+Derive expected shapes by indexing the original lengths with the
+permutation. Use consecutive integers reshaped to (2, *expected).
+Key the two frames by 2 and 3. In both row orders, scan Python lists
+as records and NumPy arrays as columns. Check the declared shape,
+count, key order and exact shape and values retrieved under both keys.
+All 1,728 scans passed. Replace each referenced dimension in turn with
+an unrelated name of the same length. All 891 failed before binding.
+For each expected shape append a singleton axis. For non-scalars also
+drop the final axis and enlarge each axis separately by one. All 1,728
+malformed cells were rejected at frames, row 1, attribute x.
+
+Limit of this check
+Both [[1, 2], [3, 4]] and its transpose passed the same (2, 2) declaration.
+At (0, 1) the first supplied 2 and the second 3. A shape check cannot
+establish a correspondence with the source. Fixed-size indexed values
+require every component. A real Dask reader was outside this check.
+
+Faults in a disposable source copy
+Seven selected tests passed before injection. Changed one rule at a
+time, checked the failure and restored the copy after each run.
+- Sort the axes. The expected image shape (2, 3) became (3, 2).
+- Substitute a declared length for a missing axis. Replacing channel
+  with band passed unexpectedly.
+- Visit only the first branch. A ragged second branch escaped validation.
+- Skip component validation. Infinity escaped the NumPy check.
+- Count six pixels per frame as items. The two frames counted as 12.
+- Ignore dimension lengths in preview grouping. Two previews became one.
+- Permit an indexed network endpoint. The invalid destination passed.
+
+Verification and handoff
+$ python tests/architecture.py
+15 direct package imports used, 41 permitted. All 12 packages accounted for.
+$ taskset -c 0 python -m pytest --layer 0 --collect-only -q
+366 collected.
+$ taskset -c 0 python -m pytest --layer N -rs
+Layers 0 through 4 passed 366, 4, 38, 36 and 158 respectively.
+$ taskset -c 0 python -m pytest tests/test_documentation.py tests/experiment/test_structure.py -q
+32 passed with the new guide example. Repeated Layer 0, 366 passed.
+$ taskset -c 0 python -m pytest -rs
+602 passed on CPU in 43.32s.
+$ JAX_PLATFORMS=cuda XLA_FLAGS=--xla_gpu_autotune_level=0 python -m pytest -rs
+602 passed on CUDA in 48.46s.
+$ python -m pytest tests/real_data -v -rs
+14 passed separately on CPU in 63.89s.
+
+Cloned the local branch with --no-hardlinks and verified clean 15dad7b.
+Overlaid 46 modified and untracked files from README.md, docs, src and
+tests. Checked identical bytes and retained the tracked notebook.
+Architecture passed. Layer 0 passed 366. The full controlled CPU suite
+passed 602 in 43.05s. Built a new wheel there per CONTRIBUTING.md with
+--no-cache-dir --no-deps --no-build-isolation --no-index. Compared all
+41 Python sources and the schema against the archive. Isolated Python
+loaded jrt from the wheel. With pytest's pythonpath disabled, 602 passed
+on CPU in 42.89s. No final skips or expected failures. The final handoff
+and transcript edits followed these checks. No clean dependency install.
+
+Acceptance
+The reference schema accepted all eight declarations with and without
+tol=0.25. Replayed NEG-01 through NEG-15 independently on fresh copies.
+Both the schema and JRT rejected every edit. configuration-variants.csv
+records the 15 passes with their CONFIG_SHAPE paths. No failures,
+blocked or unrun variants. The first evidence link check treated two
+paths joined by 'and' as a single file name. Checking each reference
+separately resolved them all.
+
+acceptance-ledger.csv retains the M08b ledger byte for byte, including
+all original evidence references and revision IDs. 33 passed, 31 unrun,
+0 failed and 0 blocked. M08c adds no Phase 3 case. Next is M08d, the
+CLS-03 recovery and missing-map test. RUN-03 remains unrun.

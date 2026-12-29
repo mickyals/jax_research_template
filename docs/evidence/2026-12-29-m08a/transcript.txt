@@ -1,0 +1,134 @@
+JRT v3 M08a | 29 December 2026 | Class identity and logit loss
+
+Scope and baseline
+$ git rev-parse HEAD
+15dad7b9c9eac65ece7fba3a87c86a7040affd69
+$ git status --short --branch
+## v3-layer0...origin/v3-layer0 [ahead 1]
+ M notebooks/tutorials/02_ridge_recovery.ipynb
+The working notebook SHA-256 before the changes was
+bbafc7521f393a25171a511af6bc7e85a7273e2a2960555451797c06f44c6e7a.
+New results cover this revision plus the uncommitted M08a implementation,
+tests and documentation. The 31 earlier ledger passes retain the M07
+record's original revision and evidence. The new cases are tier 1
+component checks on the Phase 3 fixtures. No training or selection of a
+digit classifier, source read for digit acceptance, or change to replay.
+
+Environment
+Conda jrt, Linux x86_64 7.0.0-56-generic. Python 3.12.16, NumPy 2.6.0,
+JAX and jaxlib 0.11.2, Flax 0.12.12, Optax 0.2.9, pytest 9.2.0.
+NVIDIA GeForce RTX 4080 Laptop GPU, driver 620.85.02.
+$ python -m pip check
+No broken requirements found.
+$ python -m pip list --format=freeze | diff -u docs/evidence/2026-12-29-gpu/environment.txt -
+No differences. No dependency changes. Common controls for the tests
+were JAX_DEFAULT_MATMUL_PRECISION=highest and XLA_PYTHON_CLIENT_PREALLOCATE=false.
+CPU used JAX_PLATFORMS=cpu and taskset -c 0 for the main suite.
+CUDA used JAX_PLATFORMS=cuda and XLA_FLAGS=--xla_gpu_autotune_level=0.
+The CUDA probe returned CudaDevice(id=0). No persistent settings changed.
+
+Failure and correction
+$ taskset -c 0 python -m pytest tests/evaluation/test_classification.py -q
+First run failed on the missing accuracy import. The first test passed
+after implementing the class mapping and contributions. The ML tests
+then failed on missing cross_entropy_logits. The four experiment tests
+initially failed with unknown selectors. The production declaration went
+from seven missing selectors to three after registration. A manual
+counterexample passed {1: 30., 2: 4.} as logits. The decoder used the
+mapping keys as values. The new ordered-input assertion failed before
+restricting inputs to sequences or one-dimensional arrays.
+$ taskset -c 0 python -m pytest tests/{ml,representation,evaluation,experiment}/test_classification.py -q
+14 passed after correction.
+
+CLS-01 and CLS-02
+Use docs/jrt-v3/Specifications/JRT-v3-phase-3-cases.yaml, fixtures.digits.
+The Phase 2 document digit_probabilities supplies the selector paths.
+No draws, seed override or schedule changes. The logit for 7 is ln(9)
+and nine others are zero. The expected denominator before shifting is 18.
+Use abs(actual - expected) <= atol + rtol * abs(expected). Host float64
+limits are 1e-10 and 1e-9. Float32 limits are 1e-5 and 1e-5. Require
+finite answers and exact winners, keys, counts, policy outcomes and
+diagnostic paths. No acceptance threshold depends on the tie tolerance.
+
+Original labels (0,1,2,3,4,5,6,7,8,9), permuted (7,9,1,4,2,8,6,3,0,5).
+Read probabilities.csv by label. In both orders the host returned
+0.5000000000000001 for 7 and 0.05555555555555555 for each other class.
+Sum 1.0, winners (7,), accuracy 1.0, NLL 0.6931471805599452 nats.
+No difference across orders. The static control used only test registrations
+for digits, grid and cnn, with the real class_index, cross_entropy_logits,
+accuracy and negative_log_likelihood entries. Width 10 validated. Width 9
+gave validate INCOMPATIBLE /algorithm/model, expected 10 and observed 9,
+before any factory could run. Missing levels failed at /data/dataset.
+Without the three test registrations the study still reports REGISTRY_OPTION
+for digits, grid and cnn. Neither width control constructs a real model.
+
+The gradient test uses original float32 logits with class 7 at position 1.
+Evaluate jax.jit(jax.value_and_grad(lambda z: loss(indices, z).sum()))
+where indices contains the encoded truth, loss is cross_entropy_logits()
+and z has shape (1, 10). The reference is ln(2) with derivative -1/2
+for class 7 and 1/18 for every other logit. Repeated this calculation
+in separate CPU and CUDA processes on the two orders in probabilities.csv.
+
+Backend   Position of 7   Loss in nats          Maximum absolute gradient error
+cpu:0                 7   0.6931471824645996   3.312e-9 or less
+cpu:0                 0   0.6931474208831787   1.193e-7 or less
+cuda:0                7   0.6931471824645996   4.140e-10 or less
+cuda:0                0   0.6931471824645996   1.193e-7 or less
+
+All within limits. Float32 training arithmetic can differ with column
+order. Exact host winners and scores are separate checks. Invalid integer
+indices -1 and C gave NaN for C in (1, 2, 10) on both backends. Training
+integration must exclude padding before arithmetic and reject invalid
+eligible indices. Host logits [1000, -1000] preserved NLL 2000 for the
+second label despite probability underflow.
+
+Complementary controls
+Enumerated all 81 vectors in {-1, 0, 1}^4, all 24 permutations of the
+catalogue ("rare", 0, True, 2.5) and four truth labels in memory. All
+7776 comparisons passed. Checked inverse mapping, both orders of the
+named distributions, exact winners, fractional and first-declared
+accuracy, and NLL against log(sum(exp(z))) - z_true within 1e-12.
+
+In a disposable copy changed one behaviour at a time. The initial copy
+lacked both specification YAML files so two failures were inconclusive.
+After supplying the fixtures the unmodified copy passed all 14 targeted
+tests. A diagnostic script expected the text AssertionError where pytest
+printed an assert expression. Rechecked the affected failures directly.
+Each of these six faults failed at the intended assertion.
+- Pair reordered logits with catalogue order. Winner 0 instead of 7.
+- Use column order for ties. Blue preceded red.
+- Replace <= by < at the tolerance boundary. Lost class a.
+- Apply softmax before the loss. Observed 1.912593 instead of ln(2).
+- Omit the width check. Preparation reached BINDING at /data/dataset
+  instead of validation failing at /algorithm/model.
+- Count only observed classes. The absent rare class disappeared.
+
+Regression and packaging
+$ python tests/architecture.py
+15 used, 41 permitted direct package imports. All 12 packages accounted for.
+$ for layer in 0 1 2 3 4; do taskset -c 0 python -m pytest --layer "$layer" -rs; done
+348, 4, 38, 36 and 153 passed during development. The ordered-input
+correction and guide changes were subsequently checked in the full suites.
+$ taskset -c 0 python -m pytest tests/test_documentation.py tests/experiment/test_structure.py -q
+32 passed. Independently reapplied all 15 configuration mutations, each
+to a fresh copy, and recorded observed paths in configuration-variants.csv.
+$ taskset -c 0 python -m pytest -rs
+579 passed in 47.12s on CPU.
+$ JAX_PLATFORMS=cuda XLA_FLAGS=--xla_gpu_autotune_level=0 python -m pytest -rs
+579 passed in 48.08s on CUDA.
+$ python -m pytest tests/real_data -v -rs
+14 passed in 66.70s separately on CPU. No new acceptance cases from data/.
+
+Cloned v3-layer0 locally with --no-hardlinks at the clean base 15dad7b.
+Overlaid only the current library, tests and guides/project documents,
+leaving the tracked ridge notebook in the clone. No commit was made.
+The architecture check passed, Layer 0 passed 348 and the controlled CPU
+suite passed 579 in 42.17s. Followed CONTRIBUTING.md for the offline
+wheel with --no-deps --no-build-isolation --no-index. Compared 41 Python
+files and the packaged schema byte for byte. Verified the wheel import
+under python -I with pytest's pythonpath disabled. 579 passed in 48.71s.
+No skipped or expected failures in the full, wheel or supplementary runs.
+
+Next
+M08b covers experiment-level tolerance, inheritance and explicit overrides.
+CLS-03 and RUN-03 remain unrun. CNN and intensity choices remain open.
