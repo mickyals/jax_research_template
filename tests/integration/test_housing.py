@@ -509,3 +509,259 @@ def test_replacement_cannot_inherit_an_incompatible_linear_export():
     with pytest.raises(StudyError, match="/algorithm/model"):
         study.prepare(source=source)
     assert not built and next(source)["house_id"] == "H0001"
+
+
+def penalised(study, strength=2 / 3):
+    algorithm = study.to_config()["algorithm"]
+    algorithm["cost"]["penalties"] = [{"_target_": "ridge", "strength": strength}]
+    return study.replace(algorithm=algorithm)
+
+
+def test_lin_03_qr_appends_n_lambda_on_slopes_only():
+    run = penalised(line()).run(source=points())
+    assert run.fitted.coefficients == pytest.approx((4, 1), abs=1e-10, rel=0)
+    assert run.predictions["prediction"].values == pytest.approx((8,), abs=1e-10, rel=0)
+    assert run.train_mse == pytest.approx(2 / 3, abs=1e-10, rel=0)
+    assert run.train_objective == pytest.approx(4 / 3, abs=1e-10, rel=0)
+
+
+def iterative(study, *, size=3, module="supervised", optimiser="sgd", empty="error",
+              epochs=None, steps=1000, shuffle=False):
+    settings = study.to_config()
+    data, algorithm = settings["data"], settings["algorithm"]
+    data["batch_size"] = size
+    if shuffle:
+        data["sampler"] = {"_target_": "shuffle"}
+    procedure = {
+        "_target_": "trainer",
+        "module": {"_target_": module, "on_empty": empty},
+        "optimiser": {"_target_": optimiser, "learning_rate": 0.1},
+    }
+    if module == "gradient":
+        procedure["estimator"] = {"_target_": "empirical_mean"}
+    if epochs is None:
+        procedure["max_steps"] = steps
+    else:
+        procedure["max_epochs"] = epochs
+    algorithm["procedure"] = procedure
+    return study.replace(algorithm=algorithm, data=data)
+
+
+@pytest.mark.parametrize("ridge", [False, True])
+def test_lin_02_03_same_objective_on_qr_and_full_batch_sgd(ridge):
+    study = penalised(line()) if ridge else line()
+    trainer = iterative(study)
+    prepared = trainer.prepare(source=points())
+    assert prepared.state_summary()["training"]["coefficients"] == (0., 0.)
+    assert prepared.describe().precision == "float64"
+    run = prepared.run()
+    qr = study.replace(data=trainer.to_config()["data"]).run(source=points())
+    assert run.description.snapshot == qr.description.snapshot
+    assert run.description.partitions == qr.description.partitions
+    assert run.description.means == (0.,) and run.description.scales == (1.,)
+    assert run.fitted.coefficients == pytest.approx(qr.fitted.coefficients, abs=1e-4, rel=0)
+    assert run.train_objective == pytest.approx(4/3 if ridge else 0., abs=1e-4, rel=0)
+    prediction = run.fitted.predict([{"house_id": "D", "x": 4}])["prediction"]
+    assert prediction.values == pytest.approx((8 if ridge else 11,), abs=1e-4, rel=0)
+    assert prediction.values == pytest.approx(qr.predictions["prediction"].values, abs=1e-4, rel=0)
+    progress = run.history[-1].progress
+    assert progress.steps == 1000 and progress.updates == {"default": 1000}
+    assert progress.consumed == 3000 and progress.skipped == 0
+    first = next(e.result for e in run.history if e.name == "step")
+    assert first.statistics["mse"] == pytest.approx(83 / 3)
+    assert first.statistics["count"] == 3
+
+
+@pytest.mark.parametrize("train", [False, True])
+@pytest.mark.parametrize("ridge", [False, True])
+def test_lin_04_only_evaluation_uses_d_reference(train, ridge):
+    study = penalised(line()) if ridge else line()
+    if train:
+        study = iterative(study)
+    rows = points()
+    a = study.run(source=rows)
+    next(row for row in rows if row["house_id"] == "D")["price"] = 1100
+    b = study.run(source=rows)
+    assert a.fitted == b.fitted and a.predictions == b.predictions
+    assert a.train_mse == b.train_mse and a.train_objective == b.train_objective
+    assert a.description.input_digest == b.description.input_digest
+    assert a.description.reference_digest != b.description.reference_digest
+    assert a.history[-1].progress.steps == b.history[-1].progress.steps == (1000 if train else 0)
+    assert [e for e in a.history if e.name != "evaluated"] == [
+        e for e in b.history if e.name != "evaluated"]
+    assert a.metrics["test/mae"].value == pytest.approx(3 if ridge else 0, abs=1e-4)
+    assert b.metrics["test/mae"].value == pytest.approx(1092 if ridge else 1089, abs=1e-4)
+
+
+def test_life_01_inspection_does_not_draw_or_share_training_state():
+    import random
+
+    study = iterative(line(), epochs=2, size=2, shuffle=True, optimiser="adam")
+    a, b = (study.prepare(source=points()) for _ in range(2))
+    for _ in range(2):
+        a.describe()
+        a.state_summary()
+    expected = ["C", "A", "B"]
+    random.Random("jrt/train/42/0").shuffle(expected)
+    first = next(a._batches(0))
+    control = next(b._batches(0))
+    assert first.keys == control.keys == tuple(expected[:2])
+    assert first.valid == control.valid == (True, True)
+    before = b.state_summary()
+    assert a.state_summary() == before
+    assert a._step(first).draws == {"training_items": 2}
+    assert a.state_summary() != before and b.state_summary() == before
+    assert a.state_summary()["training"]["optimiser"] != before["training"]["optimiser"]
+    a.close()
+    run = b.run()
+    expected = [2, 1, 2, 1]
+    assert [e.result.consumed for e in run.history if e.name == "step"] == expected
+    assert [e.result.statistics["count"] for e in run.history if e.name == "step"] == expected
+    assert run.history[-1].progress.epochs == 2
+    assert run.history[-1].progress.draws == {"training_items": 6}
+    assert run.fitted == study.run(source=points()).fitted
+
+
+@pytest.mark.parametrize("skip, all_empty", [(False, True), (True, True), (True, False)])
+def test_life_04_empty_groups_and_epoch_progress(monkeypatch, skip, all_empty):
+    from dataclasses import replace
+
+    from jrt.run import ExecutionError
+
+    study = iterative(line(), size=2, steps=1, optimiser="adam", empty="skip" if skip else "error")
+    prepared = study.prepare(source=points())
+    module = prepared._module
+    before = module.state_summary()
+    original = prepared._batches
+
+    def masked(epoch):
+        for i, batch in enumerate(original(epoch)):
+            yield replace(batch, valid=(False, False)) if all_empty or i == 0 else batch
+
+    monkeypatch.setattr(prepared, "_batches", masked)
+    if all_empty:
+        with pytest.raises(ExecutionError) as caught:
+            prepared.run()
+        record = caught.value.record
+        assert record.issue.code == "STEP_FAILED"
+        assert record.issue.path == ("/epoch" if skip else "/step")
+        assert module.state_summary() == before
+        assert record.progress.steps == 0 and not record.progress.updates
+        assert record.progress.consumed == (3 if skip else 0)
+        assert record.progress.skipped == (2 if skip else 0)
+        events = record.events
+    else:
+        events = prepared.run().history
+        assert events[-1].progress.steps == 1 and events[-1].progress.skipped == 1
+        assert events[-1].progress.consumed == 3 and module.state_summary()["updates"] == 1
+        assert events[-1].progress.updates == {"default": 1}
+    if skip:
+        skipped = next(e for e in events if e.name == "skipped")
+        assert skipped.result.reason == "No eligible training observations."
+        assert not skipped.progress.updates and skipped.progress.steps == 0
+        assert skipped.progress.consumed == 2
+    assert prepared.state_summary()["state"] == "closed"
+
+
+def test_explicit_scalar_gradient_matches_supervised_preset():
+    preset = iterative(line(), steps=3).run(source=points())
+    explicit = iterative(line(), module="gradient", steps=3)
+    run = explicit.run(source=points())
+    assert run.fitted == preset.fitted and run.history == preset.history
+    algorithm = explicit.to_config()["algorithm"]
+    del algorithm["procedure"]["estimator"]
+    error, = explicit.replace(algorithm=algorithm).validate().errors
+    assert error.code == "INCOMPATIBLE" and error.path == "/algorithm/procedure/estimator"
+
+
+def test_phase_2_trainer_substitution_with_adam_and_reload(tmp_path):
+    from jrt.experiment import Fitted
+
+    study = housing()
+    algorithm = study.to_config()["algorithm"]
+    algorithm["procedure"] = {
+        "_target_": "trainer", "module": {"_target_": "supervised"},
+        "optimiser": {"_target_": "adam", "learning_rate": .001}, "max_epochs": 100,
+    }
+    rows = records()
+    run = study.replace(algorithm=algorithm).run(source=rows)
+    assert run.history[-1].progress.epochs == 100
+    assert run.history[-1].progress.updates == {"default": 800}
+    assert run.description.partitions == membership()
+    loaded = Fitted.load(run.fitted.save(tmp_path / "adam.json"))
+    inputs = [row for row in rows if row["house_id"] in run.keys]
+    assert run.regenerate(inputs, fitted=loaded) == run.predictions
+
+
+@pytest.mark.parametrize("field, value, suffix", [
+    ("module", {"_target_": "supervised", "on_empty": "ignore"}, "module/on_empty"),
+    ("optimiser", {"_target_": "sgd", "learning_rate": -1}, "optimiser/learning_rate"),
+    ("optimiser", {"_target_": "sgd", "learning_rate": True}, "optimiser/learning_rate"),
+    ("optimiser", {"_target_": "sgd", "learning_rate": .1, "momentum": .9},
+     "optimiser/momentum"),
+])
+def test_invalid_update_configuration_precedes_construction(field, value, suffix):
+    study = iterative(line())
+    algorithm = study.to_config()["algorithm"]
+    algorithm["procedure"][field] = value
+    issues = study.replace(algorithm=algorithm).validate().errors
+    assert any(e.path == "/algorithm/procedure/" + suffix and e.code == "REGISTRY_OPTION"
+               for e in issues)
+
+
+def test_reject_ambiguous_penalty_coordinates_and_negative_ridge():
+    error, = penalised(housing()).validate().errors
+    assert error.code == "INCOMPATIBLE" and error.path == "/algorithm/cost/penalties"
+    for value in (-.1, False):
+        error, = penalised(line(), value).validate().errors
+        assert error.code == "REGISTRY_OPTION"
+        assert error.path == "/algorithm/cost/penalties/0/strength"
+
+
+def test_invalid_tail_cannot_credit_a_padded_item_as_an_observation(monkeypatch):
+    from dataclasses import replace
+
+    from jrt.run import ExecutionError
+
+    prepared = iterative(line(), steps=1, size=4).prepare(source=points())
+    module = prepared._module
+    before = module.state_summary()
+    batch = next(prepared._batches(0))
+    bad = replace(batch, valid=(True,) * 4)
+    monkeypatch.setattr(prepared, "_batches", lambda epoch: iter([bad]))
+    with pytest.raises(ExecutionError) as caught:
+        prepared.run()
+    assert caught.value.issue.code == "STEP_FAILED" and caught.value.issue.path == "/step"
+    assert before == module.state_summary()
+    assert caught.value.record.progress.steps == 0
+
+
+def test_static_and_qr_routes_do_not_import_the_training_stack():
+    import subprocess
+    import sys
+
+    import jrt
+
+    process = subprocess.run([sys.executable, "-I", "-B", "-c", """
+import sys, runpy
+sys.path.insert(0, sys.argv[1])
+class Reject:
+    def find_spec(self, name, *args):
+        if name.split(".")[0] in {"jax", "jaxlib", "flax", "optax"}:
+            raise ModuleNotFoundError(name)
+sys.meta_path.insert(0, Reject())
+t = runpy.run_path(sys.argv[2])
+from jrt.experiment import StudyError
+assert t["line"]().run(source=t["points"]()).status == "completed"
+trainer = t["iterative"](t["line"]())
+assert trainer.validate().ok
+source = iter(t["points"]())
+try:
+    trainer.prepare(source=source)
+except StudyError as exc:
+    assert exc.issue.code == "BINDING" and exc.issue.path == "/algorithm/procedure"
+    assert next(source)["house_id"] == "B"
+else:
+    raise AssertionError("Unexpected training backend")
+""", str(Path(jrt.__file__).parents[1]), __file__], capture_output=True, text=True, timeout=30)
+    assert process.returncode == 0, process.stderr

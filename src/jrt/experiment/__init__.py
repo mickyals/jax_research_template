@@ -126,7 +126,7 @@ class Experiment:
         return report
 
     def prepare(self, *, source=None):
-        """Validate again and bind fresh state for one direct execution.
+        """Validate again and bind fresh state for one direct or iterative execution.
 
         Parameters
         ----------

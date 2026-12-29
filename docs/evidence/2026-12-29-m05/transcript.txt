@@ -1,0 +1,277 @@
+JRT v3 M05 | 29 December 2026 | Tier 1 CPU verification
+$ git rev-parse HEAD
+3c4923adf32f20e2933f6273718c9da4a7af50d5
+$ git status --short --branch --untracked-files=all
+## v3-layer0...origin/v3-layer0 [ahead 3]
+?? tests/ml/test_training.py
+
+Started with the completed M04 candidate at ccd18c7. Wrote the failing
+M05 all-masked test first, then committed only the verified M04 candidate as
+3c4923a on request. All 29 M04 digests matched. The new test stayed out
+of that commit. No M05 commit or push.
+$ python -m pytest --ignore=tests/ml -q -rs
+492 passed in 14.74s
+
+Environment and compatibility
+Existing Conda jrt, Linux x86_64, Python 3.12.16, pytest 9.2.0.
+CPU and a separate NVIDIA CUDA 13 training option approved. The local
+machine exposes Intel Iris Xe graphics. No local NVIDIA device was available.
+$ python -m pip install --only-binary=:all: numpy==2.6.0 jax==0.12.2 jaxlib==0.12.2 flax==0.12.12 optax==0.2.9
+$ python -m pip check
+No broken requirements found.
+$ python -Werror -c "from flax import nnx"
+ImportError: cannot import name '_registry' from 'jax._src.tree_util'
+Checked 0.11.2 in a temporary import directory before changing both pins.
+$ python -m pip install --only-binary=:all: numpy==2.6.0 jax==0.11.2 jaxlib==0.11.2 flax==0.12.12 optax==0.2.9
+$ python -m pip check
+No broken requirements found.
+Verified one compiled NNX gradient and Adam transition before integration.
+The pip list comparison showed all 17 prior distributions unchanged and 60
+additional distributions. environment.txt records pip freeze --exclude-editable
+for the final CPU setup. It omits the local project and bootstrap packages.
+The numerical extra remains sufficient for direct QR. The isolated import
+check blocked JAX, jaxlib, Flax and Optax while fitting by QR. Trainer
+preparation then reported BINDING at /algorithm/procedure without taking a row.
+
+Initial test
+$ python -m pytest tests/ml -q
+ImportError: cannot import name 'TrainerModule' from 'jrt.ml'
+1 failed. Populated Adam buffers must survive a failed empty-group update.
+Separate early tests failed on the missing ridge selector and missing
+masked_scores. The final layered tests reran all five initial failures.
+
+Numerical and lifecycle observations
+The checks below exercise tests/integration/test_housing.py, tests/ml/test_training.py,
+tests/evaluation/test_prices.py and tests/data/test_housing.py. The full-batch
+line uses the unchanged Phase 3 points, 42 as the study seed and fixed C,A,B
+training order. QR and SGD share the exact same three-row design including
+the intercept. The 1,000 SGD updates start at zero, rate 0.1, no momentum.
+settings.json records the four baseline effective declarations. The second
+fit in each pair changes only D's reference. See convergence.csv for every
+value. Compare each analytic target with <=1e-10 absolute for QR and <=1e-4
+absolute for SGD. All discrete values, stop counters, paired training histories
+and predictions were compared exactly for the held-out change.
+JAX 0.11.2 jaxlib 0.11.2 Flax 0.12.12 Optax 0.2.9 NumPy 2.6.0
+Devices [CpuDevice(id=0)] x64 at entry False
+qr lambda 0 D reference 11 b,w,D,objective [3.0000000000000004, 1.9999999999999993, 10.999999999999998, 3.2869204384208822e-31] max error 1.7763568394002505e-15
+qr lambda 0 D reference 1100 b,w,D,objective [3.0000000000000004, 1.9999999999999993, 10.999999999999998, 3.2869204384208822e-31] max error 1.7763568394002505e-15
+sgd lambda 0 D reference 11 b,w,D,objective [2.999999999999996, 2.000000000000003, 11.000000000000009, 6.639579285610182e-30] max error 8.881784197001252e-15
+sgd lambda 0 D reference 1100 b,w,D,objective [2.999999999999996, 2.000000000000003, 11.000000000000009, 6.639579285610182e-30] max error 8.881784197001252e-15
+qr lambda 0.6666666666666666 D reference 11 b,w,D,objective [4.0, 0.9999999999999994, 7.999999999999998, 1.333333333333333] max error 1.7763568394002505e-15
+qr lambda 0.6666666666666666 D reference 1100 b,w,D,objective [4.0, 0.9999999999999994, 7.999999999999998, 1.333333333333333] max error 1.7763568394002505e-15
+sgd lambda 0.6666666666666666 D reference 11 b,w,D,objective [3.999999999999998, 1.000000000000001, 8.000000000000002, 1.3333333333333333] max error 2.220446049250313e-15
+sgd lambda 0.6666666666666666 D reference 1100 b,w,D,objective [3.999999999999998, 1.000000000000001, 8.000000000000002, 1.3333333333333333] max error 2.220446049250313e-15
+KEY-04 1000.0 2 1.0 1.4142135623730951 [2.0, 4.0]
+KEY-04 -1e+30 2 1.0 1.4142135623730951 [2.0, 4.0]
+KEY-04 nan 2 1.0 1.4142135623730951 [2.0, 4.0]
+KEY-04 inf 2 1.0 1.4142135623730951 [2.0, 4.0]
+LIFE-01
+training epochs [[(('B', 'A'), (True, True)), (('C',), (True, False))], [(('B', 'C'), (True, True)), (('A',), (True, False))]]
+after single update {'coefficients': (0.099999999875, 0.09999999980000002), 'updates': 1, 'optimiser': (1, [-0.7999999999999998, -0.4999999999999999], [0.06400000000000006, 0.025000000000000022]), 'precision': 'float64'} untouched {'coefficients': (0.0, 0.0), 'updates': 0, 'optimiser': (0, [0.0, 0.0], [0.0, 0.0]), 'precision': 'float64'}
+LIFE-04
+STEP_FAILED /step cause No eligible training observations.
+skip False all empty True sequence [('started', 0, 0, 0, {}, None), ('failed', 0, 0, 0, {}, None)]
+STEP_FAILED /epoch cause Epoch exhausted without a completed step.
+skip True all empty True sequence [('started', 0, 0, 0, {}, None), ('skipped', 0, 1, 2, {}, 'No eligible training observations.'), ('skipped', 0, 2, 3, {}, 'No eligible training observations.'), ('epoch', 0, 2, 3, {}, None), ('failed', 0, 2, 3, {}, None)]
+skip True all empty False sequence [('started', 0, 0, 0, {}, None), ('skipped', 0, 1, 2, {}, 'No eligible training observations.'), ('step', 1, 1, 3, {'default': 1}, None), ('evaluated', 1, 1, 3, {'default': 1}, None), ('exported', 1, 1, 3, {'default': 1}, None), ('completed', 1, 1, 3, {'default': 1}, None)]
+x64 at exit False
+
+KEY-04 used design rows [1,1], [1,2] and [padding,padding], responses
+0,-2,-padding, validity true,true,false and zero initial coefficients.
+Expected count 2, MAE 1, RMSE sqrt(2), derivative [2,4]. Values at invalid
+positions are removed before evaluating the model. Nonfinite active data
+and numerical overflow failed separately without committing new buffers.
+
+LIFE-01 used the line, Adam at 0.1, two epochs, batch size two, shuffle,
+seed 42 and independent preparations. Compared the first two IDs with a
+separate seeded draw. LIFE-04 used the same line with fixed order, a
+one-step budget and an adapter-supplied all-false mask on the first or both
+batches. Test-only control masks do not change the housing declaration.
+Skipped records were counted without updating the optimiser. The default
+failed on the first attempted update. The last real example in a padded
+tail counted once. In a separate run the actual Phase 2 trainer substitution
+used Adam at 0.001 for 100 epochs and completed 800 updates on the synthetic
+housing data, followed by an exact inference reload. This checks execution
+without an assumption about the predictive quality of that schedule.
+
+Independent comparison
+48 masked steps checked, seed 597, width 4, 9 rows. With and without intercept. Strength 0 or 2/3.
+Maximum absolute gradient difference versus independent NumPy expression 8.881784197001252e-16
+Objectives and coefficients agreed at atol 1e-10 and rtol 1e-9.
+For each configuration, reset theta to zero and draw 12 standard normal
+designs and response vectors with NumPy default_rng. Use a leading column
+of ones when fitting an intercept. Keep draws from a uniform vector above
+0.35. Set the other rows to NaN and their responses to infinity for the
+compiled path. The independent reference removed them completely.
+Compute 2 X.T @ (X theta - y) / n + 2 lambda P theta, with P zero only
+on an enabled intercept. Compare the pre-step objective, gradient and
+post-step coefficients at rate 0.1. Seed and generator order are fixed.
+
+Negative controls
+In each temporary source copy, inject a single defect and run the named test
+with PYTHONPATH set to the copy, pytest -o pythonpath= and expected exit 1.
+QR penalty misses n detected by integration/test_housing.py::test_lin_03_qr_appends_n_lambda_on_slopes_only | E       assert (3.5000000000...9999999999993) == approx((4 ± 1... 1 ± 1.0e-10))
+intercept penalised detected by ml/test_training.py::test_ridge_gradient_is_once_on_slopes_only_and_applies_to_each_slope | E       assert [4.0, 8.0, 12.0] == approx([0.0 ±....0 ± 1.2e-05])
+divide by padded count detected by ml/test_training.py::test_key_04_no_padding_in_loss_gradient_or_transition[1000.0] | E       AssertionError: assert (dtype('float64') == <class 'numpy.float64'> and [1.3333333333...6666666666665] == [2.0, 4.0]
+accept nonfinite update detected by ml/test_training.py::test_invalid_transition_preserves_live_adam_moments_and_parameter_values | E       Failed: DID NOT RAISE ValueError
+advance optimiser on skip detected by integration/test_housing.py::test_life_04_empty_groups_and_epoch_progress[True-True] | E           AssertionError: assert {'coefficient...n': 'float64'} == {'coefficient...n': 'float64'}
+count padded records detected by integration/test_housing.py::test_life_01_inspection_does_not_draw_or_share_training_state | E       assert [2, 2, 2, 2] == [2, 1, 2, 1]
+
+M02 cross-checks
+Each controlled document was compared with the recorded resolution map.
+Replaced a single selector at a time. Reapplied each mutation independently.
+Only housing_linear passed static validation with the current production slots.
+The untyped split and per_batch entries below belong to test registries.
+The real housing split rejects a negative validation fraction at its field.
+historical digests verified against 3cf4337 17
+guarded validation 8 122 paths and selectors match. Alias edits Counter({'adam': 8, 'trainer': 7, 'linear': 1, 'least_squares': 1, 'gelu': 1})
+side effect guards {} Counter({'builds': 0, 'opens': 0, 'draws': 0, 'loggers': 0}) RNG unchanged True
+NEG-01 CONFIG_SHAPE /typo Unknown field.
+NEG-02 CONFIG_SHAPE /precision Failed schema rule enum.
+NEG-03 CONFIG_SHAPE /data/batch_size Failed schema rule minimum.
+NEG-04 CONFIG_SHAPE /algorithm Failed schema rule oneOf.
+NEG-05 CONFIG_SHAPE /algorithm/procedure/optimiser Unknown field.
+NEG-06 CONFIG_SHAPE /problem/requests/prediction/key Failed schema rule uniqueItems.
+NEG-07 CONFIG_SHAPE /algorithm/procedure Failed schema rule oneOf.
+NEG-08 CONFIG_SHAPE /algorithm/procedure/max_epochs Failed schema rule minimum.
+NEG-09 CONFIG_SHAPE /algorithm/procedure/module/_target_ Missing required field '_target_'.
+NEG-10 CONFIG_SHAPE /algorithm/procedure/checkpoint Failed schema rule dependentRequired.
+NEG-11 CONFIG_SHAPE /algorithm/procedure/checkpoint/monitor Failed schema rule pattern.
+NEG-12 CONFIG_SHAPE /evaluation/metrics Failed schema rule minProperties.
+NEG-13 CONFIG_SHAPE /algorithm Failed schema rule oneOf.
+NEG-14 CONFIG_SHAPE /algorithm/procedure Failed schema rule oneOf.
+NEG-15 CONFIG_SHAPE /evaluation/draws Failed schema rule minimum.
+all structural variants 15 canonical and aliased paths match
+individual selector substitutions
+{'housing_linear': 12, 'housing_mlp': 15, 'digit_probabilities': 14, 'station_forecast': 14, 'forward_heat': 17, 'inverse_heat': 20, 'digit_generation': 14, 'point_generation': 16} 122 single-path diagnoses, including 3 explicit substitutions for inferred selectors
+independent error controls
+Adam shape True ok False [('REGISTRY_OPTION', '/algorithm/procedure/optimiser/learning_rae'), ('REGISTRY_OPTION', '/algorithm/procedure/optimiser/learning_rate')]
+nonlinear QR shape True ok False [('INCOMPATIBLE', '/algorithm/model')]
+missing answer shape True ok False [('INCOMPATIBLE', '/evaluation/metrics/rmse/answer')]
+wrong cost shape True ok False [('INCOMPATIBLE', '/algorithm/cost')]
+other coverage controls
+evaluation sampler shape True ok False [('REGISTRY_OPTION', '/evaluation/sampler/_target_')]
+null per_batch, untyped test registration shape True ok True []
+negative validation fraction, untyped test registration shape True ok True []
+synthetic CAD-only metric paired with K shape True ok False [('INCOMPATIBLE', '/evaluation/metrics/rmse/answer')]
+effects Counter({'builds': 0, 'opens': 0, 'draws': 0, 'loggers': 0})
+
+Source checks
+$ python tests/architecture.py
+Layer  Depth  Module
+    -      0  jrt
+    0      0  jrt.utils.hashing
+    0      0  jrt.datamodel.attribute
+    0      0  jrt.datamodel._display
+    2      0  jrt.evaluation
+    1      0  jrt.representation
+    0      0  jrt.utils.registry
+    0      0  jrt.utils.schema
+    0      0  jrt.utils.issues
+    0      0  jrt.maths
+    0      0  jrt.maths.linalg
+    2      0  jrt.ml._nnx
+    0      0  jrt.utils
+    0      1  jrt.datamodel.spatial
+    0      1  jrt.datamodel.table
+    1      1  jrt.problem
+    4      1  jrt.experiment.config
+    3      1  jrt.run.records
+    2      1  jrt.ml.training
+    0      2  jrt.datamodel.network
+    4      2  jrt.experiment.compatibility
+    4      2  jrt.experiment.resolution
+    3      2  jrt.run.trainer
+    2      2  jrt.ml
+    0      3  jrt.datamodel.access
+    4      3  jrt.experiment.validation
+    3      3  jrt.run.execution
+    0      4  jrt.datamodel.dataset
+    3      4  jrt.run
+    0      5  jrt.datamodel
+    2      6  jrt.data
+    4      7  jrt.experiment.components
+    4      7  jrt.experiment.fitted
+    4      8  jrt.experiment.preparation
+    4      9  jrt.experiment
+Direct package imports within JRT: 12 used, 41 permitted
+External projects may import all 12 library packages
+$ python -m pytest --layer N --collect-only -q
+$ python -m pytest --layer N -q -rs
+$ python -m pytest --collect-only -q
+$ python -m pytest -rs
+Layer order 0,1,2,3,4. Compared the disjoint node ID sets with the M04 suite.
+348 passed in 2.43s
+1 passed in 0.04s
+28 passed in 6.09s
+33 passed in 0.66s
+115 passed in 45.04s
+============================= 525 passed in 37.67s =============================
+Layer sets disjoint and complete [348, 1, 28, 33, 115, 525] preserved 492
+
+Fresh local clone with the M05 changes applied
+$ git clone --no-hardlinks --quiet . <scratch>/clone
+$ git -C <scratch>/clone rev-parse HEAD
+3c4923adf32f20e2933f6273718c9da4a7af50d5
+Applied the tracked implementation, packaging, documentation and test diff.
+Copied the new modules and tests. All 18 candidate files matched the working
+copy by digest. Wrote build-map.md and the evidence after testing. Same jrt
+environment with PYTHONPATH pointing to the clone's src for the source runs.
+$ python tests/architecture.py
+Direct package imports within JRT: 12 used, 41 permitted
+$ python -m pytest --layer N -q -rs
+$ python -m pytest -q -rs
+$ python -m pip wheel --no-index --no-cache-dir --no-deps --no-build-isolation -w <scratch> .
+Unset PYTHONPATH. Used the wheel procedure in CONTRIBUTING.md with python -I -B
+and pytest -p no:cacheprovider -o pythonpath= -q -rs. Checked Python bytes,
+Phase 2 schema, pins in METADATA and every loaded jrt module path.
+348 passed in 3.03s
+1 passed in 0.06s
+28 passed in 6.63s
+33 passed in 0.79s
+115 passed in 44.67s
+525 passed in 38.29s
+  Created wheel for jrt: filename=jrt-3.0.0.dev0-py3-none-any.whl size=81103 sha256=75174d0369eecac8e17b8b7be441fb94259c28c634bae8e36d3779152ca2e73f
+/tmp/jrt-m05-XDBO6AlH/jrt-3.0.0.dev0-py3-none-any.whl/jrt/__init__.py
+35 files, schema, pin match
+525 passed in 30.86s
+35 modules from wheel
+
+GPU dependency resolution only
+$ python -m pip install --dry-run --only-binary=:all: '<wheel>[training,cuda13]'
+Wheel training + cuda13 dry run 17 additional packages {'jax-cuda13-plugin': '0.11.2', 'jax-cuda13-pjrt': '0.11.2', 'nvidia-cudnn-cu13': '9.29.0.40', 'nvidia-cublas': '13.11.0.59', 'nvidia-cuda-cupti': '13.5.76', 'nvidia-cuda-nvcc': '13.5.79.post1', 'nvidia-cuda-nvrtc': '13.5.79', 'nvidia-cuda-runtime': '13.5.76', 'nvidia-cufft': '12.5.0.65', 'nvidia-cusolver': '12.4.2.4', 'nvidia-cusparse': '12.9.8.2', 'nvidia-nccl-cu13': '2.32.7', 'nvidia-nvjitlink': '13.5.79', 'nvidia-nvshmem-cu13': '3.9.1', 'nvidia-cuda-cccl': '13.3.5.0.6', 'nvidia-cuda-crt': '13.5.79', 'nvidia-nvvm': '13.5.79'}
+The wheel dry run agreed with jax[cuda13]==0.11.2 on this Python and platform.
+No CUDA packages installed here. No GPU execution or parity claim.
+The source and wheel checks used installed dependencies, not a cold install.
+
+20 of 64 acceptance cases passed. Zero failed, zero blocked and 44 unrun.
+All 15 CFG-02 mutations passed independently. CPU check only. Finite
+in-memory sources, scalar linear fits and fixed budgets. No checkpoint,
+monitored selection, unbounded progress rule, distributed reader or new
+scientific inference. Next on delegation is M06 tied ownership and recovery.
+
+$ sha256sum <candidate files and results>
+d1509ed53b7f538a237156dcd21fff5540e509eaaf5c899ee063ed56b7b00034  CONTRIBUTING.md
+e34210d8749428d4c7d03bed9fb9d1473ae932e64eae7802ecf6d00e57c613c4  README.md
+5a8219761cf1ebb8fc5a776a1376d685def490bf1491aca2ff4e1de781a67b42  docs/guides/experiment.md
+6092269e92b68f3e6962cccf7a655dec0491baedde3a340a68a91e319b9e46a4  docs/jrt-v3-design.md
+dc91dbfac638e12dd24887873410a55936c91ca829a022eb440603a1634039cf  pyproject.toml
+76d0bfa7660ad7c7ec99d0bc9b8d333ec86945a2b7fd70a8eda9afe774bf7a99  src/jrt/data/__init__.py
+026b873e57bd37f5ffb517433ec46d67feb54e760e3e2fe6471ec9daa8ec56e7  src/jrt/evaluation/__init__.py
+64f57b308c6ee0ce4c9f1a80f83c6487552443cff41fc197b82f1089bb4f2482  src/jrt/experiment/__init__.py
+33cf39ae87dea69c08203fb090696ebc18c8250d6e0dff1219d31eb496c4f406  src/jrt/experiment/compatibility.py
+77024d20d88ad27de9ca6e946296c674561eb3eb4937f19f6af9964c2fb18bf3  src/jrt/experiment/components.py
+891cbf24c855b8ceda3653e10f69270593c9e4c0fd94f1f879b3e172232e54e4  src/jrt/experiment/preparation.py
+be44a4509afa74f7b68765bb05c1c9b183c4e3aa8d1170ce6a089d6816acccda  src/jrt/ml/__init__.py
+d69786e4407696f808de5a3bcd25b5fb88d3caa486ba56238e2786697371155c  src/jrt/ml/_nnx.py
+98e69f10843012af6a308e00ab4b24e58245fe93c8b3a7ce32f04a3525627e1e  src/jrt/ml/training.py
+206a69b6b2abe1fa00895788a087f72f38200f23e739dfc70c21277762a60901  tests/data/test_housing.py
+f45508075f20c209f141bd0bd439f10d6359db9111c9c1cd801a640e0a1f52c2  tests/evaluation/test_prices.py
+9f847dbb41588e3cb0a182f3ee8a02188e2a318b8b99495ce69f1d1831ba4972  tests/integration/test_housing.py
+d6b1a1c326884d7895916b49d44e217e8c829323846618cfe0b9cde946737055  tests/ml/test_training.py
+2dc6110e42f8902ed1c960c225415963a50a7aa9fa50e223a4221d4d05824705  docs/build-map.md
+15414efd1182fd54f101de9baf1dc02a0fbe6608288c8cc6b27321c5292a893c  docs/evidence/2026-12-29-m05/acceptance-ledger.csv
+3e3ef190ee3bad690bb81b0d6a26d1b668aef8c48f9dbebd5f9094fc313e8686  docs/evidence/2026-12-29-m05/configuration-variants.csv
+5fac2873a094aaea9aff6cef6dd99f9e20adf4adce55a2079940a9a7999f1bfa  docs/evidence/2026-12-29-m05/convergence.csv
+af40249002fc2e202f782c9e05349098af12fd274019259d1c4c4021b26dbef0  docs/evidence/2026-12-29-m05/environment.txt
+d45f8fd42711680eb71311a083eea218f303c499fbb0a239e661e8acf01a92b3  docs/evidence/2026-12-29-m05/settings.json

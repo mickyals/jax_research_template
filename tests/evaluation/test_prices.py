@@ -33,3 +33,15 @@ def test_units_validity_and_nonfinite_answer_are_checked():
                     replace(answer, values=(1., 2., float("nan")))]:
         with pytest.raises(ValueError):
             score([invalid], dict.fromkeys("abc", 0.))
+
+
+@pytest.mark.parametrize("padding", [1000., -1e30, float("nan"), float("inf")])
+def test_key_04_padding_has_no_error_or_population_weight(padding):
+    from jrt.evaluation import masked_scores
+
+    scores = masked_scores([0., 2., padding], [0., 0., padding],
+                           [True, True, False], {"mae": mae(), "rmse": rmse()})
+    assert scores["mae"].value == 1
+    assert scores["rmse"].value == sqrt(2)
+    for score in scores.values():
+        assert score.count == 2 and score.excluded == 1

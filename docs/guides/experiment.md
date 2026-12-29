@@ -154,7 +154,7 @@ successful reports in the same Python process, `first.same_components(second)`
 also checks live registration identity. Revalidate after replacing a
 component. Preparation validates again and uses those exact entries.
 Default slots are filled only when absent. A custom registry replaces a
-whole slot. The direct adapter accepts a partition factory returning a
+whole slot. The housing adapter accepts a partition factory returning a
 callable of keys and seed. A changed predictor needs a matching export
 adapter. An incompatible replacement fails before opening observations.
 
@@ -256,3 +256,64 @@ retained answers the references alone suffice. Previously recorded metrics
 survive the loss of either source. The saved inference artifact contains
 coordinates and coefficients. A persistent run record and checkpoint
 continuation remain later work.
+
+
+## Train the linear model
+
+Install the [training extra](../../README.md#install-from-this-checkout).
+Keep the housing data, training statistics and test population fixed.
+Change the procedure to train the same linear mean by full-batch SGD.
+Use a single batch of 512 training houses for each step. The QR solve
+also accepts that batch size.
+
+```pycon
+>>> plan = study.to_config()
+>>> plan["data"]["batch_size"] = 512
+>>> same_data = study.replace(data=plan["data"])
+>>> algorithm = plan["algorithm"]
+>>> algorithm["procedure"] = {
+...     "_target_": "trainer", "module": {"_target_": "supervised"},
+...     "optimiser": {"_target_": "sgd", "learning_rate": 0.1},
+...     "max_steps": 100,
+... }
+>>> iterative = same_data.replace(algorithm=algorithm)
+>>> job = iterative.prepare(source=houses)
+>>> job.state_summary()["training"]["coefficients"]
+(0.0, 0.0, 0.0, 0.0)
+>>> trained = job.run()
+>>> trained.description.partitions == info.partitions
+True
+>>> progress = trained.history[-1].progress
+>>> progress.steps, progress.updates["default"], progress.consumed
+(100, 100, 51200)
+>>> trained.keys == run.keys and trained.train_mse == trained.train_objective
+True
+
+```
+
+The example checks execution and coverage. For a numerical equivalence
+test see the [three-point fixture](../../tests/integration/test_housing.py).
+There the procedure takes 1,000 SGD steps from zero, with no momentum and
+a learning rate of 0.1. To reproduce its ridge comparison, add
+`penalties: [{_target_: ridge, strength: 0.6666666666666666}]` beside
+`loss` under `algorithm.cost` on the **unscaled** design. This penalises
+the squared slopes only. Compare `train_objective` with the penalised
+target and `train_mse` with the unpenalised data error.
+
+- Use `max_epochs` or `max_steps`. Only exhausted epochs and completed
+  updates count. A step budget stops immediately, even on the last item.
+- The `supervised` module defaults to an empirical mean estimator. The
+  `gradient` module needs an explicit `estimator: {_target_: empirical_mean}`
+  beside `module`. Choose `sgd` or `adam` with a positive learning rate.
+- By default each epoch follows partition order. Set `data.sampler` to
+  `{_target_: shuffle}` for a seeded permutation within each epoch. The
+  final short batch retains its keys and masks out padded positions.
+- The default fails an empty training group. To allow a skip declare
+  `module: {_target_: supervised, on_empty: skip}`. A skip records the
+  reason and real items consumed. It leaves the optimiser untouched.
+  An entirely skipped finite epoch fails. The housing reader supplies
+  padding masks. Tests inject an entirely invalid group at the batch
+  boundary to exercise that policy.
+
+The exported predictor uses the same logical inputs and JSON inference
+format as the QR fit. Training state and continuation are separate work.

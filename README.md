@@ -17,7 +17,9 @@ choose functions or classes by name, fingerprint settings and files,
 The [host runner](docs/guides/run.md) executes prepared Python callables.
 The [housing walkthrough](docs/guides/experiment.md#fit-a-housing-study)
 fits a linear price model, evaluates held-out houses by ID and reloads the
-selected fit for prediction. The JAX training pipeline remains planned.
+selected fit for prediction. [Compare the same model with iterative
+training](docs/guides/experiment.md#train-the-linear-model) using JAX,
+Flax NNX and Optax.
 
 | What you want to do | Where to work |
 |---|---|
@@ -45,6 +47,19 @@ python -m pip install -e .
 For direct QR fits, install the optional numerical extra with
 `python -m pip install -e ".[numerical]"`. It supplies NumPy. Dataset
 inspection and static study validation work with the base installation.
+
+For linear training, choose the extra for your machine. The training extra
+includes NumPy. The CUDA 13 option targets a separate NVIDIA system with
+a [compatible driver](https://docs.jax.dev/en/latest/installation.html).
+
+| Machine | Installation from this checkout |
+|---|---|
+| CPU | `python -m pip install -e ".[training]"` |
+| NVIDIA CUDA 13 | `python -m pip install -e ".[training,cuda13]"` |
+
+On the NVIDIA machine, check `python -c "import jax; print(jax.devices('gpu'))"`
+before interpreting GPU results. The [recorded checks](docs/build-map.md#current-handoff)
+ran on CPU.
 
 ## Describe a table and read an item
 
@@ -129,10 +144,10 @@ False
 
 ## Run the tests
 
-Install the test and numerical extras once. Run Layer 0 for the foundations in `utils`, `maths` and `datamodel`.
+Install the test and training extras once. Run Layer 0 for the foundations in `utils`, `maths` and `datamodel`.
 
 ```bash
-python -m pip install -e ".[test,numerical]"
+python -m pip install -e ".[test,training]"
 python -m pytest --layer 0 -rs
 ```
 

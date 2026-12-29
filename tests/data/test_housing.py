@@ -46,3 +46,23 @@ def test_ragged_csv_cannot_shift_or_drop_a_coordinate(tmp_path):
     source.write_text("house_id,x,price\nA,1,2,3\n")
     with pytest.raises(ValueError, match="header"):
         Housing(str(source)).read(None, None, ("x",), "price", {})
+
+
+def test_partition_order_and_independent_seeded_draws_keep_epoch_tails_separate():
+    import random
+
+    from jrt.data import shuffle, training_batches
+
+    index = {key: {"house_id": key} for key in "ABC"}
+    keys = tuple(index)
+    schedule = []
+    for epoch in range(2):
+        batches = list(training_batches(index, keys, 2, seed=42, epoch=epoch))
+        assert [batch.keys for batch in batches] == [("A", "B"), ("C",)]
+        assert [batch.valid for batch in batches] == [(True, True), (True, False)]
+        expected = list(keys)
+        random.Random(f"jrt/train/42/{epoch}").shuffle(expected)
+        drawn = list(training_batches(index, keys, 2, seed=42, epoch=epoch, order=shuffle()))
+        assert [k for b in drawn for k in b.keys] == expected
+        schedule.extend(k for b in drawn for k in b.keys)
+    assert schedule != list(keys) * 2

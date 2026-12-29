@@ -5,9 +5,9 @@ let a researcher answer that question by inspecting the observations, eligible
 evidence, requested answers and evaluation, then testing the change.
 
 **Reformulated 28 December 2026.** This is the agreed direction for the JAX
-Research Template. The checkout now supports a [direct housing
-fit](guides/experiment.md#fit-a-housing-study) from declaration through the
-[host](guides/run.md) to a reloaded predictor. See the
+Research Template. The checkout supports both [direct QR](guides/experiment.md#fit-a-housing-study)
+and [iterative linear fitting](guides/experiment.md#train-the-linear-model)
+through the [host](guides/run.md) to a reloaded predictor. See the
 [current handoff](build-map.md#current-handoff) for acceptance evidence.
 
 - **Starting a study** — [Workflow](#the-research-workflow) · [What counts as an answer](#the-population-to-account-for) · [Configuration](#10-registry-and-configs)
@@ -546,6 +546,14 @@ partition and preprocessing for the preparation. Restore saved transforms
 without refitting. A direct solver can consume an in-memory design without
 workers. Check it against the same eligible, ordered stream of unshuffled rows.
 
+**29 December 2026 · Finite training.** Use the in-memory key index for
+the first iterative consumer. Traverse the partition in order unless the
+study selects `data.sampler: {_target_: shuffle}`. That reader permutes the
+training keys once using a private generator seeded with
+`jrt/train/{seed}/{epoch}`. Explicit epoch numbers make inspection
+independent of draws. Pad within an epoch, keeping the physical item count
+and validity separate. [Check both orders and tails](../tests/data/test_housing.py).
+
 For iterative reading, keep Grain as the planned pipeline backend. The host
 requests **one traversal for an explicit epoch**. The reader owns the ordering,
 sampling, tail policy, padding and prefetch within it. Repeating three items
@@ -743,6 +751,24 @@ Inspect model statistics, stochastic layers and training streams before and
 after evaluation. An observational validation may consume its own randomness.
 It must leave the next training transition and subsequent scheduled selection
 unchanged. Use separately identified streams when these draws affect control.
+
+**29 December 2026 · Linear updates.** The [supervised
+module](../src/jrt/ml/training.py) defaults to a paired mean squared
+error. The general gradient module requires a declared scalar estimator.
+For both paths, remove invalid operands before matrix multiplication and
+differentiation. Empty groups fail unless `on_empty: skip` is declared.
+[The compiled transition](../src/jrt/ml/_nnx.py) computes the next
+parameters and Optax buffers as candidates. Check finiteness before
+publishing either. Each preparation owns its state. The
+[masked transition tests](../tests/ml/test_training.py) use populated
+Adam buffers so an accidental reset is visible. The housing adapter
+converts numerical reports to host events. The host has no backend dependency.
+
+For the unscaled comparison apply one `ridge` penalty to all slopes,
+with `strength` denoting λ in §8.3. Record the objective separately from
+the data MSE. Reject ambiguous standardised penalty coordinates until
+a consumer chooses their interpretation. Both paths export the same
+logical price predictor for evaluation and inference.
 
 ### 8.6 Evaluation
 
@@ -1044,7 +1070,7 @@ govern today's calls. No automatic conversion of old YAML is assumed.
 | `Grid.dims` and draft grid topologies | `Grid.uniform` takes ordered `axes`, origin, signed step, frame and unit. A `Field` associates named arrays with the grid. |
 | `Loaded`, `available_at`, `reference_time` | Use `Dataset.bind()` for data. Record clocks as attributes. Eligibility belongs to the problem and its applied reading. A row offset needs a known relation to elapsed time. |
 | `Loaded → Loaded` operations | Preserve labelled correspondence and provenance. Place reusable numerical work with its dependencies and derived study choices with their consumer. |
-| `ml.evaluation`, monolithic TrainerModule, `run(cfg)` | [`run.execute(job)`](guides/run.md) drives prepared work. The direct adapter assembles `ml` and `evaluation` in `experiment`. Iterative numerical steps remain planned. |
+| `ml.evaluation`, monolithic TrainerModule, `run(cfg)` | [`run.execute(job)`](guides/run.md) drives prepared work. The housing adapter assembles `ml` and `evaluation` in `experiment`. `ml.TrainerModule` owns the numerical transition. |
 
 Legacy formats may contain additional assumptions about timing anchors,
 physical ranges, complex values, unit vocabularies and layout. Preserve
@@ -1056,7 +1082,7 @@ from a file type would each need separate justification.
 
 Keep catalogue use free of optional data and numerical stacks. The
 [project metadata](../pyproject.toml) specifies Python 3.12+, PyYAML,
-jsonschema, a build backend and optional test and numerical extras.
+jsonschema, a build backend and optional test, numerical and training extras.
 
 **29 December 2026 · Numerical backend.** Start with NumPy for full-rank
 float64 QR and check an independent dense least-squares solve. This avoids
@@ -1070,7 +1096,15 @@ boundary for Dask and compare any JAX variant on identical coordinates.
 The current reader indexes the entire selected snapshot in memory.
 A Dask-backed reader, scheduling and memory measurements remain open.
 
-JAX, Flax, Optax, Grain, plotting and storage backends need their own
+**29 December 2026 · Training dependencies.** Pin JAX and jaxlib
+0.11.2, Flax 0.12.12 and Optax 0.2.9 alongside NumPy 2.6.0. A resolver
+accepted JAX 0.12.2 but importing NNX failed. The [training tests](../tests/ml/test_training.py)
+exercise the compatible stack with local float64 contexts. Use the
+separate `cuda13` extra alongside `training` on an NVIDIA machine.
+Keep CUDA libraries off the CPU installation. Verify hardware execution
+separately from dependency resolution.
+
+Grain, plotting and storage backends need their own
 approved dependency choices before use. Preserve the intent to lock
 known-good versions, including transitive dependencies, from a verified
 environment. Review optional imports and worker startup as well as pins.

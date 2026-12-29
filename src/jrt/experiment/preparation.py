@@ -1,15 +1,16 @@
-"""Adapt a freshly resolved housing declaration to one host-owned solve."""
+"""Adapt a freshly resolved housing declaration to a single host execution."""
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from math import isfinite
 from itertools import batched
+from math import isfinite
 from pathlib import Path
 from types import MappingProxyType
 
-from jrt.data import availability, batches, digest, partition, project
+from jrt.data import availability, batches, digest, partition, project, training_batches
 from jrt.evaluation import evaluate, prices
-from jrt.run import DirectJob, FitReport, execute
+from jrt.ml.training import TrainerSpec
+from jrt.run import DirectJob, FitReport, IterativeJob, StepResult, execute
 from jrt.utils.issues import Issue
 
 from .fitted import Fitted, StudyError
@@ -17,7 +18,7 @@ from .validation import Report
 
 
 def _binding(path, message):
-    return StudyError(Issue("prepare", "BINDING", path, message, "usable direct study",
+    return StudyError(Issue("prepare", "BINDING", path, message, "usable housing study",
                             None, "Check the declaration, source and numerical extra."))
 
 
@@ -45,6 +46,7 @@ class Run:
     description: Description
     fitted: Fitted
     train_mse: float
+    train_objective: float
     metrics: Mapping
     predictions: Mapping | None
     retain_predictions: bool
@@ -96,10 +98,10 @@ def prepare(report, doc, source, base_dir):
     if report.errors:
         raise StudyError(report.errors[0])
     for path, entry in report._entries.items():
-        if path != "/data/split" and entry.metadata.get("direct_factory") is not entry.target:
-            raise _binding(path, "Component has no direct housing adapter.")
+        if path != "/data/split" and entry.metadata.get("housing_factory") is not entry.target:
+            raise _binding(path, "Component has no housing adapter.")
     if doc["precision"] != "float64":
-        raise _binding("/precision", "The direct solver requires float64.")
+        raise _binding("/precision", "Linear housing fits require float64.")
     try:
         import numpy as np
     except ImportError as exc:
@@ -111,11 +113,15 @@ def prepare(report, doc, source, base_dir):
         # is safe for display and may contain redactions.
         spec = doc
         for key in path.strip("/").split("/"):
-            spec = spec[key]
+            spec = spec[int(key)] if isinstance(spec, list) else spec[key]
         entry = report._entries[path]
         options = {k: v for k, v in spec.items() if k != "_target_"}
         for name in entry.components:
-            options[name] = build(path + "/" + name)
+            if options[name] is not None:
+                options[name] = build(path + "/" + name)
+        if path == "/algorithm/cost" and options.get("penalties"):
+            options["penalties"] = tuple(build(f"{path}/penalties/{i}")
+                                         for i in range(len(options["penalties"])))
         return entry.target(**options)
 
     data, evaluation = doc["data"], doc["evaluation"]
@@ -125,7 +131,18 @@ def prepare(report, doc, source, base_dir):
     vector = build("/representation/inputs")
     model = build("/algorithm/model")
     cost = build("/algorithm/cost")
-    solver = build("/algorithm/procedure")
+    procedure = build("/algorithm/procedure")
+    order = build("/data/sampler") if "sampler" in data else None
+    module = None
+    if isinstance(procedure, TrainerSpec):
+        try:
+            module = procedure.bind(len(evidence.inputs) + model.intercept, model.intercept,
+                                    cost.strength)
+        except ImportError as exc:
+            raise _binding("/algorithm/procedure", "Install the training extra for Flax NNX.") from exc
+        except ValueError as exc:
+            raise _binding("/precision", str(exc)) from exc
+        precision = module.state_summary()["precision"]
     measure = build("/problem/requests/prediction/measure")
     target = (build("/representation/targets/prediction")
               if doc["representation"].get("targets") else float)
@@ -154,20 +171,23 @@ def prepare(report, doc, source, base_dir):
         raise _binding(path, str(exc)) from exc
     except Exception as exc:
         raise _binding(path, f"Binding failed ({type(exc).__name__}).") from exc
-    return Prepared(description, index, int(data["batch_size"]), model, cost, solver,
-                    measure, target, reducers)
+    return Prepared(description, index, int(data["batch_size"]), model, cost, procedure,
+                    measure, target, reducers, module, order)
 
 
 class Prepared:
     """Own a single execution and release its snapshot on success, failure or close."""
 
-    def __init__(self, description, index, batch_size, model, cost, solver, measure, target, reducers):
+    def __init__(self, description, index, batch_size, model, cost, procedure,
+                 measure, target, reducers, module, order):
         self._description = description
         self._index = index
         self._size = batch_size
         self._model = model
         self._cost = cost
-        self._solver = solver
+        self._procedure = procedure
+        self._module = module
+        self._order = order
         self._measure = measure
         self._target = target
         self._reducers = reducers
@@ -179,38 +199,78 @@ class Prepared:
 
     def state_summary(self):
         """Inspect lifecycle state and partition sizes without taking a batch."""
-        return {"state": self._state,
-                "sizes": {k: len(v) for k, v in self._description.partitions.items()}}
+        summary = {"state": self._state,
+                   "sizes": {k: len(v) for k, v in self._description.partitions.items()}}
+        if self._module is not None:
+            summary["training"] = self._module.state_summary()
+        return summary
 
     def close(self):
         """Release the temporary input snapshot. Repeated calls are harmless."""
         self._index = None
+        self._module = None
         self._state = "closed"
 
     def _rows(self, split):
         return batches(self._index, self._description.partitions[split], self._size)
 
-    def _design(self):
+    def _design(self, rows):
         import numpy as np
 
         d = self._description
-        for rows in self._rows("train"):
-            yield (self._model.design(rows, d.features, d.means, d.scales),
-                   np.array([self._target(row["price"]) for row in rows], dtype=np.float64))
+        return (self._model.design(rows, d.features, d.means, d.scales),
+                np.array([self._target(row["price"]) for row in rows], dtype=np.float64))
 
-    def _solve(self):
+    def _batches(self, epoch):
         d = self._description
-        coefficients = self._solver(self._design())
-        self._fitted = Fitted(d.features, d.means, d.scales, tuple(coefficients.tolist()),
+        return training_batches(self._index, d.partitions["train"], self._size,
+                                seed=d.report.effective["seed"], epoch=epoch, order=self._order)
+
+    def _step(self, batch):
+        import numpy as np
+
+        consumed = len(batch.keys)
+        if (not 0 < consumed <= self._size or len(batch.valid) != self._size
+                or batch.keys != tuple(r["house_id"] for r in batch.records)
+                or any(batch.valid[consumed:])):
+            raise ValueError("Misaligned training keys or padding mask.")
+        x, y = self._design(batch.records)
+        padding = self._size - consumed
+        if padding:
+            x = np.pad(x, ((0, padding), (0, 0)))
+            y = np.pad(y, (0, padding))
+        estimate = self._module.train_step(x, y, np.asarray(batch.valid))
+        draws = {"training_items": consumed} if self._order is not None else {}
+        if estimate is None:
+            return StepResult(consumed, "skipped", reason="No eligible training observations.",
+                              draws=draws)
+        return StepResult(consumed, updates={"default": 1}, draws=draws,
+                          statistics={"mse": estimate.mse, "objective": estimate.objective,
+                                      "count": estimate.count})
+
+    def _select(self, coefficients):
+        d = self._description
+        self._fitted = Fitted(d.features, d.means, d.scales, tuple(coefficients),
                               self._model.intercept)
         pairs = ((p, row["price"]) for rows in self._rows("train")
                  for p, row in zip(self._fitted.predict(rows)["prediction"].values, rows, strict=True))
         self._train_mse = self._cost(pairs, self._measure(len(d.partitions["train"])))
-        if not isfinite(self._train_mse):
-            raise ValueError("Nonfinite training error.")
+        self._objective = self._cost.objective(self._train_mse, coefficients, self._model.intercept)
+        if not isfinite(self._objective):
+            raise ValueError("Nonfinite training objective.")
+
+    def _solve(self):
+        d = self._description
+        blocks = (self._design(rows) for rows in self._rows("train"))
+        augmented = self._cost.augment(blocks, len(d.partitions["train"]),
+                                       len(d.features) + self._model.intercept,
+                                       self._model.intercept)
+        self._select(self._procedure(augmented).tolist())
         return FitReport("solved")
 
     def _evaluate(self, split, retain):
+        if self._module is not None:
+            self._select(self._module.coefficients)
         keys = self._description.partitions[split]
         predictions = (self._fitted.predict(rows)["prediction"] for rows in self._rows(split))
         references = {key: self._index[key]["price"] for key in keys}
@@ -226,13 +286,17 @@ class Prepared:
             raise TypeError("retain_predictions must be a boolean.")
         self._state = "running"
         d = self._description
-        job = DirectJob(
-            split=d.report.effective["evaluation"]["split"], solve=self._solve,
-            evaluate=lambda s: self._evaluate(s, retain_predictions),
-            export=lambda: self._fitted, close=self.close,
-        )
+        common = dict(split=d.report.effective["evaluation"]["split"],
+                      evaluate=lambda s: self._evaluate(s, retain_predictions),
+                      export=lambda: self._fitted, close=self.close)
+        if self._module is None:
+            job = DirectJob(solve=self._solve, **common)
+        else:
+            job = IterativeJob(batches=self._batches, step=self._step,
+                               max_steps=self._procedure.max_steps,
+                               max_epochs=self._procedure.max_epochs, **common)
         record = execute(job)
         answers = MappingProxyType({"prediction": self._answer}) if retain_predictions else None
         reason = None if retain_predictions else "Streamed away by request. " + d.recovery
-        return Run(d, record.fitted, self._train_mse, self._metrics, answers,
+        return Run(d, record.fitted, self._train_mse, self._objective, self._metrics, answers,
                    retain_predictions, reason, record.status, record.events, record.artifacts, self._reducers)

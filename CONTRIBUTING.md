@@ -59,7 +59,7 @@ can stay in the experiment.
 ## Test one layer at a time
 
 From the repository root in an active Python 3.12+ environment, install the
-test and numerical extras with `python -m pip install -e ".[test,numerical]"`. Choose the smallest
+test and training extras with `python -m pip install -e ".[test,training]"`. Choose the smallest
 scope that covers the behaviour you changed.
 
 | Scope | Command |
@@ -71,7 +71,7 @@ scope that covers the behaviour you changed.
 | Documentation examples | `python -m pytest tests/test_documentation.py -q` |
 | Layer 0, including its import checks and examples | `python -m pytest --layer 0 -rs` |
 | Layer 1 evidence declarations | `python -m pytest --layer 1 -rs` |
-| Layer 2 readers, models and evaluation | `python -m pytest --layer 2 -rs` |
+| Layer 2 readers, numerical training and evaluation | `python -m pytest --layer 2 -rs` |
 | Layer 3 host jobs, cleanup and runtime imports | `python -m pytest --layer 3 -rs` |
 | Layer 4 declarations and end-to-end studies | `python -m pytest --layer 4 -rs` |
 | All layers | `python -m pytest -rs` |
@@ -219,7 +219,7 @@ and check the examples against the current interface.
 
 Apply [E14](docs/engineering.md#handing-work-to-another-developer) from a
 clean checkout. Follow the [installation instructions](README.md#install-from-this-checkout),
-include the [test and numerical extras](#test-one-layer-at-a-time) and run these commands
+include the [test and training extras](#test-one-layer-at-a-time) and run these commands
 from the repository root.
 
 ```bash

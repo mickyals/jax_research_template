@@ -2,7 +2,7 @@
 
 ## Current handoff
 
-**29 December 2026 · `v3-layer0` · M00–M04 passed · M05 next**
+**29 December 2026 · `v3-layer0` · M00–M05 passed · M06 next**
 
 A researcher can describe a dataset offline, bind available observations,
 check them and retrieve items by key. The [walkthrough](guides/datamodel.md)
@@ -11,36 +11,39 @@ The [experiment guide](guides/experiment.md) shows how to select a named
 study, inspect its requests and mappings, and check registered components
 before opening observations. The [host runner](guides/run.md) executes
 prepared Python callables and records progress in memory. The [housing example](guides/experiment.md#fit-a-housing-study)
-now prepares a single-use direct job from Python rows or a declared CSV,
-solves by float64 QR, scores by house ID and exports a reloadable predictor.
-The reader holds a finite snapshot in memory. NumPy is an [optional
-dependency](jrt-v3-design.md#dependencies).
+now runs float64 QR and [iterative training](guides/experiment.md#train-the-linear-model)
+from Python rows or a declared CSV. Both paths score by house ID and
+export a reloadable predictor. The in-memory reader preserves masked tails.
+The [optional training stack](jrt-v3-design.md#dependencies) ran on CPU.
+The CUDA 13 extra resolved separately. GPU execution remains unverified.
 
 | Start here | Current state |
 |---|---|
-| [Latest evidence](#m04-verification-on-2026-12-29) | All 445 previous test IDs retained. Layers 0–4 passed 348, 1, 15, 33 and 95 tests. Full suite and offline wheel each passed 492. |
+| [Latest evidence](#m05-verification-on-2026-12-29) | All 492 previous test IDs retained. Layers 0–4 passed 348, 1, 28, 33 and 115 tests. Full suite and offline wheel each passed 525. |
+| [M05](#m05-verification-on-2026-12-29) | LIN-02–04, KEY-04, LIFE-01 and LIFE-04 passed. SGD matched ordinary and ridge QR. Padding, held-out reference changes, preparation isolation, counters and skips verified. |
 | [M04](#m04-verification-on-2026-12-29) | LIN-01, LIFE-02 and RUN-01 passed. Prediction 11 within tolerance. Reload reproduced all 64 keyed test prices exactly. |
 | [M03](#m03-verification-on-2026-12-29) | ARC-02 passed. Direct solve, finite iteration, event order, cleanup and isolated imports verified with ordinary callables. |
 | [M02](#m02-coverage-on-2026-12-29) | Seven review defects corrected. Tests check all 122 selector paths, evaluation sampler rejection and metric unit requirements. The library supplies `observed_samples`. Test registrations cover components due later. |
 | [M01](#m01-verification-on-2026-12-28) | KEY-01–03 passed. Preserved event keys across layouts, separated field validation from node membership and read validity by key. |
 | [M00](#m00-baseline-and-import-rules) | ARC-01 passed. The guard rejects an acyclic `run → ml` import and a separate cycle inside `run`. |
 | [Independent first consumer](#independent-digit-check) | Recover all 784 named pixels, split, source key and label from the existing tutorial. Detect an undeclared transpose. |
-| [Programme](#3-the-order-layer-by-layer) | M05–M15 open. Fourteen of 64 implementation cases passed. The other 50, including seven RUN cases, remain unrun. All 15 CFG-02 mutations passed separately. |
+| [Programme](#3-the-order-layer-by-layer) | M06–M15 open. Twenty of 64 implementation cases passed. The other 44, including seven RUN cases, remain unrun. All 15 CFG-02 mutations passed separately. |
 | [First complete workflows](#first-fit-and-original-m1) | M04 delivers a reloaded QR fit. The original M1 extends through ridge equivalence and a fresh rerun from its record. |
 | [External use](jrt-v3-design.md#87-external-reproduction) | The researcher will reproduce existing results in the Precursors repository. JRT acceptance is independent of that work. |
 
 ### Next behaviour
 
-When delegated, [M05](jrt-v3/Specifications/JRT-v3-phase-4-implementation-plan.md#m05--iterative-equivalence-and-masks)
-starts with an all-false validity mask. In `tests/ml/`, require an invalid
-update to leave parameters and optimiser state unchanged. Extend
-[the integration checks](../tests/integration/test_housing.py) to compare
-ordinary and ridge predictions 11 and 8 on the same unscaled line.
-Keep the [objective and tolerances](#first-fit-and-original-m1) fixed.
-Check fresh state, inspection, padding, skipped batches, counters and a
-held-out reference change. The JAX, NNX and optimiser dependencies need
-approval before installation. The [stratified allocation check](#deferred-declaration-checks)
-remains due in M10. The digit consumer is independent of the numbered work.
+When delegated, [M06](jrt-v3/Specifications/JRT-v3-phase-4-implementation-plan.md#m06--state-and-durable-recovery)
+starts in `tests/recovery/`. Mutate one preparation’s tied weight and verify
+that its decoder sees the change while a separate preparation is unchanged.
+Then check provider identity, conflicting writers, atomic publication and
+restoration in a fresh process, including pending iterator state. Distinguish
+latest from best. Reconstruct the [original M1 comparison](#first-fit-and-original-m1)
+from its record. The JSON predictor from M04–05 contains inference state only.
+Review the [open choices](jrt-v3-design.md#decisions-needed-by-particular-consumers)
+before adding monitored selection. Additional dependencies require approval.
+The [stratified allocation check](#deferred-declaration-checks) remains due
+in M10. The digit consumer is independent of the numbered work.
 
 Keep [architectural decisions](jrt-v3-design.md#what-changed-since-design-v2-2026-12-11)
 and [open choices](jrt-v3-design.md#15-open-questions) in the design. Use the
@@ -363,12 +366,20 @@ for the difference between layer and dependency depth.
 | [Linear fit](../src/jrt/ml/__init__.py) and [price evaluation](../src/jrt/evaluation/__init__.py) | [Check coverage independently](../tests/evaluation/test_prices.py) of both reference and prediction streams. Accumulate sums and counts across batches. |
 | [Preparation](../src/jrt/experiment/preparation.py) and [inference](../src/jrt/experiment/fitted.py) | [Check both sources, one-use jobs and reloaded answers](../tests/integration/test_housing.py). |
 
+### Iterative linear fit across layers
+
+| Consumer | Implemented check |
+|---|---|
+| [Reader](../src/jrt/data/__init__.py) | [Verify partition order and seeded permutations](../tests/data/test_housing.py) with one masked tail per epoch. |
+| [Transition](../src/jrt/ml/training.py) and [NNX backend](../src/jrt/ml/_nnx.py) | [Compare gradients and state](../tests/ml/test_training.py) with padding, invalid input, nonfinite candidates and full masks. |
+| [Adapter](../src/jrt/experiment/preparation.py) | [Run the same comparison](../tests/integration/test_housing.py) through both procedures. Record data error separately from the penalised objective. |
+
 ### Layer 3 host runner
 
 | Boundary | Working check | Later work |
 |---|---|---|
-| [Execution](../src/jrt/run/execution.py) | [Solve once, evaluate, export, close and report failures](../tests/run/test_execution.py) | Exercise the iterative adapter and real masks in M05. |
-| [Trainer](../src/jrt/run/trainer.py) | [Count exhausted epochs, completed steps, updates, draws and skipped consumption separately](../tests/run/test_trainer.py) | Add the numerical step and real skip policy in M05. |
+| [Execution](../src/jrt/run/execution.py) | [Solve once, evaluate, export, close and report failures](../tests/run/test_execution.py) | Exercise interrupted publication and provider failures in M06. |
+| [Trainer](../src/jrt/run/trainer.py) | [Count exhausted epochs, completed steps, updates, draws and skipped consumption separately](../tests/run/test_trainer.py) | Check validation and checkpoint schedules on restored progress in M06. |
 | [Records](../src/jrt/run/records.py) | [Observe read-only progress in memory](guides/run.md#inspect-a-finite-loop) | Check selection, latest state, providers and persistent records in M06. |
 
 ### Work beyond the first consumers
@@ -387,6 +398,53 @@ its own evidence. None is an extra prerequisite for M00.
 | Layer 5 research | The researcher owns project-specific evidence. The [external reproduction](jrt-v3-design.md#87-external-reproduction) has its own scope outside the 64 cases. |
 
 ## 5. Testing, by kind
+
+### M05 verification on 2026-12-29
+
+**Tier 1 · Run `2026-12-29-m05`.** The local M04 commit `3c4923a`
+passed 492 tests. The [transcript](evidence/2026-12-29-m05/transcript.txt)
+records the M05 changes and [CPU environment](evidence/2026-12-29-m05/environment.txt).
+The [effective declarations](evidence/2026-12-29-m05/settings.json) preserve
+the shared unscaled design. Compare all eight runs in the
+[convergence table](evidence/2026-12-29-m05/convergence.csv).
+
+| Case | Expected and observed |
+|---|---|
+| LIN-02 | From zero, 1,000 full-batch SGD updates at 0.1 gave intercept 3, slope 2 and D prediction 11 within 10⁻⁴ absolute. |
+| LIN-03 | At λ = 2/3 the QR and SGD paths both gave intercept 4, slope 1, D prediction 8 and objective 4/3 within the respective 10⁻¹⁰ and 10⁻⁴ absolute limits. |
+| LIN-04 | D’s reference changed from 11 to 1,100. The two ordinary fits gave MAE 1,089 and the two ridge fits gave 1,092. Parameters, transforms, training history, stop counts and predictions stayed fixed. |
+| KEY-04 | Errors 0 and 2 with a masked third position gave count 2, MAE 1, RMSE √2 and gradient (2, 4). Padding with 1,000, a negative extreme, NaN or infinity produced the same result. |
+| LIFE-01 | Two fresh Adam preparations agreed. Inspection preserved the first seeded draw B, A. Only one state changed after an update. Two epochs of three items consumed six real records in four steps. |
+| LIFE-04 | Empty data failed before updating. A skipped pair followed by one valid item gave three consumed records and one update. Two skips consumed three and failed at epoch end without an update. |
+
+**Failures and repairs.** The first test could not import `TrainerModule`.
+JAX 0.12.2 passed dependency resolution but failed the NNX import.
+Pinning JAX and jaxlib 0.11.2 with Flax 0.12.12 and Optax 0.2.9 restored
+the compiled transition. All 17 pre-existing distributions retained their
+versions. CPU tests preserved the caller’s precision setting. CUDA 13
+dependency resolution passed for a separate NVIDIA system. No GPU run
+was attempted on this Intel graphics machine.
+
+**Independent controls.** All 48 NumPy gradient, objective and coefficient
+comparisons agreed with masked SGD. The largest gradient difference was
+8.89 × 10⁻¹⁶. Each of six temporary faults failed its intended test. The
+[Phase 2 trainer substitution](jrt-v3/Specifications/JRT-v3-phase-2-interfaces.md)
+completed 100 Adam epochs and reloaded its answers. This checks the
+workflow without asserting convergence for that schedule.
+
+| Verification | Working tree | Fresh local clone with M05 applied |
+|---|---:|---:|
+| Layers 0 through 4 | 348, 1, 28, 33, 115 | 348, 1, 28, 33, 115 |
+| Full suite | 525 | 525 |
+| Offline wheel | Built in clone | 525 |
+
+All 35 packaged modules matched the source and loaded from the wheel.
+Layer collections were disjoint and complete. No final failures or skips.
+The [case ledger](evidence/2026-12-29-m05/acceptance-ledger.csv) records
+20 passes and 44 unrun cases. All 15 [configuration variants](evidence/2026-12-29-m05/configuration-variants.csv)
+passed separately. The mask controls use a finite reader and inject missing
+groups at its batch boundary. Dask, Grain, unbounded skips, monitored
+selection and matching continuation remain unverified. M06 awaits delegation.
 
 ### M04 verification on 2026-12-29
 

@@ -140,3 +140,30 @@ def partition(index, split, seed, evaluation):
 def batches(index, keys, size):
     """Yield a fresh iterator in membership order, including a short final batch."""
     return batched((index[key] for key in keys), size)
+
+
+@dataclass(frozen=True)
+class TrainingBatch:
+    """Keep real source keys separate from the padded numerical positions."""
+
+    keys: tuple[str, ...]
+    records: tuple[Mapping, ...]
+    valid: tuple[bool, ...]
+
+
+def shuffle():
+    """Return a fresh seeded permutation for each explicitly requested epoch."""
+    def order(keys, seed, epoch):
+        result = list(keys)
+        random.Random(f"jrt/train/{seed}/{epoch}").shuffle(result)
+        return result
+
+    return order
+
+
+def training_batches(index, keys, size, *, seed, epoch, order=None):
+    """Traverse training keys once and mask the final batch within this epoch."""
+    sequence = keys if order is None else order(keys, seed, epoch)
+    for records in batches(index, sequence, size):
+        valid = (True,) * len(records) + (False,) * (size - len(records))
+        yield TrainingBatch(tuple(row["house_id"] for row in records), records, valid)

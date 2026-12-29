@@ -1,0 +1,514 @@
+{
+  "ols_qr": {
+    "effective": {
+      "schema_version": "3.0-draft.2",
+      "name": "housing_linear",
+      "seed": 42,
+      "precision": "float64",
+      "tier": 1,
+      "data": {
+        "dataset": {
+          "_target_": "housing",
+          "path": null
+        },
+        "split": {
+          "_target_": "fixed"
+        },
+        "batch_size": 3
+      },
+      "problem": {
+        "evidence": {
+          "_target_": "paired",
+          "inputs": [
+            "x"
+          ],
+          "reference": "price"
+        },
+        "requests": {
+          "prediction": {
+            "quantity": "price",
+            "key": [
+              "house_id"
+            ],
+            "estimand": "mean",
+            "measure": {
+              "_target_": "uniform_items"
+            },
+            "unit": "CAD"
+          }
+        }
+      },
+      "representation": {
+        "inputs": {
+          "_target_": "vector",
+          "standardize": []
+        },
+        "targets": {
+          "prediction": {
+            "_target_": "identity"
+          }
+        }
+      },
+      "algorithm": {
+        "model": {
+          "_target_": "linear",
+          "intercept": true
+        },
+        "cost": {
+          "_target_": "empirical_risk",
+          "loss": {
+            "_target_": "mse"
+          },
+          "penalties": null
+        },
+        "procedure": {
+          "_target_": "least_squares",
+          "solver": "qr"
+        }
+      },
+      "evaluation": {
+        "split": "test",
+        "metrics": {
+          "rmse": {
+            "answer": "prediction",
+            "metric": {
+              "_target_": "rmse"
+            }
+          },
+          "mae": {
+            "answer": "prediction",
+            "metric": {
+              "_target_": "mae"
+            }
+          }
+        }
+      }
+    },
+    "initial": {
+      "state": "ready",
+      "sizes": {
+        "train": 3,
+        "validation": 0,
+        "test": 1
+      }
+    },
+    "partition": {
+      "train": [
+        "C",
+        "A",
+        "B"
+      ],
+      "validation": [],
+      "test": [
+        "D"
+      ]
+    },
+    "dtype": "float64",
+    "means": [
+      0.0
+    ],
+    "scales": [
+      1.0
+    ],
+    "observations": "89199e7103d235eab6aa4329290dbf13848317fd21795b61e1e754dd07ed016d",
+    "steps": 0,
+    "updates": {}
+  },
+  "ols_sgd": {
+    "effective": {
+      "schema_version": "3.0-draft.2",
+      "name": "housing_linear",
+      "seed": 42,
+      "precision": "float64",
+      "tier": 1,
+      "data": {
+        "dataset": {
+          "_target_": "housing",
+          "path": null
+        },
+        "split": {
+          "_target_": "fixed"
+        },
+        "batch_size": 3
+      },
+      "problem": {
+        "evidence": {
+          "_target_": "paired",
+          "inputs": [
+            "x"
+          ],
+          "reference": "price"
+        },
+        "requests": {
+          "prediction": {
+            "quantity": "price",
+            "key": [
+              "house_id"
+            ],
+            "estimand": "mean",
+            "measure": {
+              "_target_": "uniform_items"
+            },
+            "unit": "CAD"
+          }
+        }
+      },
+      "representation": {
+        "inputs": {
+          "_target_": "vector",
+          "standardize": []
+        },
+        "targets": {
+          "prediction": {
+            "_target_": "identity"
+          }
+        }
+      },
+      "algorithm": {
+        "model": {
+          "_target_": "linear",
+          "intercept": true
+        },
+        "cost": {
+          "_target_": "empirical_risk",
+          "loss": {
+            "_target_": "mse"
+          },
+          "penalties": null
+        },
+        "procedure": {
+          "_target_": "trainer",
+          "module": {
+            "_target_": "supervised",
+            "on_empty": "error"
+          },
+          "optimiser": {
+            "_target_": "sgd",
+            "learning_rate": 0.1
+          },
+          "max_epochs": null,
+          "max_steps": 1000,
+          "estimator": null
+        }
+      },
+      "evaluation": {
+        "split": "test",
+        "metrics": {
+          "rmse": {
+            "answer": "prediction",
+            "metric": {
+              "_target_": "rmse"
+            }
+          },
+          "mae": {
+            "answer": "prediction",
+            "metric": {
+              "_target_": "mae"
+            }
+          }
+        }
+      }
+    },
+    "initial": {
+      "state": "ready",
+      "sizes": {
+        "train": 3,
+        "validation": 0,
+        "test": 1
+      },
+      "training": {
+        "coefficients": [
+          0.0,
+          0.0
+        ],
+        "updates": 0,
+        "optimiser": [],
+        "precision": "float64"
+      }
+    },
+    "partition": {
+      "train": [
+        "C",
+        "A",
+        "B"
+      ],
+      "validation": [],
+      "test": [
+        "D"
+      ]
+    },
+    "dtype": "float64",
+    "means": [
+      0.0
+    ],
+    "scales": [
+      1.0
+    ],
+    "observations": "89199e7103d235eab6aa4329290dbf13848317fd21795b61e1e754dd07ed016d",
+    "steps": 1000,
+    "updates": {
+      "default": 1000
+    }
+  },
+  "ridge_qr": {
+    "effective": {
+      "schema_version": "3.0-draft.2",
+      "name": "housing_linear",
+      "seed": 42,
+      "precision": "float64",
+      "tier": 1,
+      "data": {
+        "dataset": {
+          "_target_": "housing",
+          "path": null
+        },
+        "split": {
+          "_target_": "fixed"
+        },
+        "batch_size": 3
+      },
+      "problem": {
+        "evidence": {
+          "_target_": "paired",
+          "inputs": [
+            "x"
+          ],
+          "reference": "price"
+        },
+        "requests": {
+          "prediction": {
+            "quantity": "price",
+            "key": [
+              "house_id"
+            ],
+            "estimand": "mean",
+            "measure": {
+              "_target_": "uniform_items"
+            },
+            "unit": "CAD"
+          }
+        }
+      },
+      "representation": {
+        "inputs": {
+          "_target_": "vector",
+          "standardize": []
+        },
+        "targets": {
+          "prediction": {
+            "_target_": "identity"
+          }
+        }
+      },
+      "algorithm": {
+        "model": {
+          "_target_": "linear",
+          "intercept": true
+        },
+        "cost": {
+          "_target_": "empirical_risk",
+          "loss": {
+            "_target_": "mse"
+          },
+          "penalties": [
+            {
+              "_target_": "ridge",
+              "strength": 0.6666666666666666
+            }
+          ]
+        },
+        "procedure": {
+          "_target_": "least_squares",
+          "solver": "qr"
+        }
+      },
+      "evaluation": {
+        "split": "test",
+        "metrics": {
+          "rmse": {
+            "answer": "prediction",
+            "metric": {
+              "_target_": "rmse"
+            }
+          },
+          "mae": {
+            "answer": "prediction",
+            "metric": {
+              "_target_": "mae"
+            }
+          }
+        }
+      }
+    },
+    "initial": {
+      "state": "ready",
+      "sizes": {
+        "train": 3,
+        "validation": 0,
+        "test": 1
+      }
+    },
+    "partition": {
+      "train": [
+        "C",
+        "A",
+        "B"
+      ],
+      "validation": [],
+      "test": [
+        "D"
+      ]
+    },
+    "dtype": "float64",
+    "means": [
+      0.0
+    ],
+    "scales": [
+      1.0
+    ],
+    "observations": "89199e7103d235eab6aa4329290dbf13848317fd21795b61e1e754dd07ed016d",
+    "steps": 0,
+    "updates": {}
+  },
+  "ridge_sgd": {
+    "effective": {
+      "schema_version": "3.0-draft.2",
+      "name": "housing_linear",
+      "seed": 42,
+      "precision": "float64",
+      "tier": 1,
+      "data": {
+        "dataset": {
+          "_target_": "housing",
+          "path": null
+        },
+        "split": {
+          "_target_": "fixed"
+        },
+        "batch_size": 3
+      },
+      "problem": {
+        "evidence": {
+          "_target_": "paired",
+          "inputs": [
+            "x"
+          ],
+          "reference": "price"
+        },
+        "requests": {
+          "prediction": {
+            "quantity": "price",
+            "key": [
+              "house_id"
+            ],
+            "estimand": "mean",
+            "measure": {
+              "_target_": "uniform_items"
+            },
+            "unit": "CAD"
+          }
+        }
+      },
+      "representation": {
+        "inputs": {
+          "_target_": "vector",
+          "standardize": []
+        },
+        "targets": {
+          "prediction": {
+            "_target_": "identity"
+          }
+        }
+      },
+      "algorithm": {
+        "model": {
+          "_target_": "linear",
+          "intercept": true
+        },
+        "cost": {
+          "_target_": "empirical_risk",
+          "loss": {
+            "_target_": "mse"
+          },
+          "penalties": [
+            {
+              "_target_": "ridge",
+              "strength": 0.6666666666666666
+            }
+          ]
+        },
+        "procedure": {
+          "_target_": "trainer",
+          "module": {
+            "_target_": "supervised",
+            "on_empty": "error"
+          },
+          "optimiser": {
+            "_target_": "sgd",
+            "learning_rate": 0.1
+          },
+          "max_epochs": null,
+          "max_steps": 1000,
+          "estimator": null
+        }
+      },
+      "evaluation": {
+        "split": "test",
+        "metrics": {
+          "rmse": {
+            "answer": "prediction",
+            "metric": {
+              "_target_": "rmse"
+            }
+          },
+          "mae": {
+            "answer": "prediction",
+            "metric": {
+              "_target_": "mae"
+            }
+          }
+        }
+      }
+    },
+    "initial": {
+      "state": "ready",
+      "sizes": {
+        "train": 3,
+        "validation": 0,
+        "test": 1
+      },
+      "training": {
+        "coefficients": [
+          0.0,
+          0.0
+        ],
+        "updates": 0,
+        "optimiser": [],
+        "precision": "float64"
+      }
+    },
+    "partition": {
+      "train": [
+        "C",
+        "A",
+        "B"
+      ],
+      "validation": [],
+      "test": [
+        "D"
+      ]
+    },
+    "dtype": "float64",
+    "means": [
+      0.0
+    ],
+    "scales": [
+      1.0
+    ],
+    "observations": "89199e7103d235eab6aa4329290dbf13848317fd21795b61e1e754dd07ed016d",
+    "steps": 1000,
+    "updates": {
+      "default": 1000
+    }
+  }
+}

@@ -56,6 +56,38 @@ def prices(keys, values):
                   (True,) * len(values), "CAD")
 
 
+def _scores(totals, metrics, count, excluded, split, unit):
+    if count == 0:
+        raise ValueError("No eligible observations.")
+    return {name: Score(metric.name, metric.finalize(totals[name] / count),
+                        totals[name], count, split, unit, excluded=excluded)
+            for name, metric in metrics.items()}
+
+
+def masked_scores(predictions, references, valid, metrics, *, split="test", unit="CAD"):
+    """Reduce aligned scalar values, excluding padding before subtraction.
+
+    The Boolean mask belongs to the reading. Invalid model answers for
+    eligible keys remain errors during keyed evaluation.
+    """
+    import numpy as np
+
+    errors = []
+    excluded = 0
+    for value, ref, keep in zip(predictions, references, valid, strict=True):
+        if not isinstance(keep, (bool, np.bool_)):
+            raise TypeError("Expected a Boolean validity mask.")
+        if not keep:
+            excluded += 1
+            continue
+        error = float(value) - float(ref)
+        if not isfinite(error):
+            raise ValueError("Nonfinite error.")
+        errors.append(error)
+    totals = {name: fsum(map(metric.contribution, errors)) for name, metric in metrics.items()}
+    return _scores(totals, metrics, len(errors), excluded, split, unit)
+
+
 def evaluate(answers, references, expected, metrics, split, retain):
     """Score answer batches against an independently specified set of keys.
 
@@ -88,10 +120,7 @@ def evaluate(answers, references, expected, metrics, split, retain):
             totals[name] += fsum(map(metric.contribution, errors))
     if seen != required:
         raise ValueError("Incomplete answer coverage.")
-    results = {
-        f"{split}/{name}": Score(metric.name, metric.finalize(totals[name] / len(seen)),
-                                totals[name], len(seen), split, "CAD")
-        for name, metric in metrics.items()
-    }
+    scores = _scores(totals, metrics, len(seen), 0, split, "CAD")
+    results = {f"{split}/{name}": score for name, score in scores.items()}
     prediction = prices(expected, [kept[k] for k in expected]) if retain else None
     return MappingProxyType(results), prediction

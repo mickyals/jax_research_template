@@ -128,8 +128,19 @@ def _housing(doc, reject):
     """Check the concrete price contract before opening a reader."""
     data, problem = doc["data"], doc["problem"]
     evidence = problem["evidence"]
+    procedure = doc["algorithm"]["procedure"]
+    iterative = procedure["_target_"] == "trainer"
+    if iterative and procedure["module"]["_target_"] == "gradient" and not procedure["estimator"]:
+        reject("/algorithm/procedure/estimator", "scalar estimator", None,
+               "Select empirical_mean or use the supervised preset.")
+    if data.get("sampler") and not iterative:
+        reject("/data/sampler", "absent", data["sampler"], "Use a trainer for epoch sampling.")
     inputs = evidence.get("inputs", [])
     standardize = doc["representation"]["inputs"].get("standardize", [])
+    penalties = doc["algorithm"]["cost"].get("penalties")
+    if penalties and (standardize or len(penalties) != 1):
+        reject("/algorithm/cost/penalties", "one ridge penalty on unscaled slopes", penalties,
+               "Use one slope penalty and unscaled inputs for this comparison.")
     if evidence["_target_"] != "paired" or evidence.get("reference") != "price":
         reject("/problem/evidence", "paired inputs and price", evidence,
                "Use the logical price reference in CAD.")
@@ -160,8 +171,8 @@ def _housing(doc, reject):
                    "Match the housing price contract.")
     for parent, item, key in (("/evaluation", doc["evaluation"], "draws"),
                               ("/evaluation", doc["evaluation"], "sampler"),
-                              ("/data", data, "sampler"), ("/problem", problem, "constraints"),
+                              ("/problem", problem, "constraints"),
                               ("", doc, "monitor")):
         if item.get(key):
             reject(parent + "/" + key, "absent", item[key],
-                   "This option is unavailable for direct housing fits.")
+                   "This option is unavailable for housing fits.")
