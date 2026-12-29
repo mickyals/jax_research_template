@@ -1,0 +1,94 @@
+JRT M06 | Negative controls | 29 December 2026
+Run from the root with JAX_PLATFORMS=cpu in Conda jrt.
+$ python -m pytest tests/recovery tests/data/test_housing.py -rs
+
+STATE-02   tests/recovery/test_state.py
+prepare STATE_CONFLICT /parameters/encoder/W
+left selects encoder/W and right selects decoder/W on shared owner encoder/W.
+No update. Equal independent objects accepted both writers. An absent
+selection also failed before update. Mutating a tied encoder was visible
+through the transposed decoder only within that preparation.
+restore RESUME_MISMATCH /manifest/identity/providers/model/state/aliases/decoder~1W
+Changing the graph to two independent objects prevented restoration.
+The job closed without a step. Same graph in a fresh process retained sharing.
+
+LIFE-03   tests/recovery/test_continuation.py
+prepare BINDING /data/bindings/x
+Physical field missing_coordinate unavailable on the first row. Stream closed
+once. No run folder, history or logger started. The prior positive input
+used the x field directly.
+execute STEP_FAILED /step
+The second pair had only one mask position. Misaligned training keys or
+padding mask. The failed folder retained step 1, no fitted reference and the
+prior checkpoint. Close discarded the live state. A fresh process recovered
+the first unread H2,H6 pair and exactly matched all five remaining transitions.
+
+SAVE-03   test_save_03_all_checks_precede_restore_and_batches
+For each trial use the first step of one Adam epoch, size two, seed 42,
+checkpoint interval one. Re-encode each edited boundary with its own valid
+digest except for the deliberately damaged file. The data trial instead
+changed a physical price. Every trial failed at restore with RESUME_MISMATCH.
+No provider.restore, training batch or started event. No child index.
+
+Change                         First rejected path
+one price                      /manifest/identity/settings/data
+optimiser provider version     /manifest/identity/providers/optimiser/version
+new alias decoder/W            /manifest/identity/providers/model/state/aliases/decoder~1W
+offset 4 instead of 2          /manifest/progress
+missing Adam first moment      /snapshots/optimiser
+altered epoch budget           /manifest/progress/max_epochs
+changed effective precision    /manifest/identity/settings/precision
+reversed training membership   /manifest/identity/settings/partitions/train
+payload edited after hashing   /checkpoint
+
+test_save_03_failed_provider_discards_even_partly_restored_preparation
+restore RESUME_MISMATCH /snapshots/iterator
+Injected failure in the last restore, after three Adam updates had been
+restored. No input batch. The new preparation closed and rejected reuse.
+The parent checkpoint bytes remained identical. The child retained only
+its history and manifest. The original exception text was absent.
+
+SAVE-06   test_one_use_input_can_restart_but_cannot_resume
+restore RESUME_MISMATCH /manifest/identity/replayable
+A one-use source allowed selection and export. Reopening with a sequence
+did not turn its checkpoint into an exact resume. Restart from its fitted
+export recorded a parent and fresh training, step 0 to step 3.
+
+Generic publication   test_failed_publication_keeps_both_previous_references
+execute EXECUTION_FAILED /checkpoint
+Injected OSError immediately before replacement of latest.json at epoch 2.
+Both snapshot files existed. The index still contained the original epoch 1
+latest and best references byte for byte. Reopening the index and continuing
+reproduced the clean selected export and best boundary. Only a published
+index identifies the current state. No claim for the GAN in SAVE-02.
+
+Additional controls
+Max mode with validation every two steps resumed at step 3 just before
+exhaustion. Observed the pending epoch once, then validations at 4 and 6.
+No scheduled observation in a two-step budget with interval three gave
+prepare BINDING /algorithm/procedure/checkpoint/monitor and no folder.
+The unsupported policy remains for the owner to resolve.
+
+Independent defects introduced one at a time in temporary source copies
+$ PYTHONPATH=src python -B -m pytest -q <test node> --tb=short
+All six cases failed with the indicated differences. The unmodified suite
+was run separately. The controls used copies before the final repair to
+child publication. No mutation was applied to the shared source tree.
+
+1. Index both variable lookups by array bytes. STATE-02 rejected two
+   independent variables with the same initial values as competing writers.
+2. Accept <= for min selection. SAVE-01 with interval 10 selected epoch 3,
+   expected epoch 2.
+3. Move the restored offset ahead by one batch. The repeated occurrence
+   control fetched C first, expected A,A,C.
+4. Omit the manifest identity comparison. The version trial reached execute,
+   expected a rejection during restore.
+5. Write {} into the published index before its replacement. The interrupted
+   publication test could not recover the latest reference.
+6. Restore Adam count but zero its moments. At the first unread pair H2,H6
+   the gradient still matched, but the new parameters and buffers differed.
+
+Initial mutation attempts exposed a lookup KeyError from changing only one
+identity lookup, a missing fault trigger when the old index was deleted,
+and a count check when all Adam state was reset. The refined mutations
+above isolated value equality, a damaged index and loss of moments.

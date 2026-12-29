@@ -66,3 +66,31 @@ def test_partition_order_and_independent_seeded_draws_keep_epoch_tails_separate(
         assert [k for b in drawn for k in b.keys] == expected
         schedule.extend(k for b in drawn for k in b.keys)
     assert schedule != list(keys) * 2
+
+
+def test_save_06_prefetch_repeated_occurrences_and_tail():
+    from jrt.data.stream import TrainingStream
+
+    fetched = []
+
+    class Source(dict):
+        def __getitem__(self, key):
+            fetched.append(key)
+            return super().__getitem__(key)
+
+    index = Source({k: {"house_id": k} for k in "ABC"})
+    original = TrainingStream(index, "BAAAC", 2, seed=42)
+    iterator = original.batches(0)
+    assert next(iterator).keys == ("B", "A")
+    assert fetched == list("BAAA")
+    state = original.capture()
+    expected = list(iterator)
+    assert state == {"epoch": 0, "offset": 2}
+    fetched.clear()
+    fresh = TrainingStream(index, "BAAAC", 2, seed=42)
+    fresh.restore(state)
+    assert not fetched
+    actual = list(fresh.batches(0))
+    assert fetched == list("AAC") and actual == expected
+    assert [b.keys for b in actual] == [("A", "A"), ("C",)]
+    assert actual[-1].valid == (True, False)

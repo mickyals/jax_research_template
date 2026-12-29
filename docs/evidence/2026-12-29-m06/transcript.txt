@@ -1,0 +1,233 @@
+JRT v3 M06 | 29 December 2026 | State and durable recovery
+
+Starting checkout
+$ git rev-parse HEAD
+8e7df876fc56a7f35fe1f584c7c60592654a753a
+$ git status --short --branch
+## v3-layer0...origin/v3-layer0 [ahead 4]
+Clean before editing. All results below apply to that revision plus the
+uncommitted M06 candidate. The researcher supplied local data during
+the work. No staging, commit, push, installation or dependency change.
+The optional local CSVs were excluded from clean-copy checks.
+
+$ conda activate jrt
+$ export JAX_PLATFORMS=cpu
+$ python --version
+Python 3.12.16
+$ python -m pip check
+No broken requirements found.
+$ python -m pip freeze --exclude-editable
+See environment.txt. Same pins as M05. Linux x86_64, NumPy 2.6.0, JAX
+and jaxlib 0.11.2, Flax 0.12.12, Optax 0.2.9, pytest 9.2.0, setuptools
+84.2.1, [CpuDevice(id=0)]. Local float64 training. The JAX runtime
+settings and code fingerprint are in the checkpoint identity. No GPU
+run, no new CUDA resolver check and no performance claim.
+
+Baseline
+$ python tests/architecture.py
+35 modules, 12 of 41 allowed library edges.
+$ python -m pytest --collect-only -q
+525 IDs retained for comparison.
+$ python -m pytest -rs
+525 passed in 31.04s
+
+Failure history and review
+$ python -m pytest tests/recovery -q
+First test was test_tied_weight_is_local_to_one_preparation.
+ModuleNotFoundError: No module named 'jrt.ml.state'
+1 failed. After implementing the identity map, the initial isolation,
+writer and gradient checks passed. The tied checkpoint test now runs
+the full transition through the host and restores in a fresh interpreter.
+$ python -m pytest tests/ml tests/integration -q
+53 passed after connecting live coefficients and Optax buffers.
+$ python -m pytest tests/run -q
+33 passed after adding host checkpoint control.
+$ python -m pytest tests/recovery -q
+3 failed, 7 passed in the first integrated run. A replayability check
+incorrectly rejected selection on a one-use source. Restricted it to
+external restoration. Two interval cases failed an additional test-only
+assumption that the selected test MAE would be below 2. Observed
+2.473001991175775. The specified validation scores, epoch choices and
+thresholds did not change. Checked the physical rows independently.
+The latest test MAE would have won on test, yet epoch 2 was exported.
+A later recovery run passed 21 checks.
+$ python -m pytest tests/recovery/test_ridge.py tests/recovery/test_state.py -q
+4 passed including a separate process for the tied graph and two for
+the notebook. The notebook supplies the trusted split again on refit.
+$ python -m pytest tests/recovery tests/data tests/integration tests/run -q
+111 passed before final diagnostic and record controls.
+$ python -m pytest tests/recovery/test_continuation.py -q -k failed_provider
+The first candidate passed 550 tests in the working tree, clone and wheel.
+This stronger control failed. A provider exception discarded the live
+preparation, yet the child advertised a copied best snapshot. Expected
+only history and manifest. Extra item 'best'. Deferred copying until
+all restores succeed and publishing references until the index succeeds.
+$ python -m pytest tests/recovery/test_continuation.py -k 'failed_provider or save_01' -q
+3 passed, 16 deselected. All layers, the full suite and the wheel were
+repeated on this corrected candidate. See faults.txt for independent
+mutations, diagnostic paths, side effects and the interrupted write.
+
+Numerical and replay evidence
+$ python -m pytest tests/recovery tests/data/test_housing.py -rs
+34 passed in 45.46s. Fixtures and observation code live in
+tests/recovery/test_state.py, test_continuation.py and test_ridge.py.
+alias-map.json records the actual tied payload. Initial W is arange(6)
+reshaped to 2 by 3. Compare W - 0.2 exactly. SGD rate 0.1, no momentum.
+The decoder reads W transposed. The second preparation retained its
+initial array. Two independent NNX variables wrapping the same initial
+array were accepted with separate writers.
+
+For the short Adam comparison, use study(interval=1, epochs=2) and rows()
+from test_continuation.py. H0 through H9 have x=i/10, price=3+i/5 CAD.
+Seed 42, split 0.6/0.2/0.2, shuffled training pairs, float64, no scaling,
+Optax Adam at 0.1, validation MAE in min mode at exhaustion. One pending
+batch is reconstructed by occurrence. The digest-named JSON is the real
+step 1 snapshot from the uninterrupted run. replay.json records a second
+interpreter loading those same bytes. Exact equality at every remaining
+step for keys, draws, gradients, applied update counts, coefficients, Adam
+count and moments, iterator cursor and final latest/best digests. No first
+difference. LIFE-03 separately loads the published step 1 checkpoint
+from a failed execution. SAVE-04 compares four epochs with and without
+one extra validation immediately after step 1. No stopping or scheduler.
+SAVE-01 replaces only scheduled validation values as specified. See
+selection.json. Repeated with a 10-step interval and checked the max-mode
+schedule separately. Exact discrete comparisons and 1e-10 absolute for
+independent test MAE. No test score used for selection.
+
+Original M1 uses notebooks/tutorials/02_ridge_recovery.ipynb. Two Python
+processes with -I ran the original and refit code cells. The folder cell
+was replaced by a temporary path. No Jupyter frontend or kernel was
+installed. ridge.json retains effective settings, scores and results.
+Training IDs C,A,B with design rows [1,2], [1,0], [1,1] and prices
+7,3,5. D has x=4 and price 11. Mean data loss plus 2/3 times slope
+squared. Full batch, 1,000 plain SGD updates from zero at 0.1. Same
+design for QR. Absolute limits 1e-10 QR and 1e-4 SGD. Each refit equalled
+its own earlier results exactly. Additional observation output follows.
+Fresh CPU process 9495ce2a2edf8971194b74d188283c1c746089f077ce4cd6def9076081e46d64.json [['H3', 'H5'], ['H2', 'H6'], ['H8', 'H7'], ['H7', 'H5'], ['H2', 'H6'], ['H3', 'H8']] final {'test/mae': 2.473001991175775, 'test/rmse': 2.4740137965771263}
+Selection [4, 2, 2, 3] 2 4
+Best {'coefficients': [0.5977469826303412, 0.5850205238776783]} latest {'coefficients': [1.1732174056792302, 1.1440290794066608]} test Score(metric='mae', value=2.473001991175775, numerator=4.94600398235155, count=2, split='test', unit='CAD', population='uniform_items', excluded=0)
+qr (4.0, 0.9999999999999994) (7.999999999999998,)
+sgd (3.999999999999998, 1.000000000000001) (8.000000000000002,)
+qr completed 0
+sgd completed 1000
+qr intercept, slope, price, MSE, objective, MAE, RMSE [4.0, 0.9999999999999994, 7.999999999999998, 0.6666666666666672, 1.333333333333333, 3.0000000000000018, 3.0000000000000018]
+sgd intercept, slope, price, MSE, objective, MAE, RMSE [3.999999999999998, 1.000000000000001, 8.000000000000002, 0.6666666666666652, 1.3333333333333333, 2.9999999999999982, 2.9999999999999982]
+
+Optional source control, separate from the 64 cases
+The researcher initially supplied data/housing/housing.csv, 49,082 bytes,
+SHA-256 baadf72995725d76efe787b664e1f083388c79ba21ef9a7990d87f774184735a.
+506 rows of 14 finite numbers, whitespace separated, no header. After
+three batches of 64, a fresh process recovered all 314 unread occurrences,
+last valid count 58. The researcher cited Manimala, Boston House Prices,
+https://www.kaggle.com/datasets/vikrishnan/boston-house-prices
+The listing identifies an area-level median in thousands of dollars and
+marks the license Other. No redistribution terms inferred. The local file
+was subsequently replaced by the researcher with a headered boston.csv.
+The citation does not establish the exact origin of the replacement bytes.
+Bankruptcy data provenance was not independently established.
+$ PYTHONPATH=src python docs/evidence/2026-12-29-m06/cursor_control.py
+See cursor-control.json for both current hashes and dimensions. Fresh
+process, offset 192, all cells, ordered positions and tail masks exact.
+No model, target, train/test split or pricing assumption for either input.
+The temporary house_id slot carries opaque row ordinals within a digest.
+No guarantee across repacking. These input checks are optional and depend
+on the local files. No scientific or external reproduction claim.
+
+Final candidate
+$ python tests/architecture.py
+39 modules, 13 of 41 permitted library edges. External projects may
+import all 12 packages. ARC-02 isolated runtime imports passed.
+$ python -m pytest --layer N --collect-only -q
+$ python -m pytest --layer N -q -rs
+$ python -m pytest --collect-only -q
+$ python -m pytest -rs
+Layers 0 through 4 in order. Compared disjoint node ID sets with all 525
+baseline IDs. Layer 4 includes all CFG-02 mutations. Independently edited
+each fresh declaration and verified failure under the reference schema,
+CONFIG_SHAPE and the recorded paths in configuration-variants.csv.
+Direct package imports within JRT: 13 used, 41 permitted
+External projects may import all 12 library packages
+348 passed in 5.29s
+1 passed in 0.12s
+29 passed in 13.19s
+36 passed in 10.01s
+136 passed in 88.73s (0:01:28)
+Partition and preservation [348, 1, 29, 36, 136] 550 525
+
+======================== 550 passed in 78.87s (0:01:18) ========================
+
+Fresh local clone
+$ git clone --no-hardlinks --quiet . <scratch>/clone
+$ git -C <scratch>/clone rev-parse HEAD
+8e7df876fc56a7f35fe1f584c7c60592654a753a
+$ git -C <scratch>/clone status --short --branch
+## v3-layer0...origin/v3-layer0
+Applied the 23 candidate files listed below and verified every digest.
+The build map and evidence were written separately. Same Conda jrt,
+PYTHONPATH pointing to the clone's src. Repeated all source checks.
+Direct package imports within JRT: 13 used, 41 permitted
+External projects may import all 12 library packages
+348 passed in 4.62s
+1 passed in 0.07s
+29 passed in 12.91s
+36 passed in 12.57s
+136 passed in 89.60s (0:01:29)
+Partition and preservation [348, 1, 29, 36, 136] 550 525
+
+======================== 550 passed in 79.29s (0:01:19) ========================
+$ unset PYTHONPATH
+$ python -m pip wheel --no-cache-dir --no-deps --no-build-isolation --no-index -w <scratch>/wheel .
+  Created wheel for jrt: filename=jrt-3.0.0.dev0-py3-none-any.whl size=94035 sha256=064f2961c781c97c3173bae9584c233b2630141318401e4b6e80e0a9c9d1f73b
+Used CONTRIBUTING.md wheel procedure with python -I -B and pytest flags
+-p no:cacheprovider -o pythonpath= -q -rs. Compared every packaged .py
+and schema byte with source and checked pins against METADATA. Imported
+all 39 modules and checked each path inside the wheel. Tests and static
+graph checks used the clone. Installed dependencies, no cold install.
+<scratch>/final/wheel/jrt-3.0.0.dev0-py3-none-any.whl/jrt/__init__.py
+39 files, schema, pins matched
+550 passed in 74.22s (0:01:14)
+39 modules from wheel
+
+No final failures, skips or expected failures. 27 of 64 cases passed,
+zero failed or blocked, 37 unrun. All 15 separate CFG-02 mutations passed.
+Scope ends at M06. SAVE-02 and SAVE-05 remain due in M12 and M14.
+No production adapters for Boston or bankruptcy, multiwriter store,
+distributed filesystem, Dask scheduler, GPU execution or scientific
+study. The next delegated milestone is M07, training vocabulary isolation.
+
+$ sha256sum <candidate files and evidence except this transcript>
+29e562dffaa46911ad1c523cfaef9f89ecd58b11d0b382322e3f73c196fcd1b4  CONTRIBUTING.md
+de4f6acc983d661b9e79d2077f89938e6b4fd298d73129e7970e380ed89a6f15  README.md
+2f7114937fd487b4af66fed5eae81e3d8149b1dcd7c0cbfbd053e4dfa923caa6  docs/guides/experiment.md
+3af25e62bd93f635a8ce4c9936d4a74d36934b83f594590f23e516e58f4aff49  docs/guides/run.md
+4e3d380beacb5ddade7ba12d0a8c4f7ab415747ae0357b7619683accf945b3ff  docs/jrt-v3-design.md
+21066fb935ad633a7616c92efde33fc6b3c8a44fc84e291026afe98089f319e1  notebooks/tutorials/02_ridge_recovery.ipynb
+a9c539fc9f6f4a3344c2fabbe9a5c5468208a99983783a599cc83943609d01bc  src/jrt/data/__init__.py
+979aac3bbd4e3b6c539a3887de8248cdc199f38df6fbb1f2dc039671ce53a67a  src/jrt/data/stream.py
+d8f9afb0422bc18c9713fbf462507606eb947dfec702e3a3b683423594ad0b6f  src/jrt/experiment/__init__.py
+949aa3c8a7eb57352bdf82b90f352141046de3e36be1ba0001137a4bd6b0abaf  src/jrt/experiment/preparation.py
+0be47618c342a7cc193aeca3295b5c67f1ce255a8eb5639b55944b8ec3ad7ebf  src/jrt/experiment/record.py
+748fa9ffe1a749111fcaf50af143b6703f90b89e66375d4d3825bde6f49bfb49  src/jrt/ml/_nnx.py
+848ff9a152c02dded324a2f0ac0630bfea4b11873e7b2c737093b5ad5519eccc  src/jrt/ml/state.py
+a348fcb448b3c43c56801fff1f13db13233a46fa959317139f23e66b87823a89  src/jrt/ml/training.py
+68036fb4a0d9e91ad525cc2de64a242f516eb956a8781df487e3e8e319c746f5  src/jrt/run/__init__.py
+7c9a432f0b843e5e99ad7a4bdd1116eb988b174fea8c0dfe31be098664a2c09d  src/jrt/run/checkpoint.py
+cfc150b9f3252d6090024a9337d11ed64f0a110db57eb8a974cdbfd0372874c8  src/jrt/run/execution.py
+c2fcae8f0463f7a15f8bfdcd29b1724d5406fcf9b972db0e1b7c8f2d16e08bde  src/jrt/run/trainer.py
+6ea9d75a82cd3ab62a8537854e3b5ab55f1c9f327b1edff8001078c159828423  tests/conftest.py
+aee8c503a6959bf3e74cc9b5364d95c1859cc5b8094db55d23cadcfb789f8f9e  tests/data/test_housing.py
+6528c9974dd48596a0aa05a97685f7f7dc1c2aad1ae11e94a1afd9207a3f7b76  tests/recovery/test_continuation.py
+94fa52d98b1807c7e651268fedfc8034bed1f05fdfe26274e10152d5a4be6e34  tests/recovery/test_ridge.py
+17aec4036f2b94f8cae6456b1a6aa8f266643317c1efa015498a57c602666a34  tests/recovery/test_state.py
+3244b8ebafdb0f9eb983e7998692df08da0fdac6749ef4b686cfde3f5c81719e  docs/build-map.md
+edaa8c666f15481683d5fa96afcc4930edebcb694c6cd8fd8a34b1429bac7af6  docs/evidence/2026-12-29-m06/acceptance-ledger.csv
+3e3ef190ee3bad690bb81b0d6a26d1b668aef8c48f9dbebd5f9094fc313e8686  docs/evidence/2026-12-29-m06/configuration-variants.csv
+1811689488184f3c183088a592979d782d127ae034aff5913f9f8370c1775dc2  docs/evidence/2026-12-29-m06/cursor_control.py
+51d113cb6bdbba76d36d01f425daeff1b58a473da5aa853ce6625cfdc966b3f8  docs/evidence/2026-12-29-m06/9495ce2a2edf8971194b74d188283c1c746089f077ce4cd6def9076081e46d64.json
+1eb8aa3e81d339d2b46df2a3282c660404565d886bd3932f0a520b2fa002e647  docs/evidence/2026-12-29-m06/alias-map.json
+838bf381585276265dcd56891f60f05b915ff77d4765e1525f10f8860b3a256b  docs/evidence/2026-12-29-m06/cursor-control.json
+96438bcec54f63d1c904dd8fcd345f1c04bc99d16c6e86f3aefdb3df4502a2da  docs/evidence/2026-12-29-m06/replay.json
+0c7eea444f34c6c0b7ddd04b6e424acebff8547b38365cbc82555d13de9ed630  docs/evidence/2026-12-29-m06/ridge.json
+311afde47ab68694e11731e5767739d0476457be3e7dc2ad4c614979317ad788  docs/evidence/2026-12-29-m06/selection.json
+5f95f9f4b424039ee4599ad28064a9d1141d9f7817dfb0ec899558600bbd8423  docs/evidence/2026-12-29-m06/faults.txt
+af40249002fc2e202f782c9e05349098af12fd274019259d1c4c4021b26dbef0  docs/evidence/2026-12-29-m06/environment.txt

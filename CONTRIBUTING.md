@@ -72,8 +72,8 @@ scope that covers the behaviour you changed.
 | Layer 0, including its import checks and examples | `python -m pytest --layer 0 -rs` |
 | Layer 1 evidence declarations | `python -m pytest --layer 1 -rs` |
 | Layer 2 readers, numerical training and evaluation | `python -m pytest --layer 2 -rs` |
-| Layer 3 host jobs, cleanup and runtime imports | `python -m pytest --layer 3 -rs` |
-| Layer 4 declarations and end-to-end studies | `python -m pytest --layer 4 -rs` |
+| Layer 3 host jobs, tied state, checkpoints and runtime imports | `python -m pytest --layer 3 -rs` |
+| Layer 4 declarations, end-to-end studies and fresh-process recovery | `python -m pytest --layer 4 -rs` |
 | All layers | `python -m pytest -rs` |
 
 A layer run selects exactly one level. Higher layers can call lower-level

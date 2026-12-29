@@ -6,6 +6,8 @@ import numpy as np
 import optax
 from flax import nnx
 
+from .state import ParameterState, _array
+
 
 class LinearMean(nnx.Module):
     """Map the prepared design, including any intercept column, to scalar means."""
@@ -52,6 +54,44 @@ class LinearUpdate:
         if self.params["coefficients"][...].dtype != jnp.float64:
             raise ValueError("The selected device cannot supply float64.")
         self.updates = 0
+        self.parameters = ParameterState({"coefficients": self.params["coefficients"]},
+                                         writers={"default": ["coefficients"]})
+
+    version = 1
+    export = False
+
+    def describe(self):
+        """Describe the optimiser leaves in the pinned Optax tree order."""
+        return {"train_writer": "default", "lifetime": "preparation", "export": False,
+                "updates": {"dtype": "int", "shape": []},
+                "leaves": [{"shape": list(v.shape), "dtype": str(v.dtype)}
+                           for v in jax.tree.leaves(self.state)]}
+
+    def capture(self):
+        """Return detached optimiser buffers and the completed update count."""
+        return {"updates": self.updates, "leaves": [v.tolist() for v in jax.tree.leaves(self.state)]}
+
+    def _decode(self, snapshot):
+        if (snapshot.keys() != {"updates", "leaves"} or type(snapshot["updates"]) is not int
+                or snapshot["updates"] < 0 or not isinstance(snapshot["leaves"], list)):
+            raise ValueError("Invalid optimiser snapshot.")
+        templates, structure = jax.tree.flatten(self.state)
+        leaves = [_array(value, template) for value, template in
+                  zip(snapshot["leaves"], templates, strict=True)]
+        if leaves and int(leaves[0]) != snapshot["updates"]:
+            raise ValueError("Adam step differs from the update count.")
+        return structure, leaves
+
+    def check(self, snapshot):
+        """Check array layout, finite moments and count without changing state."""
+        self._decode(snapshot)
+
+    def restore(self, snapshot):
+        """Rebuild the existing transformation's state from checked leaves."""
+        structure, leaves = self._decode(snapshot)
+        with jax.enable_x64():
+            self.state = jax.tree.unflatten(structure, [jnp.asarray(v) for v in leaves])
+        self.updates = snapshot["updates"]
 
     def coefficients(self):
         return tuple(self.params["coefficients"][...].tolist())
@@ -69,7 +109,8 @@ class LinearUpdate:
             mse, objective, finite = report.tolist()
         if not finite:
             raise ValueError("Nonfinite training transition.")
-        self.params, self.state = params, state
+        self.params["coefficients"][...] = params["coefficients"][...]
+        self.state = state
         self.updates += 1
         return mse, objective
 

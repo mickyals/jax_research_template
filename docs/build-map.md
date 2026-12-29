@@ -2,7 +2,7 @@
 
 ## Current handoff
 
-**29 December 2026 · `v3-layer0` · M00–M05 passed · M06 next**
+**29 December 2026 · `v3-layer0` · M00–M06 passed · M07 next**
 
 A researcher can describe a dataset offline, bind available observations,
 check them and retrieve items by key. The [walkthrough](guides/datamodel.md)
@@ -10,7 +10,7 @@ and [data model reference](datamodel-guide.md) describe that working surface.
 The [experiment guide](guides/experiment.md) shows how to select a named
 study, inspect its requests and mappings, and check registered components
 before opening observations. The [host runner](guides/run.md) executes
-prepared Python callables and records progress in memory. The [housing example](guides/experiment.md#fit-a-housing-study)
+prepared Python callables and coordinates [checkpoint recovery](guides/run.md#publish-a-training-boundary). The [housing example](guides/experiment.md#fit-a-housing-study)
 now runs float64 QR and [iterative training](guides/experiment.md#train-the-linear-model)
 from Python rows or a declared CSV. Both paths score by house ID and
 export a reloadable predictor. The in-memory reader preserves masked tails.
@@ -19,7 +19,8 @@ The CUDA 13 extra resolved separately. GPU execution remains unverified.
 
 | Start here | Current state |
 |---|---|
-| [Latest evidence](#m05-verification-on-2026-12-29) | All 492 previous test IDs retained. Layers 0–4 passed 348, 1, 28, 33 and 115 tests. Full suite and offline wheel each passed 525. |
+| [Latest evidence](#m06-verification-on-2026-12-29) | All 525 previous test IDs retained. Layers 0–4 passed 348, 1, 29, 36 and 136 tests. Full suite and offline wheel each passed 550. |
+| [M06](#m06-verification-on-2026-12-29) | STATE-01–02, SAVE-01, SAVE-03–04, SAVE-06 and LIFE-03 passed. Recovered a prefetched Adam run and verified earlier-tie selection, failure isolation and ridge refits from records. |
 | [M05](#m05-verification-on-2026-12-29) | LIN-02–04, KEY-04, LIFE-01 and LIFE-04 passed. SGD matched ordinary and ridge QR. Padding, held-out reference changes, preparation isolation, counters and skips verified. |
 | [M04](#m04-verification-on-2026-12-29) | LIN-01, LIFE-02 and RUN-01 passed. Prediction 11 within tolerance. Reload reproduced all 64 keyed test prices exactly. |
 | [M03](#m03-verification-on-2026-12-29) | ARC-02 passed. Direct solve, finite iteration, event order, cleanup and isolated imports verified with ordinary callables. |
@@ -27,21 +28,19 @@ The CUDA 13 extra resolved separately. GPU execution remains unverified.
 | [M01](#m01-verification-on-2026-12-28) | KEY-01–03 passed. Preserved event keys across layouts, separated field validation from node membership and read validity by key. |
 | [M00](#m00-baseline-and-import-rules) | ARC-01 passed. The guard rejects an acyclic `run → ml` import and a separate cycle inside `run`. |
 | [Independent first consumer](#independent-digit-check) | Recover all 784 named pixels, split, source key and label from the existing tutorial. Detect an undeclared transpose. |
-| [Programme](#3-the-order-layer-by-layer) | M06–M15 open. Twenty of 64 implementation cases passed. The other 44, including seven RUN cases, remain unrun. All 15 CFG-02 mutations passed separately. |
-| [First complete workflows](#first-fit-and-original-m1) | M04 delivers a reloaded QR fit. The original M1 extends through ridge equivalence and a fresh rerun from its record. |
+| [Programme](#3-the-order-layer-by-layer) | M07–M15 open. 27 of 64 implementation cases passed. The other 37, including seven RUN cases, remain unrun. All 15 CFG-02 mutations passed separately. |
+| [First complete workflows](#first-fit-and-original-m1) | The [ridge notebook](../notebooks/tutorials/02_ridge_recovery.ipynb) reconstructs both procedures from local run records. |
 | [External use](jrt-v3-design.md#87-external-reproduction) | The researcher will reproduce existing results in the Precursors repository. JRT acceptance is independent of that work. |
 
 ### Next behaviour
 
-When delegated, [M06](jrt-v3/Specifications/JRT-v3-phase-4-implementation-plan.md#m06--state-and-durable-recovery)
-starts in `tests/recovery/`. Mutate one preparation’s tied weight and verify
-that its decoder sees the change while a separate preparation is unchanged.
-Then check provider identity, conflicting writers, atomic publication and
-restoration in a fresh process, including pending iterator state. Distinguish
-latest from best. Reconstruct the [original M1 comparison](#first-fit-and-original-m1)
-from its record. The JSON predictor from M04–05 contains inference state only.
-Review the [open choices](jrt-v3-design.md#decisions-needed-by-particular-consumers)
-before adding monitored selection. Additional dependencies require approval.
+When delegated, [M07](jrt-v3/Specifications/JRT-v3-phase-4-implementation-plan.md#m07--housing-mlp-and-fitted-transforms)
+starts with a test-only city in `tests/data/`. Inspect the training vocabulary
+before fitting. Check REG-01–03 and RUN-02 on the specified housing study.
+Keep the declared layout, fitted transforms, population scale and selected
+state together. Verify decoding once to CAD 425,000, incompatible layouts
+and raw input prediction after reload. Keep the [open choices](jrt-v3-design.md#decisions-needed-by-particular-consumers)
+visible. Additional dependencies require approval.
 The [stratified allocation check](#deferred-declaration-checks) remains due
 in M10. The digit consumer is independent of the numbered work.
 
@@ -378,9 +377,9 @@ for the difference between layer and dependency depth.
 
 | Boundary | Working check | Later work |
 |---|---|---|
-| [Execution](../src/jrt/run/execution.py) | [Solve once, evaluate, export, close and report failures](../tests/run/test_execution.py) | Exercise interrupted publication and provider failures in M06. |
-| [Trainer](../src/jrt/run/trainer.py) | [Count exhausted epochs, completed steps, updates, draws and skipped consumption separately](../tests/run/test_trainer.py) | Check validation and checkpoint schedules on restored progress in M06. |
-| [Records](../src/jrt/run/records.py) | [Observe read-only progress in memory](guides/run.md#inspect-a-finite-loop) | Check selection, latest state, providers and persistent records in M06. |
+| [Execution](../src/jrt/run/execution.py) | [Solve once, evaluate, export, close and report failures](../tests/run/test_execution.py) | Repeat interruption with GAN substeps in M12. |
+| [Trainer](../src/jrt/run/trainer.py) | [Count exhausted epochs, completed steps, updates, draws and skipped consumption separately](../tests/run/test_trainer.py) | Extend [validation and recovery checks](../tests/recovery/test_continuation.py) to fitted transforms in M07. |
+| [Records](../src/jrt/run/records.py) | [Observe read-only progress in memory](guides/run.md#inspect-a-finite-loop) | Compare the [local run record](../src/jrt/experiment/record.py) with later logging backends. |
 
 ### Work beyond the first consumers
 
@@ -398,6 +397,69 @@ its own evidence. None is an extra prerequisite for M00.
 | Layer 5 research | The researcher owns project-specific evidence. The [external reproduction](jrt-v3-design.md#87-external-reproduction) has its own scope outside the 64 cases. |
 
 ## 5. Testing, by kind
+
+### M06 verification on 2026-12-29
+
+**Tier 1 · Run `2026-12-29-m06`.** Started on clean `v3-layer0` at
+`8e7df87` with 525 passing tests. The [transcript](evidence/2026-12-29-m06/transcript.txt)
+identifies the uncommitted changes and the unchanged [CPU environment](evidence/2026-12-29-m06/environment.txt).
+The [experiment guide](guides/experiment.md#recover-a-run) explains the
+four operations and their input requirements.
+
+| Case | Expected and observed |
+|---|---|
+| STATE-01 | A separate preparation stayed fixed. Both paths contributed to a gradient of 2 per entry. SGD at 0.1 subtracted 0.2 once. The [alias map](evidence/2026-12-29-m06/alias-map.json) retained one owner. The decoder saw an encoder edit after fresh-process restoration. |
+| STATE-02 | [Two competing writer selections](../tests/recovery/test_state.py) raised `STATE_CONFLICT` on the shared owner before a step. Equal arrays in independent variables passed. |
+| SAVE-01 | With [validation scores 4, 2, 2, 3](evidence/2026-12-29-m06/selection.json), resumed epoch 4 and exported epoch 2. Independent test MAE 2.473001991175775 CAD. The improvement at step 6 survived a periodic interval of 10. |
+| SAVE-03 | A changed price, provider version and alias map each raised `RESUME_MISMATCH` before restore or batch access. Failure of the last provider discarded the partly restored preparation. The [fault log](evidence/2026-12-29-m06/faults.txt) includes altered metadata, damaged moments and publication failure. |
+| SAVE-04 | One extra validation left all 24 ordered occurrences, gradients, Adam state, scheduled validations, selection and final answers unchanged. Compared the sequence with four independently constructed seeded permutations. |
+| SAVE-06 | Loaded the [step 1 checkpoint](evidence/2026-12-29-m06/9495ce2a2edf8971194b74d188283c1c746089f077ce4cd6def9076081e46d64.json) in a fresh process. The [next five transitions](evidence/2026-12-29-m06/replay.json) matched exactly from H2 and H6. A [separate reader check](../tests/data/test_housing.py) retained duplicate occurrences and a masked tail. A one-use source supported a labelled weights restart. |
+| LIFE-03 | An unavailable coordinate raised `BINDING` at `/data/bindings/x`, closed its source and opened no run folder. The second mask raised `STEP_FAILED` at `/step`. The failed record retained the first complete boundary for continuation. |
+
+**Original M1.** The [notebook](../notebooks/tutorials/02_ridge_recovery.ipynb)
+and [two-process test](../tests/recovery/test_ridge.py) fit the shared
+unscaled C, A, B design with mean squared loss and a slope-only penalty
+of 2/3. Both [fresh fits from their records](evidence/2026-12-29-m06/ridge.json)
+reproduced the original keyed answers and scores exactly. At D both
+predicted 8 within the original absolute limits of 10⁻¹⁰ for QR and
+10⁻⁴ for SGD. Ran the code cells as Python with the test directory supplied
+separately. Jupyter and its kernel were unavailable in `jrt`.
+
+**Failures and repairs.** After the initial missing provider, a replay
+guard blocked selection during a one-use fit. It now applies only to
+continuation. An early control incorrectly assumed selected test MAE
+would beat the supplied validation score. Independent scoring showed the
+latest model would win on test. The selected export still had to match
+epoch 2. A stronger failure check found that a child could advertise its
+parent’s best state after the last provider failed. The host now copies
+and publishes the boundaries only after every restore succeeds. A failed
+index replacement preserved the prior latest and best pair. The GAN
+interruption case remains due in M12.
+
+**Additional input check.** The [optional cursor control](evidence/2026-12-29-m06/cursor_control.py)
+compared ordered cells and masks from two local CSV snapshots. After 192
+records the new process [recovered](evidence/2026-12-29-m06/cursor-control.json)
+314 Boston and 6,627 bankruptcy records. The researcher supplied
+[Manimala’s Boston House Prices listing](https://www.kaggle.com/datasets/vikrishnan/boston-house-prices)
+for the earlier headerless file. The newer `boston.csv` has a header and
+different bytes. The transcript distinguishes the files. These controls
+use row positions within each snapshot only. No study, fitting, labels,
+features or scoring choices were added for either dataset.
+
+| Verification | Working tree | Fresh local clone with M06 applied |
+|---|---:|---:|
+| Layers 0 through 4 | 348, 1, 29, 36, 136 | 348, 1, 29, 36, 136 |
+| Full suite | 550 | 550 |
+| Offline wheel | Built in clone | 550 |
+
+The [case ledger](evidence/2026-12-29-m06/acceptance-ledger.csv) records
+27 passes, zero failures or blockers and 37 unrun. All 15 [configuration
+mutations](evidence/2026-12-29-m06/configuration-variants.csv) passed
+separately. All 525 prior test IDs remained. No final failures or skips.
+The wheel contained all 39 modules. Exact continuation covers this pinned
+CPU environment and the deterministic finite reader. GPU parity, distributed
+or out-of-core readers, a cold dependency install and the M14 energy replay
+remain unverified. M07 awaits delegation.
 
 ### M05 verification on 2026-12-29
 

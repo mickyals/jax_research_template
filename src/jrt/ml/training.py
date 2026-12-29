@@ -4,6 +4,16 @@ from dataclasses import dataclass
 from math import isfinite
 
 
+def execution_settings():
+    """Identify the active JAX runtime and local training precision for replay."""
+    import jax
+
+    device = jax.devices()[0]
+    return {"platform": device.platform, "kind": device.device_kind,
+            "x64_during_update": True, "disable_jit": jax.config.jax_disable_jit,
+            "matmul_precision": jax.config.jax_default_matmul_precision}
+
+
 @dataclass(frozen=True)
 class Estimate:
     """Record the measured mean loss, penalised objective and eligible count."""
@@ -72,10 +82,12 @@ class TrainerSpec:
     max_epochs: int | None = None
     max_steps: int | None = None
     estimator: EmpiricalMean | None = None
+    checkpoint: dict | None = None
+    validate_every_steps: int | None = None
 
     def __post_init__(self):
         # JSON Schema also accepts exactly integral JSON numbers such as 3.0.
-        for name in ("max_steps", "max_epochs"):
+        for name in ("max_steps", "max_epochs", "validate_every_steps"):
             value = getattr(self, name)
             if value is not None:
                 if isinstance(value, bool) or int(value) != value or value <= 0:
@@ -129,6 +141,10 @@ class TrainerModule:
     def coefficients(self):
         """Return a host copy in design order."""
         return self._update.coefficients()
+
+    def providers(self):
+        """Expose the two live owners without copying parameters or moments."""
+        return {"model": self._update.parameters, "optimiser": self._update}
 
     def state_summary(self):
         """Copy parameters, optimiser leaves and update count without advancing them."""

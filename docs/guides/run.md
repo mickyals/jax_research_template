@@ -3,8 +3,8 @@
 Use `jrt.run.execute` when the operations and their resources are ready.
 The host needs no array library. An adapter supplies the work, knows how
 to evaluate a permitted split and exports a result that survives cleanup.
-The [experiment declaration](experiment.md) currently stops at static
-validation. These examples supply Python callables directly.
+The [experiment adapter](experiment.md#recover-a-run) assembles these
+operations for housing studies. These examples supply Python callables directly.
 
 ## Solve once
 
@@ -83,8 +83,8 @@ Use fresh live resources for each execution. A job bundles callables
 and borrows the adapter's state. The host closes each closable iterator
 and then calls the job's `close()` once, including on failure. The lower
 level `Trainer.fit(job, progress=...)` owns only the iteration phase.
-One-use experiment preparations, monitored model selection, checkpoint
-restoration and persistent records are separate milestones.
+Use the [housing adapter](experiment.md#recover-a-run) for one-use
+preparations and a persistent record.
 
 Observers implement `on_event(event)`. They receive read-only snapshots
 and their return values have no effect. A callback error during work
@@ -99,3 +99,30 @@ and an `issue` identifying the operation. The original exception is
 available through `__cause__`. A simultaneous cleanup error is retained
 alongside it in an exception group. Neither exception's text is copied
 to the history. An interrupt still unwinds resources and propagates.
+
+## Publish a training boundary
+
+Supply `IterativeJob` with `checkpoints=Checkpoints(directory, manifest=...,
+replayable=True)` and a `providers` callable. Give each run its own new
+directory. The adapter owns the computation identity in the manifest and
+must establish replayability. Return a mapping of stable names to live
+owners. The [tied matrix example](../../tests/recovery/test_state.py) has
+one model provider. The [housing adapter](../../src/jrt/experiment/preparation.py)
+also supplies optimiser and iterator state.
+
+Each provider declares a format `version` and whether to `export` its state.
+Its `describe()` reports the layout. Its `capture()` returns detached, finite
+JSON data. Check compatibility in `check(payload)` without changing live
+state. Raise on failure or return a report with an `ok` flag. Supply
+`check_progress(payloads, progress, epoch_start)` to check relationships
+between owners and the host. Only after all checks pass can
+`restore(payload)` update a fresh preparation. The job must release the
+whole preparation if any operation fails.
+
+The host uses the completed step count for interval checks. An epoch
+boundary follows exhaustion. A checkpoint after the last batch can
+therefore have a pending exhaustion event. Restoring that boundary
+finishes the epoch and any due validation exactly once. Supply
+`validate_every` when monitoring, and have validation return the declared
+`val/<metric>`. The host publishes latest before applying the selected
+export state. Resume with `execute(fresh_job, resume=reference)`.

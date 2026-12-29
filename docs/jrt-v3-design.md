@@ -7,7 +7,8 @@ evidence, requested answers and evaluation, then testing the change.
 **Reformulated 28 December 2026.** This is the agreed direction for the JAX
 Research Template. The checkout supports both [direct QR](guides/experiment.md#fit-a-housing-study)
 and [iterative linear fitting](guides/experiment.md#train-the-linear-model)
-through the [host](guides/run.md) to a reloaded predictor. See the
+through the [host](guides/run.md) to a reloaded predictor. The housing
+adapter supports [local run records and continuation](guides/experiment.md#recover-a-run). See the
 [current handoff](build-map.md#current-handoff) for acceptance evidence.
 
 - **Starting a study** — [Workflow](#the-research-workflow) · [What counts as an answer](#the-population-to-account-for) · [Configuration](#10-registry-and-configs)
@@ -39,6 +40,18 @@ implementation evidence.
 | Reloading weights can give a good prediction while losing the next batch. | Distinguish [export, rerun, restart and exact continuation](#11-run-records). Keep selected and latest states independently accessible. | Original M1 rerun, SAVE-01–06 |
 | A fitted model can survive cleanup while the inputs needed to recreate its predictions disappear. | The researcher [chooses whether to retain predictions](#prediction-retention-and-recomputation). Show what can be recovered before the choice takes effect. | Keep the selected fit, then withdraw the original inputs or scoring references independently. |
 | The old plan required reproducing a historical cyclone implementation before new research. | Retire that requirement. [Precursors](#87-external-reproduction) is the researcher's first external use, with its own evidence. | The internal suite stands alone. Research results belong in the external study. |
+
+**29 December 2026 · Local recovery.** Saving the physical read position
+can skip a prefetched batch. Writing separate latest and best pointers can
+publish a mixed pair. The [finite reader](../src/jrt/data/stream.py)
+reconstructs from seed, epoch, ordered membership and the first unread
+occurrence. The [host](../src/jrt/run/checkpoint.py) publishes one index
+after a complete versioned JSON snapshot. A best reference resolves within
+the same directory. A child run copies the boundaries it depends on.
+The [recovery checks](../tests/recovery/test_continuation.py) cover pending
+exhaustion, competing scores and interrupted publication. These choices
+apply to a single writer on a local filesystem and a deterministic finite
+reader. Distributed storage and streaming readers need their own guarantees.
 
 ### How to read the specifications
 

@@ -19,7 +19,9 @@ The [housing walkthrough](docs/guides/experiment.md#fit-a-housing-study)
 fits a linear price model, evaluates held-out houses by ID and reloads the
 selected fit for prediction. [Compare the same model with iterative
 training](docs/guides/experiment.md#train-the-linear-model) using JAX,
-Flax NNX and Optax.
+Flax NNX and Optax. [Recover a training run](docs/guides/experiment.md#recover-a-run)
+from a local checkpoint or [refit both ridge procedures](notebooks/tutorials/02_ridge_recovery.ipynb)
+from their saved declarations.
 
 | What you want to do | Where to work |
 |---|---|

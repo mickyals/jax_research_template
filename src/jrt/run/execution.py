@@ -1,11 +1,12 @@
 """Execute behaviour supplied by an adapter and always release its resources."""
 
 from collections.abc import Callable, Iterator, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import ClassVar, Literal, Protocol
 
 from jrt.utils.issues import Issue
 
+from .checkpoint import Checkpoints, Mismatch
 from .records import Event, ExecutionRecord, FitReport, Progress, Recorder, StepResult, _references
 from .trainer import Trainer, _budget, _closing
 
@@ -64,10 +65,17 @@ class IterativeJob(_Job):
         Supply exactly one positive budget.
     validate_every : 'epoch', int or None, optional
         Observe validation at exhaustion or every given number of completed
-        steps. None disables intermediate evaluation. Export uses the last fit.
+        steps. None disables intermediate evaluation.
     finite : bool, optional
         True for finite epochs. An unbounded stream needs a step limit and
         must complete every step until a skip policy is available.
+    checkpoints : Checkpoints, optional
+        Coordinate periodic publication and selection for one execution.
+    providers : callable
+        Return named live owners for checkpointing, including unread inputs.
+    check_progress : callable, optional
+        Check payloads against host progress and the step at epoch start.
+        Raise on inconsistency without changing state.
     """
 
     kind: ClassVar[Literal["iterative"]] = "iterative"
@@ -77,6 +85,9 @@ class IterativeJob(_Job):
     max_epochs: int | None = None
     validate_every: Literal["epoch"] | int | None = None
     finite: bool = True
+    checkpoints: Checkpoints | None = None
+    providers: Callable = dict
+    check_progress: Callable = lambda snapshots, progress, start: None
 
 
 class ExecutionError(RuntimeError):
@@ -112,9 +123,9 @@ def execute(job: DirectJob | IterativeJob, *, resume=None) -> ExecutionRecord:
     job : DirectJob or IterativeJob
         A bundle of callables or an adapter exposing the same attributes.
         The caller supplies fresh state for each execution.
-    resume : None
-        Checkpoint restoration is unavailable. A supplied reference fails
-        before solving or opening an iterator.
+    resume : path-like, optional
+        Restore a published iterative boundary into a fresh job before
+        starting callbacks or taking a batch. Direct jobs cannot resume.
 
     Returns
     -------
@@ -132,6 +143,7 @@ def execute(job: DirectJob | IterativeJob, *, resume=None) -> ExecutionRecord:
     progress = Progress()
     fit = None
     operation = "job"
+    checkpoints = None
 
     def emit(event):
         nonlocal progress, operation
@@ -145,7 +157,8 @@ def execute(job: DirectJob | IterativeJob, *, resume=None) -> ExecutionRecord:
 
     try:
         with _closing(job.close):
-            if resume is not None:
+            checkpoints = getattr(job, "checkpoints", None)
+            if resume is not None and (job.kind != "iterative" or checkpoints is None):
                 operation = "resume"
                 raise NotImplementedError("Checkpoint restoration is unavailable.")
             kind = job.kind
@@ -164,10 +177,16 @@ def execute(job: DirectJob | IterativeJob, *, resume=None) -> ExecutionRecord:
             elif kind == "iterative":
                 operation = "budget"
                 progress = _budget(job)
+                if checkpoints is not None:
+                    operation = "resume" if resume is not None else "checkpoint"
+                    progress = checkpoints.begin(job, progress, resume)
                 emit(Event("started", progress))
                 trainer = Trainer(on_event=emit)
                 operation = "fit"
                 fit = trainer.fit(job, progress=progress)
+                if checkpoints is not None:
+                    operation = "selection"
+                    fit = replace(fit, selection=checkpoints.select())
             else:
                 raise ValueError("Expected a direct or iterative job.")
 
@@ -177,6 +196,8 @@ def execute(job: DirectJob | IterativeJob, *, resume=None) -> ExecutionRecord:
             operation = "export"
             fitted = job.export()
             artifacts = _references(getattr(job, "artifacts", {}))
+            if checkpoints is not None:
+                artifacts = _references({**artifacts, **checkpoints.artifacts})
             emit(Event("exported", progress))
             operation = "close"
     except Exception as exc:
@@ -186,6 +207,11 @@ def execute(job: DirectJob | IterativeJob, *, resume=None) -> ExecutionRecord:
         issue = Issue("execute", code, f"/{operation}", f"Failed during {operation}.",
                       "successful completion", type(exc).__name__,
                       "Inspect the chained exception and last recorded progress.")
+        if operation == "resume" and checkpoints is not None:
+            mismatch = exc if isinstance(exc, Mismatch) else Mismatch("/checkpoint")
+            issue = Issue("restore", "RESUME_MISMATCH", mismatch.path, str(mismatch),
+                          "compatible complete boundary", type(exc).__name__,
+                          "Check the parent checkpoint and source or start a new run.")
         warnings = _finish(history, callbacks, Event("failed", progress, issue=issue))
         record = ExecutionRecord(status="failed", events=history.events, fit=fit,
                                  issue=issue, warnings=warnings)

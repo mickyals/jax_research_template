@@ -39,6 +39,14 @@ def number(value, name, *, csv_text=False):
     return result
 
 
+class MissingColumn(ValueError):
+    """Identify the logical coordinate whose physical column is unavailable."""
+
+    def __init__(self, index, name, column):
+        self.name = name
+        super().__init__(f"Row {index} lacks {column!r}.")
+
+
 def project(records, fields, bindings, *, csv_text=False):
     """Copy selected columns into logical coordinates, rejecting repeated keys."""
     if hasattr(records, "__dask_graph__"):
@@ -52,9 +60,9 @@ def project(records, fields, bindings, *, csv_text=False):
             raise ValueError(f"Row {index} does not match the CSV header.")
         if not isinstance(record, Mapping):
             raise ValueError(f"Row {index} must be a mapping.")
-        for column in columns.values():
+        for name, column in columns.items():
             if column not in record:
-                raise ValueError(f"Row {index} lacks {column!r}.")
+                raise MissingColumn(index, name, column)
         key = record[columns["house_id"]]
         if not isinstance(key, str) or not key.strip() or key in result:
             raise ValueError(f"Row {index} has a missing or duplicate house_id.")

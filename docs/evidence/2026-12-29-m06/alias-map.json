@@ -1,0 +1,71 @@
+{
+  "checkpoint_payload": {
+    "model": {
+      "encoder/W": [
+        [
+          -0.2,
+          0.8,
+          1.8
+        ],
+        [
+          2.8,
+          3.8,
+          4.8
+        ]
+      ]
+    }
+  },
+  "decoder_before_and_after_encoder_edit": [
+    [
+      [
+        -0.2,
+        2.8
+      ],
+      [
+        0.8,
+        3.8
+      ],
+      [
+        1.8,
+        4.8
+      ]
+    ],
+    [
+      [
+        0.8,
+        3.8
+      ],
+      [
+        1.8,
+        4.8
+      ],
+      [
+        2.8,
+        5.8
+      ]
+    ]
+  ],
+  "inventory": {
+    "model": {
+      "export": true,
+      "state": {
+        "aliases": {
+          "decoder/W": "encoder/W"
+        },
+        "entries": {
+          "encoder/W": {
+            "dtype": "float64",
+            "export": true,
+            "lifetime": "preparation",
+            "shape": [
+              2,
+              3
+            ],
+            "train_writer": "sgd"
+          }
+        }
+      },
+      "version": 1
+    }
+  }
+}

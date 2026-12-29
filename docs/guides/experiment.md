@@ -254,8 +254,7 @@ True
 inputs by key. `rescore()` checks the reference snapshot separately. With
 retained answers the references alone suffice. Previously recorded metrics
 survive the loss of either source. The saved inference artifact contains
-coordinates and coefficients. A persistent run record and checkpoint
-continuation remain later work.
+coordinates and coefficients. For training progress, keep a [run folder](#recover-a-run).
 
 
 ## Train the linear model
@@ -316,4 +315,79 @@ target and `train_mse` with the unpenalised data error.
   boundary to exercise that policy.
 
 The exported predictor uses the same logical inputs and JSON inference
-format as the QR fit. Training state and continuation are separate work.
+format as the QR fit.
+
+## Recover a run
+
+Choose a new directory for each run. Here each epoch fits one batch.
+The first run keeps a checkpoint every two updates and every time
+validation MAE improves. The second run resumes the last completed
+budget. It evaluates and exports the selected fit without another update.
+
+```pycon
+>>> algorithm = iterative.to_config()["algorithm"]
+>>> procedure = algorithm["procedure"]
+>>> del procedure["max_steps"]
+>>> procedure.update(max_epochs=4, checkpoint={
+...     "every_steps": 2, "monitor": "val/mae", "mode": "min",
+... })
+>>> monitored = iterative.replace(algorithm=algorithm)
+>>> prepared = monitored.prepare(source=houses)
+>>> sorted(prepared.state_summary()["providers"])
+['iterator', 'model', 'optimiser']
+>>> with TemporaryDirectory() as directory:
+...     root = Path(directory)
+...     saved = prepared.run(run_dir=root / "first")
+...     child = monitored.resume(saved.artifacts["latest"], source=houses,
+...                              run_dir=root / "continued")
+...     selected = Fitted.load(child.artifacts["fitted"])
+>>> child.history[0].progress.epochs, child.fitted == selected == saved.fitted
+(4, True)
+
+```
+
+| Goal | Call | What you need |
+|---|---|---|
+| Predict | `Fitted.load(path)` | The selected `fitted.json` and new inputs in the original coordinates. |
+| Fit again | `Experiment.rerun(folder, source=rows)` | The original run manifest, code, environment and evidence. Supply trusted custom registrations again and pass `base_dir` for a relative CSV. See the [ridge notebook](../../notebooks/tutorials/02_ridge_recovery.ipynb). |
+| Continue training | `study.resume(path, source=rows)` | The same study and replayable data, plus a complete checkpoint and its selected state. Supply the recorded latest path or the parent's `checkpoints/` directory after an interruption. |
+| Start with weights | `study.restart(path, source=rows)` | A selected fitted export and compatible training coordinates. The new run records the parent and starts fresh progress and optimiser buffers. |
+
+With a configured CSV, omit `source`. For exact continuation use a CSV or
+a sequence of rows. A one-use stream can train and export. Its checkpoint
+reports that exact resume is unavailable. Check `prepared.describe().replayable`
+before running. A fresh preparation rechecks the original data fingerprint,
+ordered membership, effective settings, fitted coordinates, code, environment,
+provider versions and aliases. A mismatch raises `ExecutionError` with
+`RESUME_MISMATCH` before reading a training batch.
+
+A monitor uses a declared validation metric with `min` or `max`. Ties keep
+the earlier fit. By default the trainer evaluates it at finite epoch end.
+Set `validate_every_steps` on the procedure to schedule validation by
+completed updates instead. A step budget can end before iterator exhaustion.
+Choose a schedule that observes the metric within budget. The policy for
+a monitor with no observation remains [open](../jrt-v3-design.md#decisions-needed-by-particular-consumers).
+Without a monitor the export uses the final successful state.
+
+Passing `run_dir` enables a local record. A checkpoint request, rerun,
+restart or resume without an explicit path creates a new folder under
+`runs/`. Other calls keep the in-memory behaviour. A durable iterative
+run saves the final boundary. Without an explicit save interval it saves
+at epoch end for an epoch budget or monitored fit. Use `every_steps` for
+intermediate saves during a step budget. Retain the checkpoint directory
+as a unit because the latest snapshot can reference a separate best one.
+
+```text
+run directory
+    manifest.json       declaration, provenance, outcome, scores and retained answers
+    history.json        events with progress, statistics and diagnostics
+    fitted.json         selected inference state after successful export
+    checkpoints/        immutable training snapshots and latest.json
+```
+
+Keep these records private when settings, keys, paths or predictions are
+sensitive. Only rerun trusted declarations. A folder holds no copy of the
+original rows. Binding errors close the reader before a folder opens. On
+a failed step inspect the failed record and the last published boundary.
+A process interruption can leave a running manifest. Use the checkpoint
+index to identify what was published.

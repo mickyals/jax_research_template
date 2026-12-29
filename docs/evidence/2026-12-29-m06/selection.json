@@ -1,0 +1,151 @@
+{
+  "controlled_validation": [
+    4,
+    2,
+    2,
+    3
+  ],
+  "declaration": {
+    "algorithm": {
+      "cost": {
+        "loss": {
+          "_target_": "mse"
+        }
+      },
+      "model": {
+        "_target_": "linear",
+        "intercept": true
+      },
+      "procedure": {
+        "_target_": "trainer",
+        "checkpoint": {
+          "mode": "min",
+          "monitor": "val/mae"
+        },
+        "max_epochs": 4,
+        "module": {
+          "_target_": "supervised"
+        },
+        "optimiser": {
+          "_target_": "adam",
+          "learning_rate": 0.1
+        }
+      }
+    },
+    "data": {
+      "batch_size": 2,
+      "dataset": {
+        "_target_": "housing"
+      },
+      "sampler": {
+        "_target_": "shuffle"
+      },
+      "split": {
+        "_target_": "random",
+        "test": 0.2,
+        "train": 0.6,
+        "validation": 0.2
+      }
+    },
+    "evaluation": {
+      "metrics": {
+        "mae": {
+          "answer": "prediction",
+          "metric": {
+            "_target_": "mae"
+          }
+        },
+        "rmse": {
+          "answer": "prediction",
+          "metric": {
+            "_target_": "rmse"
+          }
+        }
+      },
+      "split": "test"
+    },
+    "name": "housing_linear",
+    "precision": "float64",
+    "problem": {
+      "evidence": {
+        "_target_": "paired",
+        "inputs": [
+          "x"
+        ],
+        "reference": "price"
+      },
+      "requests": {
+        "prediction": {
+          "estimand": "mean",
+          "key": [
+            "house_id"
+          ],
+          "measure": {
+            "_target_": "uniform_items"
+          },
+          "quantity": "price",
+          "unit": "CAD"
+        }
+      }
+    },
+    "representation": {
+      "inputs": {
+        "_target_": "vector",
+        "standardize": []
+      },
+      "targets": {
+        "prediction": {
+          "_target_": "identity"
+        }
+      }
+    },
+    "schema_version": "3.0-draft.2",
+    "seed": 42,
+    "tier": 1
+  },
+  "latest": {
+    "consumed": 24,
+    "draws": {
+      "training_items": 24
+    },
+    "epochs": 4,
+    "max_epochs": 4,
+    "max_steps": null,
+    "skipped": 0,
+    "steps": 12,
+    "updates": {
+      "default": 12
+    }
+  },
+  "latest_weights": {
+    "coefficients": [
+      1.1732174056792302,
+      1.1440290794066608
+    ]
+  },
+  "selected": {
+    "consumed": 12,
+    "draws": {
+      "training_items": 12
+    },
+    "epochs": 2,
+    "max_epochs": 4,
+    "max_steps": null,
+    "skipped": 0,
+    "steps": 6,
+    "updates": {
+      "default": 6
+    }
+  },
+  "selected_test_mae": 2.473001991175775,
+  "selected_weights": {
+    "coefficients": [
+      0.5977469826303412,
+      0.5850205238776783
+    ]
+  },
+  "test_keys": [
+    "H0",
+    "H1"
+  ]
+}

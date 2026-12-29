@@ -1,19 +1,23 @@
 """Adapt a freshly resolved housing declaration to a single host execution."""
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from itertools import batched
 from math import isfinite
 from pathlib import Path
 from types import MappingProxyType
 
-from jrt.data import availability, batches, digest, partition, project, training_batches
+from jrt.data import MissingColumn, availability, batches, digest, partition, project, training_batches
+from jrt.data.stream import TrainingStream
 from jrt.evaluation import evaluate, prices
 from jrt.ml.training import TrainerSpec
-from jrt.run import DirectJob, FitReport, IterativeJob, StepResult, execute
+from jrt.run import Checkpoints, DirectJob, ExecutionError, FitReport, IterativeJob, StepResult, execute
+from jrt.run.checkpoint import inventory
 from jrt.utils.issues import Issue
 
+from .config import freeze, pointer
 from .fitted import Fitted, StudyError
+from .record import RunFolder
 from .validation import Report
 
 
@@ -37,6 +41,7 @@ class Description:
     scales: tuple[float, ...]
     input_digest: str
     reference_digest: str
+    replayable: bool
 
 
 @dataclass(frozen=True)
@@ -156,6 +161,21 @@ def prepare(report, doc, source, base_dir):
                                       data.get("bindings", {}))
         path = "/data/split"
         parts = partition(index, split, doc["seed"], evaluation["split"])
+        if isinstance(procedure, TrainerSpec):
+            monitor = (procedure.checkpoint or {}).get("monitor")
+            interval = procedure.validate_every_steps
+            if (monitor or interval) and not parts["validation"]:
+                raise ValueError("Scheduled validation requires a nonempty validation partition.")
+            if monitor:
+                path = "/algorithm/procedure/checkpoint/monitor"
+                size = int(data["batch_size"])
+                per_epoch = (len(parts["train"]) + size - 1) // size
+                limit = procedure.max_steps or procedure.max_epochs * per_epoch
+                # A step limit stops without probing exhaustion.
+                scheduled = interval <= limit if interval else (
+                    procedure.max_epochs is not None or per_epoch < limit)
+                if not scheduled:
+                    raise ValueError("No scheduled validation. A final-validation policy is unresolved.")
         path = "/representation/inputs"
         training = [index[key] for key in parts["train"]]
         means, scales = vector.fit(evidence.inputs, training)
@@ -164,7 +184,12 @@ def prepare(report, doc, source, base_dir):
             report, location, recovery, digest(index, index, (*evidence.inputs, evidence.reference)),
             parts, precision, evidence.inputs, means, scales,
             digest(index, keys, evidence.inputs), digest(index, keys, (evidence.reference,)),
+            location is not None or (isinstance(source, Sequence) and not isinstance(source, Iterator)),
         )
+    except MissingColumn as exc:
+        if exc.name in data.get("bindings", {}):
+            path = pointer("/data/bindings", exc.name)
+        raise _binding(path, str(exc)) from exc
     except (OSError, UnicodeError) as exc:
         raise _binding(path, f"Cannot read the housing source ({type(exc).__name__}).") from exc
     except (ValueError, TypeError, ArithmeticError) as exc:
@@ -188,6 +213,10 @@ class Prepared:
         self._procedure = procedure
         self._module = module
         self._order = order
+        self._stream = None
+        if module is not None:
+            self._stream = TrainingStream(index, description.partitions["train"], batch_size,
+                                          seed=description.report.effective["seed"], order=order)
         self._measure = measure
         self._target = target
         self._reducers = reducers
@@ -203,12 +232,13 @@ class Prepared:
                    "sizes": {k: len(v) for k, v in self._description.partitions.items()}}
         if self._module is not None:
             summary["training"] = self._module.state_summary()
+            summary["providers"] = freeze(inventory(self._providers()))
         return summary
 
     def close(self):
         """Release the temporary input snapshot. Repeated calls are harmless."""
         self._index = None
-        self._module = None
+        self._module = self._stream = None
         self._state = "closed"
 
     def _rows(self, split):
@@ -222,6 +252,8 @@ class Prepared:
                 np.array([self._target(row["price"]) for row in rows], dtype=np.float64))
 
     def _batches(self, epoch):
+        if self._stream is not None and self._state == "running":
+            return self._stream.batches(epoch)
         d = self._description
         return training_batches(self._index, d.partitions["train"], self._size,
                                 seed=d.report.effective["seed"], epoch=epoch, order=self._order)
@@ -278,25 +310,109 @@ class Prepared:
                                                 split, retain)
         return {name: score.value for name, score in self._metrics.items()}
 
-    def run(self, *, retain_predictions=True):
-        """Execute once and retain keyed prices unless explicitly streamed away."""
+    def _check_progress(self, snapshots, progress, start):
+        cursor = snapshots["iterator"]
+        count = len(self._description.partitions["train"])
+        batches = (count + self._size - 1) // self._size
+        current = (cursor["offset"] + self._size - 1) // self._size
+        expected = progress.epochs * count + cursor["offset"]
+        draws = {"training_items": expected} if self._order is not None else {}
+        if (cursor["epoch"] != progress.epochs or expected != progress.consumed
+                or progress.steps + progress.skipped != progress.epochs * batches + current
+                or not 0 <= progress.steps - start <= current
+                or start > progress.epochs * batches
+                or snapshots["optimiser"]["updates"] != progress.steps
+                or progress.updates != {"default": progress.steps} or progress.draws != draws):
+            raise ValueError("Host progress and training state disagree.")
+
+    def _providers(self):
+        return {**self._module.providers(), "iterator": self._stream}
+
+    def _job(self, folder, retain):
+        d = self._description
+        artifacts = {}
+
+        def export():
+            if folder:
+                artifacts["fitted"] = str(self._fitted.save(folder.path / "fitted.json"))
+            return self._fitted
+
+        def evaluate_split(split):
+            values = self._evaluate(split, retain)
+            if split == "validation":
+                return {"val/" + name.split("/", 1)[1]: value for name, value in values.items()}
+            return values
+
+        common = dict(split=d.report.effective["evaluation"]["split"], evaluate=evaluate_split,
+                      export=export, close=self.close, artifacts=artifacts)
+        if self._module is None:
+            return DirectJob(solve=self._solve, **common)
+        options = dict(self._procedure.checkpoint or {})
+        every = self._procedure.validate_every_steps
+        if options.get("monitor") and every is None:
+            every = "epoch"
+        checkpoints = None
+        if folder:
+            if "every_steps" in options:
+                options["every_steps"] = int(options["every_steps"])
+            elif not options and self._procedure.max_steps:
+                options["every_steps"] = self._procedure.max_steps
+            checkpoints = Checkpoints(folder.path / "checkpoints", manifest=folder.identity,
+                                      replayable=d.replayable, **options)
+        return IterativeJob(batches=self._batches, step=self._step,
+                            max_steps=self._procedure.max_steps, max_epochs=self._procedure.max_epochs,
+                            validate_every=every, checkpoints=checkpoints, providers=self._providers,
+                            check_progress=self._check_progress, **common)
+
+    def _restart(self, path):
+        if self._module is None:
+            raise _binding("/algorithm/procedure", "Restart requires a training procedure.")
+        fitted = Fitted.load(path)
+        d = self._description
+        if (fitted.features, fitted.means, fitted.scales, fitted.intercept) != (
+                d.features, d.means, d.scales, self._model.intercept):
+            raise _binding("/representation/inputs", "Restart requires identical fitted coordinates.")
+        self._module.providers()["model"].restore({"coefficients": list(fitted.coefficients)})
+
+    def run(self, *, retain_predictions=True, run_dir=None):
+        """Execute once, optionally recording the run in a new directory.
+
+        Checkpoint settings without a directory create a folder under runs/.
+        A declaration without either option runs entirely in memory.
+        """
+        return self._execute(retain_predictions, run_dir, "run", None)
+
+    def _execute(self, retain_predictions, run_dir, kind, parent):
         if self._state != "ready":
             raise RuntimeError("This preparation has already run or closed.")
         if type(retain_predictions) is not bool:
             raise TypeError("retain_predictions must be a boolean.")
         self._state = "running"
         d = self._description
-        common = dict(split=d.report.effective["evaluation"]["split"],
-                      evaluate=lambda s: self._evaluate(s, retain_predictions),
-                      export=lambda: self._fitted, close=self.close)
-        if self._module is None:
-            job = DirectJob(solve=self._solve, **common)
-        else:
-            job = IterativeJob(batches=self._batches, step=self._step,
-                               max_steps=self._procedure.max_steps,
-                               max_epochs=self._procedure.max_epochs, **common)
-        record = execute(job)
+        folder = None
+        try:
+            if kind == "restart":
+                self._restart(parent)
+            if run_dir is not None or kind != "run" or getattr(self._procedure, "checkpoint", None):
+                folder = RunFolder(run_dir, d, self._module is not None, retain_predictions, kind, parent)
+            job = self._job(folder, retain_predictions)
+            record = execute(job, resume=parent) if kind == "resume" else execute(job)
+        except ExecutionError as error:
+            if folder:
+                checkpoints = getattr(job, "checkpoints", None)
+                folder.finish(error.record, checkpoints=checkpoints)
+            raise
+        finally:
+            if self._state != "closed":
+                self.close()
+
         answers = MappingProxyType({"prediction": self._answer}) if retain_predictions else None
         reason = None if retain_predictions else "Streamed away by request. " + d.recovery
+        artifacts = record.artifacts
+        if folder:
+            results = {"train_mse": self._train_mse, "train_objective": self._objective,
+                       "metrics": self._metrics, "predictions": answers, "absence_reason": reason}
+            artifacts = MappingProxyType(folder.finish(
+                record, results=results, checkpoints=getattr(job, "checkpoints", None)))
         return Run(d, record.fitted, self._train_mse, self._objective, self._metrics, answers,
-                   retain_predictions, reason, record.status, record.events, record.artifacts, self._reducers)
+                   retain_predictions, reason, record.status, record.events, artifacts, self._reducers)

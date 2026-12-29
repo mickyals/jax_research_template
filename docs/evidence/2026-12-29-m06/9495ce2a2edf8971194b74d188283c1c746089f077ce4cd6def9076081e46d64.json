@@ -1,0 +1,374 @@
+{
+  "manifest": {
+    "best": null,
+    "epoch_start": 0,
+    "format": "jrt.checkpoint.v1",
+    "identity": {
+      "every_steps": 1,
+      "finite": true,
+      "max_epochs": 2,
+      "max_steps": null,
+      "mode": "min",
+      "monitor": "val/mae",
+      "providers": {
+        "iterator": {
+          "export": false,
+          "state": {
+            "dtype": "int",
+            "entries": [
+              "epoch",
+              "offset"
+            ],
+            "export": false,
+            "lifetime": "preparation",
+            "order": "seeded epoch permutation",
+            "prefetch": 1,
+            "seed": 42,
+            "shape": [],
+            "size": 2,
+            "train_writer": "batches"
+          },
+          "version": 1
+        },
+        "model": {
+          "export": true,
+          "state": {
+            "aliases": {},
+            "entries": {
+              "coefficients": {
+                "dtype": "float64",
+                "export": true,
+                "lifetime": "preparation",
+                "shape": [
+                  2
+                ],
+                "train_writer": "default"
+              }
+            }
+          },
+          "version": 1
+        },
+        "optimiser": {
+          "export": false,
+          "state": {
+            "export": false,
+            "leaves": [
+              {
+                "dtype": "int32",
+                "shape": []
+              },
+              {
+                "dtype": "float64",
+                "shape": [
+                  2
+                ]
+              },
+              {
+                "dtype": "float64",
+                "shape": [
+                  2
+                ]
+              }
+            ],
+            "lifetime": "preparation",
+            "train_writer": "default",
+            "updates": {
+              "dtype": "int",
+              "shape": []
+            }
+          },
+          "version": 1
+        }
+      },
+      "replayable": true,
+      "settings": {
+        "catalogue": "ed491ddb119f1f32e56ea01955296dda6f2f69562b1fc43b86bbab412b5e5552",
+        "components": {
+          "/algorithm/cost": [
+            "empirical_risk",
+            "jrt.ml",
+            "EmpiricalRisk"
+          ],
+          "/algorithm/cost/loss": [
+            "mse",
+            "jrt.ml",
+            "mse"
+          ],
+          "/algorithm/model": [
+            "linear",
+            "jrt.ml",
+            "Linear"
+          ],
+          "/algorithm/procedure": [
+            "trainer",
+            "jrt.ml.training",
+            "TrainerSpec"
+          ],
+          "/algorithm/procedure/module": [
+            "supervised",
+            "jrt.ml.training",
+            "Supervised"
+          ],
+          "/algorithm/procedure/optimiser": [
+            "adam",
+            "jrt.ml.training",
+            "adam"
+          ],
+          "/data/dataset": [
+            "housing",
+            "jrt.data",
+            "Housing"
+          ],
+          "/data/sampler": [
+            "shuffle",
+            "jrt.data",
+            "shuffle"
+          ],
+          "/data/split": [
+            "random",
+            "jrt.data",
+            "RandomSplit"
+          ],
+          "/evaluation/metrics/mae/metric": [
+            "mae",
+            "jrt.evaluation",
+            "mae"
+          ],
+          "/evaluation/metrics/rmse/metric": [
+            "rmse",
+            "jrt.evaluation",
+            "rmse"
+          ],
+          "/problem/evidence": [
+            "paired",
+            "jrt.problem",
+            "Paired"
+          ],
+          "/problem/requests/prediction/measure": [
+            "uniform_items",
+            "jrt.problem",
+            "uniform_items"
+          ],
+          "/representation/inputs": [
+            "vector",
+            "jrt.representation",
+            "Vector"
+          ],
+          "/representation/targets/prediction": [
+            "identity",
+            "jrt.representation",
+            "identity"
+          ]
+        },
+        "data": "e6334768ab4800fd0660ef12ab858661e2d5e6af2a0ec140dd4f1425cfcc4a77",
+        "effective": {
+          "algorithm": {
+            "cost": {
+              "_target_": "empirical_risk",
+              "loss": {
+                "_target_": "mse"
+              },
+              "penalties": null
+            },
+            "model": {
+              "_target_": "linear",
+              "intercept": true
+            },
+            "procedure": {
+              "_target_": "trainer",
+              "checkpoint": {
+                "every_steps": 1,
+                "mode": "min",
+                "monitor": "val/mae"
+              },
+              "estimator": null,
+              "max_epochs": 2,
+              "max_steps": null,
+              "module": {
+                "_target_": "supervised",
+                "on_empty": "error"
+              },
+              "optimiser": {
+                "_target_": "adam",
+                "learning_rate": 0.1
+              },
+              "validate_every_steps": null
+            }
+          },
+          "data": {
+            "batch_size": 2,
+            "dataset": {
+              "_target_": "housing",
+              "path": null
+            },
+            "sampler": {
+              "_target_": "shuffle"
+            },
+            "split": {
+              "_target_": "random",
+              "test": 0.2,
+              "train": 0.6,
+              "validation": 0.2
+            }
+          },
+          "evaluation": {
+            "metrics": {
+              "mae": {
+                "answer": "prediction",
+                "metric": {
+                  "_target_": "mae"
+                }
+              },
+              "rmse": {
+                "answer": "prediction",
+                "metric": {
+                  "_target_": "rmse"
+                }
+              }
+            },
+            "split": "test"
+          },
+          "name": "housing_linear",
+          "precision": "float64",
+          "problem": {
+            "evidence": {
+              "_target_": "paired",
+              "inputs": [
+                "x"
+              ],
+              "reference": "price"
+            },
+            "requests": {
+              "prediction": {
+                "estimand": "mean",
+                "key": [
+                  "house_id"
+                ],
+                "measure": {
+                  "_target_": "uniform_items"
+                },
+                "quantity": "price",
+                "unit": "CAD"
+              }
+            }
+          },
+          "representation": {
+            "inputs": {
+              "_target_": "vector",
+              "standardize": []
+            },
+            "targets": {
+              "prediction": {
+                "_target_": "identity"
+              }
+            }
+          },
+          "schema_version": "3.0-draft.2",
+          "seed": 42,
+          "tier": 1
+        },
+        "environment": {
+          "device": {
+            "disable_jit": false,
+            "kind": "cpu",
+            "matmul_precision": null,
+            "platform": "cpu",
+            "x64_during_update": true
+          },
+          "jrt_source": "cbc9355eca7257c3eb306fd750ad91ce58613bd2bf853d0b9efcd0edcb677f48",
+          "machine": "x86_64",
+          "packages": {
+            "PyYAML": "6.0.5",
+            "flax": "0.12.12",
+            "jax": "0.11.2",
+            "jaxlib": "0.11.2",
+            "jsonschema": "4.26.0",
+            "numpy": "2.6.0",
+            "optax": "0.2.9"
+          },
+          "python": "3.12.16",
+          "system": "Linux"
+        },
+        "partitions": {
+          "test": [
+            "H0",
+            "H1"
+          ],
+          "train": [
+            "H7",
+            "H3",
+            "H2",
+            "H8",
+            "H5",
+            "H6"
+          ],
+          "validation": [
+            "H9",
+            "H4"
+          ]
+        },
+        "precision": "float64",
+        "streams": {
+          "evaluation": "ordered membership",
+          "split": "seed",
+          "training": "jrt/train/{seed}/{epoch}"
+        },
+        "transforms": {
+          "features": [
+            "x"
+          ],
+          "fitted_on": "train",
+          "means": [
+            0.0
+          ],
+          "scales": [
+            1.0
+          ],
+          "target": "identity"
+        }
+      },
+      "validate_every": "epoch"
+    },
+    "progress": {
+      "consumed": 2,
+      "draws": {
+        "training_items": 2
+      },
+      "epochs": 0,
+      "max_epochs": 2,
+      "max_steps": null,
+      "skipped": 0,
+      "steps": 1,
+      "updates": {
+        "default": 1
+      }
+    },
+    "score": null
+  },
+  "snapshots": {
+    "iterator": {
+      "epoch": 0,
+      "offset": 2
+    },
+    "model": {
+      "coefficients": [
+        0.09999999986842106,
+        0.09999999967532469
+      ]
+    },
+    "optimiser": {
+      "leaves": [
+        1,
+        [
+          -0.7599999999999998,
+          -0.30799999999999994
+        ],
+        [
+          0.05776000000000005,
+          0.009486400000000008
+        ]
+      ],
+      "updates": 1
+    }
+  }
+}

@@ -144,8 +144,45 @@ class Experiment:
         report, document = self._resolve()
         return prepare(report, document, source, self._base_dir)
 
-    def run(self, *, source=None, retain_predictions=True):
+    def run(self, *, source=None, retain_predictions=True, run_dir=None):
         """Prepare afresh and execute once, retaining keyed prices by default."""
         if type(retain_predictions) is not bool:
             raise TypeError("retain_predictions must be a boolean.")
-        return self.prepare(source=source).run(retain_predictions=retain_predictions)
+        return self.prepare(source=source).run(retain_predictions=retain_predictions, run_dir=run_dir)
+
+    def resume(self, path, *, source=None, run_dir=None, retain_predictions=True):
+        """Continue a compatible training checkpoint in a fresh run folder.
+
+        Supply the original replayable rows or reopen the declared CSV.
+        A completed budget proceeds directly to selection and evaluation.
+        """
+        if type(retain_predictions) is not bool or path is None:
+            raise TypeError("Supply a checkpoint path and Boolean retention choice.")
+        return self.prepare(source=source)._execute(retain_predictions, run_dir, "resume", path)
+
+    def restart(self, path, *, source=None, run_dir=None, retain_predictions=True):
+        """Start new training from a fitted export with fresh counters and moments."""
+        if type(retain_predictions) is not bool:
+            raise TypeError("retain_predictions must be a boolean.")
+        return self.prepare(source=source)._execute(retain_predictions, run_dir, "restart", path)
+
+    @classmethod
+    def rerun(cls, path, *, source=None, run_dir=None, registries=None, base_dir=None):
+        """Refit a recorded declaration from scratch with its original inputs.
+
+        Supply trusted registrations again, and base_dir for a relative CSV
+        in the recorded mapping. Check the effective computation, environment,
+        partition and source before fitting. The original folder is read only.
+        """
+        from .record import identity, read_record
+
+        record = read_record(path)
+        study = cls(record["declaration"], registries=registries, base_dir=base_dir)
+        prepared = study.prepare(source=source)
+        try:
+            current = identity(prepared.describe(), prepared._module is not None)
+            if current != record["identity"]:
+                raise ValueError("Rerun inputs, environment or resolved computation differ.")
+            return prepared._execute(record["retain_predictions"], run_dir, "rerun", path)
+        finally:
+            prepared.close()

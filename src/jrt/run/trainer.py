@@ -58,16 +58,19 @@ class Trainer:
     def _validate(self, job, progress):
         self.operation = "validation"
         metrics = job.evaluate("validation")
-        self._emit(Event("validated", progress, split="validation", metrics=metrics))
+        event = Event("validated", progress, split="validation", metrics=metrics)
+        self._emit(event)
+        return event.metrics
 
     def fit(self, job, *, progress: Progress) -> FitReport:
-        """Fit from fresh progress, leaving final evaluation and job cleanup to execute.
+        """Fit from fresh or checked progress, leaving final evaluation and job cleanup to execute.
 
         Epoch indices start at zero. Each iterator belongs to this call.
         A step limit stops immediately without probing for exhaustion.
         """
         self.operation = "budget"
-        if progress != _budget(job):
+        checkpoints = getattr(job, "checkpoints", None)
+        if checkpoints is None and progress != _budget(job):
             raise ValueError("Expected fresh progress matching the job budget.")
         every = getattr(job, "validate_every", None)
         if every is not None and every != "epoch" and (type(every) is not int or every <= 0):
@@ -78,8 +81,8 @@ class Trainer:
         if not finite and (progress.max_epochs is not None or every == "epoch"):
             raise ValueError("An unbounded stream cannot use an epoch budget or cadence.")
 
-        while True:
-            start = progress.steps
+        start = checkpoints.start if checkpoints is not None else 0
+        while progress.steps != progress.max_steps and progress.epochs != progress.max_epochs:
             self.operation = "batches"
             batches = job.batches(progress.epochs)
             with _closing(getattr(batches, "close", lambda: None)):
@@ -93,9 +96,14 @@ class Trainer:
                         if not finite:
                             raise NotImplementedError("Unbounded skips need a progress policy.")
                     else:
+                        metrics = None
                         if type(every) is int and progress.steps % every == 0:
-                            self._validate(job, progress)
-                        if progress.steps == progress.max_steps:
+                            metrics = self._validate(job, progress)
+                        final = progress.steps == progress.max_steps
+                        if checkpoints is not None:
+                            self.operation = "checkpoint"
+                            checkpoints.boundary(progress, start, metrics, final=final)
+                        if final:
                             self.operation = "iterator_close"
                             return FitReport("max_steps", progress)
                     self.operation = "batches"
@@ -106,7 +114,10 @@ class Trainer:
             self._emit(Event("epoch", progress))
             if progress.steps == start:
                 raise ValueError("Epoch exhausted without a completed step.")
-            if every == "epoch":
-                self._validate(job, progress)
-            if progress.epochs == progress.max_epochs:
-                return FitReport("max_epochs", progress)
+            start = progress.steps
+            metrics = self._validate(job, progress) if every == "epoch" else None
+            if checkpoints is not None:
+                self.operation = "checkpoint"
+                checkpoints.boundary(progress, start, metrics, epoch=True,
+                                     final=progress.epochs == progress.max_epochs)
+        return FitReport("max_epochs" if progress.max_epochs else "max_steps", progress)
