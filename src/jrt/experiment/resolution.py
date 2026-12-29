@@ -6,7 +6,7 @@ from inspect import signature
 
 from jrt.problem import evidence_registry
 
-from .config import error, freeze, pointer, thaw
+from .config import ConfigError, error, freeze, pointer, thaw
 
 
 def discover(registries):
@@ -14,15 +14,20 @@ def discover(registries):
     registries = dict(registries)
     if "evidence" not in registries:
         registries["evidence"] = evidence_registry()
-    pending = list(registries.values())
-    seen = set()
+    pending = list(dict.fromkeys(registries.values()))
+    loaded = []
     while pending:
-        registry = pending.pop()
-        if registry in seen:
-            continue
-        seen.add(registry)
-        for name in registry.select():
-            pending.extend(registry.entry(name).components.values())
+        # An import can register a child on a previously visited registry.
+        # Finish the imports first, then recheck every reachable child link.
+        for registry in pending:
+            registry.select()
+        loaded.extend(pending)
+        pending = []
+        for registry in loaded:
+            for name in registry.select():
+                for child in registry.entry(name).components.values():
+                    if child not in loaded and child not in pending:
+                        pending.append(child)
     return registries
 
 
@@ -43,6 +48,7 @@ class Resolver:
 
     def _options(self, registry, entry, selector, path):
         """Locate signature failures without parsing the registry's display text."""
+        self.entries[path] = entry
         description = registry.describe()[entry.name]
         options = description["options"]
         supplied = selector.keys() - {"_target_"}
@@ -52,36 +58,47 @@ class Resolver:
             hint = "Valid options are " + ", ".join(options) if options else "Remove this option."
             self.errors.append(error("REGISTRY_OPTION", pointer(path, key), issue,
                                      list(options), selector.get(key), hint))
+        # A child signature error leaves the parent's ordinary options checkable.
+        ordinary = {key: selector[key] for key in supplied & options.keys()
+                    if key not in entry.components}
+        self._values(entry, ordinary, path)
         for key, child in entry.components.items():
             if selector.get(key) is not None:
                 self._resolve(child, selector[key], pointer(path, key))
 
-    def _inspect(self, entry, resolved, path):
-        self.entries[path] = entry
+    def _values(self, entry, resolved, path):
         for key, rule in entry.metadata.get("options", {}).items():
             if key in resolved:
                 for reason in rule.errors_for(resolved[key]):
                     self.errors.append(error("REGISTRY_OPTION", pointer(path, key),
                                              "Invalid option value.", reason, resolved[key],
                                              f"Option {key} {reason}"))
+
+    def _inspect(self, entry, resolved, path):
+        self.entries[path] = entry
+        self._values(entry, resolved, path)
         for key, child in entry.components.items():
             value = resolved.get(key)
             if value is not None:
                 self._inspect(child.entry(value["_target_"]), value, pointer(path, key))
 
-    def _resolve(self, registry, selector, path):
+    def _resolve(self, registry, selector, path, *, default=None):
         if not isinstance(selector, Mapping):
             self.errors.append(error("REGISTRY_OPTION", path, "Invalid child selector.",
                                      "mapping", selector, "Supply a mapping with _target_."))
             return selector
+        target_path = pointer(path, "_target_")
+        if default is not None and "_target_" not in selector:
+            selector = {"_target_": default, **selector}
+            target_path = path
         name = selector.get("_target_")
         if registry is None or not isinstance(name, str):
-            self._unknown(pointer(path, "_target_"), name, registry.select() if registry else [])
+            self._unknown(target_path, name, registry.select() if registry else [])
             return selector
         try:
             entry = registry.entry(name)
         except KeyError:
-            self._unknown(pointer(path, "_target_"), name, registry.select())
+            self._unknown(target_path, name, registry.select())
             return selector
         try:
             options = registry.resolve(**selector)
@@ -95,11 +112,19 @@ class Resolver:
             return selector
         # Registry defaults and ordinary mappings are borrowed. Own them before
         # inspecting list-valued children or exposing any resolved options.
-        result = thaw(freeze({"_target_": entry.name, **options}))
+        try:
+            result = thaw(freeze({"_target_": entry.name, **options}, path))
+        except ConfigError as exc:
+            self.errors.append(error("REGISTRY_OPTION", exc.issue.path, "Invalid registry default.",
+                                     "finite JSON data", None, "Check the registered defaults."))
+            return selector
         self._inspect(entry, result, path)
         return result
 
     def slot(self, obj, field, path, kind=None):
+        # A linked child was checked by the registry, including on binding failure.
+        if path in self.entries and field in self.entries[path].components:
+            return
         child = pointer(path, field)
         if obj.get(field) is not None and child not in self.entries:
             obj[field] = self._resolve(self.registries.get(kind or field), obj[field], child)
@@ -137,28 +162,15 @@ class Resolver:
             roles = algorithm if singular else algorithm[kind + "s"]
             prefix = "/algorithm" if singular else f"/algorithm/{kind}s"
             for role in [kind] if singular else roles:
-                if kind == "cost" and "_target_" not in roles[role]:
-                    roles[role] = {"_target_": "empirical_risk", **roles[role]}
-                self.slot(roles, role, prefix, kind)
+                path = pointer(prefix, role)
+                roles[role] = self._resolve(self.registries.get(kind), roles[role], path,
+                                            default="empirical_risk" if kind == "cost" else None)
                 if kind == "cost" and roles[role]["_target_"] == "empirical_risk":
-                    path = pointer(prefix, role)
                     if path in self.entries:
                         self.slot(roles[role], "loss", path)
                     self._list(roles[role], "penalties", path, "penalty")
 
         self.slot(algorithm, "procedure", "/algorithm")
-        procedure = algorithm["procedure"]
-        if procedure["_target_"] == "trainer":
-            # The schema declares these slots even if a registration did not
-            # attach its own child registry. Never interpret arbitrary options.
-            if "/algorithm/procedure" in self.entries:
-                for key in ("module", "estimator", "optimiser", "schedule", "early_stopping"):
-                    self.slot(procedure, key, "/algorithm/procedure")
-            for i, update in enumerate(procedure.get("updates") or []):
-                path = f"/algorithm/procedure/updates/{i}"
-                self.slot(update, "optimiser", path)
-                self.slot(update, "schedule", path)
-                self.slot(update["parameters"], "filter", path + "/parameters")
 
         evaluation = doc["evaluation"]
         for name, spec in evaluation["metrics"].items():
@@ -166,3 +178,15 @@ class Resolver:
         self.slot(evaluation, "sampler", "/evaluation")
         for kind in ("callback", "logger", "figure"):
             self._list(doc.get("monitor", {}), kind + "s", "/monitor", kind)
+
+    def trainer_slots(self, procedure):
+        """Resolve schema-defined children after checking the active trainer options."""
+        root = "/algorithm/procedure"
+        if root in self.entries:
+            for key in ("module", "estimator", "optimiser", "schedule", "early_stopping"):
+                self.slot(procedure, key, root)
+        for i, update in enumerate(procedure.get("updates") or []):
+            path = f"{root}/updates/{i}"
+            self.slot(update, "optimiser", path)
+            self.slot(update, "schedule", path)
+            self.slot(update["parameters"], "filter", path + "/parameters")

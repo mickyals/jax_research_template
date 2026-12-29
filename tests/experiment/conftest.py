@@ -5,6 +5,7 @@ from functools import wraps
 from pathlib import Path
 
 import pytest
+import yaml
 
 from jrt.experiment import Experiment
 from jrt.problem import evidence_registry
@@ -14,6 +15,13 @@ from jrt.utils.schema import Field
 
 EXAMPLES = (Path(__file__).resolve().parents[2] / "docs/jrt-v3/Specifications"
             / "JRT-v3-phase-2-examples.yaml")
+
+
+@pytest.fixture(scope="module")
+def example_documents():
+    """Read the fixed Phase 2 inputs independently of Experiment's loader."""
+    with EXAMPLES.open(encoding="utf-8") as stream:
+        return {doc["name"]: doc for doc in yaml.safe_load_all(stream)}
 
 
 @pytest.fixture

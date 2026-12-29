@@ -89,5 +89,16 @@ def test_nested_duplicate_has_the_original_path_and_a_safe_location(tmp_path):
 def test_malformed_scalar_cannot_escape_as_a_constructor_error(tmp_path):
     source = tmp_path / "invalid.yaml"
     source.write_text("name: study\nseed: !!int wrong")
-    with pytest.raises(ConfigError, match="invalid.yaml:2"):
+    with pytest.raises(ConfigError, match="invalid.yaml:2:7") as caught:
         Experiment.from_config(source)
+    assert caught.value.issue.path == "/seed"
+    assert caught.value.issue.code == "CONFIG_SOURCE"
+
+
+def test_unsupported_timestamp_fails_before_scalar_construction(tmp_path):
+    source = tmp_path / "timestamp.yaml"
+    source.write_text("name: study\nseed: !!timestamp wrong")
+    with pytest.raises(ConfigError, match="timestamp.yaml:2:7") as caught:
+        Experiment.from_config(source)
+    assert caught.value.issue.path == "/seed"
+    assert caught.value.issue.code == "CONFIG_SOURCE"

@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from importlib.resources import files
 from types import MappingProxyType
 
@@ -71,12 +71,25 @@ class Report:
                 and all(entry is other._entries[path] for path, entry in self._entries.items()))
 
 
-def _shape_errors(failure):
+def _shape_errors(failure, missing):
     path = ""
     for part in failure.absolute_path:
         path = pointer(path, part)
     rule, expected, value = failure.validator, failure.validator_value, failure.instance
     hint = "Check the versioned experiment schema."
+    if rule == "required":
+        # The validator emits one failure per absence with the entire required
+        # list each time. Identify the fields without parsing display text.
+        for key in expected:
+            child = pointer(path, key)
+            if key not in value and child not in missing:
+                missing.add(child)
+                # Conditional requirements belong to the containing rule, e.g.
+                # named models changing which trainer update form is allowed.
+                location = child if key in failure.schema.get("properties", {}) else path
+                yield error("CONFIG_SHAPE", location, f"Missing required field {key!r}.",
+                            key, None, f"Supply {child}.")
+        return
     if rule == "oneOf" and isinstance(value, dict):
         # Report only the chosen procedure's branch. A competing branch can
         # reject every option that is actually valid for this procedure.
@@ -85,7 +98,7 @@ def _shape_errors(failure):
             branch = 0 if target == "trainer" else 1 if target == "least_squares" else 2
             for child in failure.context:
                 if child.schema_path[0] == branch:
-                    yield from _shape_errors(child)
+                    yield from _shape_errors(child, missing)
             return
         if all("required" in choice for choice in expected):
             fields = [choice["required"][0] for choice in expected]
@@ -101,11 +114,33 @@ def _shape_errors(failure):
     yield error("CONFIG_SHAPE", path, f"Failed schema rule {rule}.", expected, value, hint)
 
 
+def _check_shape(document):
+    missing = set()
+    return [issue for failure in _VALIDATOR.iter_errors(document)
+            for issue in _shape_errors(failure, missing)]
+
+
+def _procedure_defaults(document, submitted):
+    """Check added built-in options against the same schema as explicit ones."""
+    algorithm = document["algorithm"]
+    procedure = algorithm["procedure"]
+    if procedure["_target_"] not in ("trainer", "least_squares"):
+        return []
+    # None disables omitted optional slots. Explicit nulls already faced the
+    # source schema. Keep the full defaults in the effective report.
+    active = {key: value for key, value in procedure.items() if value is not None}
+    if active.keys() <= submitted.keys():
+        return []
+    candidate = {**document, "algorithm": {**algorithm, "procedure": active}}
+    return [replace(issue, code="REGISTRY_OPTION",
+                    message=f"Invalid procedure default. {issue.message}")
+            for issue in _check_shape(candidate)]
+
+
 def validate(document, registries):
     """Check an editable copy. Preserve original paths through canonicalization."""
     declaration = freeze(redact(document))
-    errors = [issue for failure in _VALIDATOR.iter_errors(document)
-              for issue in _shape_errors(failure)]
+    errors = _check_shape(document)
     if not errors and "procedure" in registries:
         procedure = document["algorithm"]["procedure"]
         name = procedure["_target_"]
@@ -116,14 +151,19 @@ def validate(document, registries):
         else:
             if name != canonical:
                 procedure["_target_"] = canonical
-                errors.extend(issue for failure in _VALIDATOR.iter_errors(document)
-                              for issue in _shape_errors(failure))
+                errors.extend(_check_shape(document))
     if errors:
         empty = MappingProxyType({})
         return Report(declaration, declaration, tuple(errors), empty, None, empty)
 
+    submitted = document["algorithm"]["procedure"]
     resolver = Resolver(registries, errors)
     resolver.resolve(document)
+    defaults = _procedure_defaults(document, submitted)
+    errors.extend(defaults)
+    procedure = document["algorithm"]["procedure"]
+    if not defaults and procedure["_target_"] == "trainer":
+        resolver.trainer_slots(procedure)
     if not errors:
         metadata = {path: entry.metadata for path, entry in resolver.entries.items()}
         errors.extend(compatibility(document, metadata))

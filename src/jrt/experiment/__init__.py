@@ -24,8 +24,9 @@ class Experiment:
         Required when selecting from multiple documents or using keyword fields.
     registries : mapping, optional
         Trusted component registries keyed by slot. Registries remain
-        shared so a new validation sees explicit replacements. Creating a
-        study completes discovery of trusted registration modules.
+        shared so a new validation sees explicit replacements. Creation
+        discovers trusted modules, including children added by other
+        registrations. Finish discovery for new links after a registry edit.
 
     Notes
     -----
@@ -78,7 +79,16 @@ class Experiment:
         return type(self)({**self.config, **changes}, registries=self._registries)
 
     def validate(self) -> Report:
-        """Collect static issues and pending checks without building components."""
+        """Collect static issues and pending checks without building components.
+
+        Returns
+        -------
+        Report
+            An owned snapshot of the submitted and effective settings with
+            common credentials masked. A malformed built-in procedure gives
+            CONFIG_SHAPE. A registered default that invalidates an otherwise
+            valid procedure gives REGISTRY_OPTION.
+        """
         return validate(self.to_config(), self._registries)
 
     def describe(self) -> Report:

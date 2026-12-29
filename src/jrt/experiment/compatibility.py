@@ -10,6 +10,10 @@ def roles(algorithm, kind):
     return algorithm.get(kind + "s", {})
 
 
+def _role_path(algorithm, kind, role):
+    return f"/algorithm/{kind}" if kind in algorithm else f"/algorithm/{kind}s/{role}"
+
+
 def compatibility(doc, metadata):
     issues = []
 
@@ -63,19 +67,24 @@ def compatibility(doc, metadata):
         reject("/algorithm/model", "linear", algo["model"]["_target_"],
                "Choose a linear model or a compatible fitting procedure.")
 
-    if "cost" in algo and "model" in algo:
-        output = algo["model"].get("output")
-        required = metadata.get("/algorithm/cost/loss", {}).get("output")
+    models = roles(algo, "model")
+    costs = roles(algo, "cost")
+    for role, model in models.items():
+        if role not in costs:
+            continue
+        output = model.get("output")
+        loss = _role_path(algo, "cost", role) + "/loss"
+        required = metadata.get(loss, {}).get("output")
         if required and output is not None and required != output:
-            reject("/algorithm/model/output", required, output, "Match model and loss conventions.")
+            reject(_role_path(algo, "model", role) + "/output", required, output,
+                   "Match model and loss conventions.")
 
     if procedure["_target_"] != "trainer":
         return issues
-    models = roles(algo, "model")
-    costs = roles(algo, "cost")
     for role in metadata.get(root + "/module", {}).get("roles", ()):
-        for field, named in (("models", models), ("costs", costs)):
+        for kind, named in (("model", models), ("cost", costs)):
             if role not in named:
+                field = kind if kind in algo else kind + "s"
                 reject("/algorithm/" + field, role, list(named), "Supply the required module role.")
     controls = {field: procedure.get(field) for field in ("checkpoint", "early_stopping", "schedule")}
     for i, update in enumerate(procedure.get("updates") or []):
@@ -88,7 +97,7 @@ def compatibility(doc, metadata):
     if allowed:
         for role, cost in costs.items():
             if cost["_target_"] not in allowed:
-                path = "/algorithm/cost" if "cost" in algo else f"/algorithm/costs/{role}"
+                path = _role_path(algo, "cost", role)
                 reject(path, allowed, cost["_target_"], "Match the estimator to the criterion.")
 
     split = data["split"]

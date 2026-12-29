@@ -10,6 +10,9 @@ from types import MappingProxyType
 import yaml
 
 
+_SCALAR_TAGS = {f"tag:yaml.org,2002:{kind}" for kind in ("str", "int", "float", "bool", "null")}
+
+
 @dataclass(frozen=True)
 class Issue:
     """Locate a problem or pending check by stage, code and JSON pointer."""
@@ -92,7 +95,7 @@ def _read_node(loader, node, path="", parents=()):
     if isinstance(node, yaml.SequenceNode) and node.tag == "tag:yaml.org,2002:seq":
         return tuple(_read_node(loader, item, pointer(path, i), parents)
                      for i, item in enumerate(node.value))
-    if isinstance(node, yaml.ScalarNode):
+    if isinstance(node, yaml.ScalarNode) and node.tag in _SCALAR_TAGS:
         try:
             value = loader.construct_object(node)
         except (yaml.YAMLError, ValueError, TypeError, OverflowError, KeyError, IndexError):
@@ -145,17 +148,24 @@ def select(source, name):
 
 
 _SECRET = re.compile(r"password|passwd|secret|token|credential|api[_-]?key|authorization", re.I)
+_NAMED_MAPS = {
+    "/problem/requests", "/representation/targets", "/algorithm/models",
+    "/algorithm/costs", "/evaluation/metrics",
+}
 
 
 def redact(value, path=""):
-    """Exclude sensitive settings from all public diagnostics."""
-    if _SECRET.search(path):
-        return "[redacted]"
+    """Treat only names at the declaration's role paths as identifiers."""
+    # A diagnostic can start inside a credential subtree.
+    parent = path
+    while parent:
+        parent, _, key = parent.rpartition("/")
+        if parent not in _NAMED_MAPS and _SECRET.search(key):
+            return "[redacted]"
     if isinstance(value, Mapping):
-        named = path in ("requests", "targets", "models", "costs", "metrics")
-        return {key: redact(item, "" if named else key) for key, item in value.items()}
+        return {key: redact(item, pointer(path, key)) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
-        return [redact(item) for item in value]
+        return [redact(item, pointer(path, i)) for i, item in enumerate(value)]
     if isinstance(value, str) and re.search(r"://[^/]*@|[?&](token|key|signature)=", value, re.I):
         return "[redacted]"
     return value

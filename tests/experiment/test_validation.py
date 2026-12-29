@@ -2,7 +2,10 @@
 
 import logging
 import random
+import sys
+from collections.abc import Mapping
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -22,11 +25,28 @@ CASES = {
 }
 
 
+def example_selectors(value, path=""):
+    """The eight Phase 2 examples use _target_ only for components."""
+    if isinstance(value, Mapping):
+        if "_target_" in value:
+            yield path, value["_target_"]
+        for key, child in value.items():
+            yield from example_selectors(child, f"{path}/{key}")
+    elif isinstance(value, (list, tuple)):
+        for index, child in enumerate(value):
+            yield from example_selectors(child, f"{path}/{index}")
+
+
 @pytest.mark.parametrize("name", CASES)
-def test_all_studies_resolve_without_execution(name, study, slots, effects, monkeypatch):
-    """CFG-01 and CFG-06 compare independent keys and look for validation effects."""
+def test_all_studies_resolve_without_execution(
+        name, study, example_documents, slots, effects, monkeypatch):
+    """CFG-01 and CFG-06 check keys, every selected entry and validation effects."""
     experiment = study(name)
-    settings = experiment.to_config()
+    settings = dict(example_documents[name])
+    assert experiment.to_config() == settings
+    expected = dict(example_selectors(settings))
+    if "loss" in settings["algorithm"].get("cost", {}):
+        expected.setdefault("/algorithm/cost", "empirical_risk")
     settings.pop("schema_version")
     direct = Experiment(**settings, registries=slots)
 
@@ -44,8 +64,14 @@ def test_all_studies_resolve_without_execution(name, study, slots, effects, monk
         guard.setattr(random, "random", count("draws"))
         guard.setattr(logging, "getLogger", count("loggers"))
         report = experiment.validate()
-        assert report == experiment.validate() == experiment.describe() == direct.validate()
+        repeats = experiment.validate(), experiment.describe(), direct.validate()
     assert report.ok, report.errors
+    # An unresolved selector can survive verbatim in the effective configuration.
+    assert {path: entry.name for path, entry in report._entries.items()} == expected
+    assert dict(example_selectors(report.effective)) == expected
+    for other in repeats:
+        assert other == report
+        assert report.same_components(other)
     assert report.deferred and all(item.stage == "prepare" for item in report.deferred)
     assert {k: req.key for k, req in report.requests.items()} == CASES[name]
     assert all(report.requests[spec["answer"]] for spec in settings["evaluation"]["metrics"].values())
@@ -70,6 +96,33 @@ def invalid(report, code, path):
     assert not report.ok and all(e.code == code for e in report.errors), report.errors
     assert all(e.stage == "validate" and e.hint for e in report.errors)
     assert path in {e.path for e in report.errors}, report.errors
+
+
+def test_unknown_evaluation_sampler_fails_with_a_valid_estimator_sampler(study, effects):
+    base = study("point_generation")
+    assert base.validate().ok
+    evaluation = base.to_config()["evaluation"]
+    evaluation["sampler"]["_target_"] = "unknown"
+    report = base.replace(evaluation=evaluation).validate()
+    invalid(report, "REGISTRY_OPTION", "/evaluation/sampler/_target_")
+    issue, = report.errors
+    assert issue.actual == "unknown" and "langevin" in issue.expected
+    assert effects.total() == 0
+
+
+def test_metric_checks_the_unit_of_an_existing_answer(study, slots, effects):
+    metrics = slots["metric"]
+    rmse = metrics.entry("rmse")
+    metrics.replace("rmse", rmse.target, metadata={**rmse.metadata, "units": ("CAD",)})
+    base = study("housing_linear")
+    assert base.validate().ok
+    problem = base.to_config()["problem"]
+    problem["requests"]["prediction"]["unit"] = "K"
+    report = base.replace(problem=problem).validate()
+    invalid(report, "INCOMPATIBLE", "/evaluation/metrics/rmse/answer")
+    issue, = report.errors
+    assert issue.expected == ("CAD",) and issue.actual == "K"
+    assert effects.total() == 0
 
 
 def test_typo_reaches_registered_adam_and_other_branches_still_report(study):
@@ -193,6 +246,33 @@ def test_redaction_and_ordinary_mapping_with_selector_like_data(study):
     assert experiment.to_config()["monitor"]["loggers"][0]["backend_options"]["token"] == "hidden-value"
 
 
+def test_only_structural_role_maps_exempt_names_from_redaction(study):
+    options = {key: {"token": "private-value"}
+               for key in ("metrics", "requests", "models", "costs", "targets")}
+    logger = {"_target_": "log", "backend_options": options}
+    experiment = study("housing_linear").replace(monitor={"loggers": [logger]})
+    report = experiment.describe()
+    assert report.ok
+    for snapshot in (report.declaration, report.effective):
+        backend = snapshot["monitor"]["loggers"][0]["backend_options"]
+        assert all(backend[key]["token"] == "[redacted]" for key in options)
+    malformed = experiment.replace(tier=options).validate()
+    invalid(malformed, "CONFIG_SHAPE", "/tier")
+    assert "private-value" not in repr(malformed)
+    assert experiment.to_config()["monitor"]["loggers"][0] == logger
+
+
+def test_option_diagnostics_within_credentials_remain_redacted(study, slots):
+    stores = Registry("stores")
+    stores.register("local", lambda: None)
+    slots["logger"].register("upload", lambda credential: None, components={"credential": stores})
+    logger = {"_target_": "upload", "credential": {"_target_": "local", "typo": "private-value"}}
+    report = study("housing_linear").replace(monitor={"loggers": [logger]}).validate()
+    invalid(report, "REGISTRY_OPTION", "/monitor/loggers/0/credential/typo")
+    assert report.errors[0].actual == "[redacted]"
+    assert "private-value" not in repr(report)
+
+
 def test_observed_inputs_are_checked_before_build(study):
     base = study("digit_generation")
     problem = base.to_config()["problem"]
@@ -267,3 +347,125 @@ def test_unknown_target_mapping_and_wrong_loss_output_are_independent(study):
                           algorithm=settings["algorithm"]).validate()
     invalid(report, "INCOMPATIBLE", "/representation/targets/typo")
     invalid(report, "INCOMPATIBLE", "/algorithm/model/output")
+
+
+@pytest.mark.parametrize("named_model,named_cost", [(False, True), (True, False), (True, True)])
+def test_named_roles_preserve_loss_requirements_and_output_path(study, named_model, named_cost):
+    base = study("digit_probabilities")
+    algo = base.to_config()["algorithm"]
+    model = algo["model"]
+    if named_model:
+        algo["models"] = {"default": algo.pop("model")}
+        procedure = algo["procedure"]
+        procedure["updates"] = [{"parameters": {"model": "default"},
+                                 "optimiser": procedure.pop("optimiser")}]
+    if named_cost:
+        algo["costs"] = {"default": algo.pop("cost")}
+    assert base.replace(algorithm=algo).validate().ok
+    model["output"] = "probabilities"
+    path = "/algorithm/models/default/output" if named_model else "/algorithm/model/output"
+    invalid(base.replace(algorithm=algo).validate(), "INCOMPATIBLE", path)
+
+
+@pytest.mark.parametrize("solver", ["invalid", float("inf")])
+def test_replaced_solver_default_is_checked_before_use(study, slots, solver):
+    base = study("housing_linear")
+    algo = base.to_config()["algorithm"]
+    del algo["procedure"]["solver"]
+    experiment = base.replace(algorithm=algo)
+    old = experiment.validate()
+    assert old.ok
+    slots["procedure"].replace("ols", lambda solver=solver: None)
+    invalid(experiment.validate(), "REGISTRY_OPTION", "/algorithm/procedure/solver")
+    assert old.effective["algorithm"]["procedure"]["solver"] == "qr"
+    assert base.validate().ok  # An explicit valid solver overrides the default.
+
+
+@pytest.mark.parametrize("default", ["budget", "updates"])
+def test_trainer_defaults_cannot_add_a_budget_or_malformed_updates(study, slots, default):
+    experiment = study("housing_mlp")
+    algo = experiment.to_config()["algorithm"]
+    algo["procedure"]["_target_"] = "train"
+    alias = experiment.replace(algorithm=algo)
+    assert alias.validate().ok
+
+    def trainer(module, max_steps=3 if default == "budget" else None, max_epochs=None,
+                optimiser=None, updates=[{}] if default == "updates" else None,
+                estimator=None, checkpoint=None, early_stopping=None):
+        raise AssertionError("Unexpected construction")
+
+    slots["procedure"].replace("trainer", trainer)
+    for selected in (experiment, alias):
+        report = selected.validate()
+        invalid(report, "REGISTRY_OPTION", "/algorithm/procedure")
+        assert any("default" in issue.message.lower() for issue in report.errors)
+        if default == "budget":
+            assert "max_steps" in report.errors[0].hint and "max_epochs" in report.errors[0].hint
+        else:
+            assert any("parameters" in issue.path for issue in report.errors)
+
+
+def test_independent_option_and_child_errors_survive_a_signature_failure(study):
+    base = study("housing_mlp")
+    algo = base.to_config()["algorithm"]
+    algo["model"]["hidden_dims"] = [-1]
+    algo["model"]["activation"]["typo"] = True
+    procedure = algo["procedure"]
+    procedure["optimiser"]["learning_rae"] = procedure["optimiser"].pop("learning_rate")
+    procedure["schedule"] = {"_target_": "unknown"}
+    report = base.replace(algorithm=algo).validate()
+    invalid(report, "REGISTRY_OPTION", "/algorithm/model/activation/typo")
+    assert sorted(issue.path for issue in report.errors) == [
+        "/algorithm/model/activation/typo",
+        "/algorithm/model/hidden_dims",
+        "/algorithm/procedure/optimiser/learning_rae",
+        "/algorithm/procedure/optimiser/learning_rate",
+        "/algorithm/procedure/schedule/_target_",
+    ]
+
+
+def test_missing_empirical_risk_points_to_the_submitted_cost(study, slots):
+    slots["cost"] = Registry("cost")
+    base = study("housing_linear")
+    report = base.validate()
+    invalid(report, "REGISTRY_OPTION", "/algorithm/cost")
+    assert report.errors[0].actual == "empirical_risk"
+    algo = base.to_config()["algorithm"]
+    algo["cost"]["_target_"] = "empirical_risk"
+    invalid(base.replace(algorithm=algo).validate(), "REGISTRY_OPTION", "/algorithm/cost/_target_")
+
+
+@pytest.mark.parametrize("model_first", [True, False])
+def test_discovery_finishes_cross_registrations_before_validation(
+        study, slots, tmp_path, monkeypatch, model_first):
+    # One catalogue contributes to a second registry that may already have
+    # been visited. Only the resulting child catalogue supplies the dataset.
+    model = Registry("model", kind="function", contract=("input_spec", "output_spec", "rngs"))
+    split = Registry("split", modules="_jrt_split_catalogue")
+    datasets = Registry("dataset")
+    activation = Registry("activation", modules="_jrt_activation_catalogue")
+    shared = SimpleNamespace(model=model, split=split, activation=activation, datasets=datasets)
+    monkeypatch.setitem(sys.modules, "_jrt_shared", shared)
+    monkeypatch.syspath_prepend(str(tmp_path))
+    (tmp_path / "_jrt_split_catalogue.py").write_text(
+        "from _jrt_shared import split, model, activation\n"
+        "split.register('random', lambda train, validation, test: None)\n"
+        "model.register('mlp', lambda input_spec, output_spec, rngs, hidden_dims, activation: None,"
+        " components={'activation': activation})\n"
+    )
+    (tmp_path / "_jrt_activation_catalogue.py").write_text(
+        "from _jrt_shared import activation, datasets\n"
+        "activation.register('gelu', lambda: None)\n"
+        "datasets.register('housing', lambda: None)\n"
+    )
+    del slots["activation"], slots["split"], slots["model"]
+    slots["dataset"] = datasets
+    slots.update({"model": model, "split": split} if model_first else {"split": split, "model": model})
+    try:
+        experiment = study("housing_mlp")
+        monkeypatch.setattr("jrt.utils.registry.import_module", lambda name: pytest.fail(name))
+        report = experiment.validate()
+        assert report.ok and report == experiment.describe() == experiment.validate()
+    finally:
+        sys.modules.pop("_jrt_activation_catalogue", None)
+        sys.modules.pop("_jrt_split_catalogue", None)

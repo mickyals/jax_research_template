@@ -1,0 +1,165 @@
+JRT M02 review corrections · 2026-12-29-m02-review · Tier 1
+Linux x86-64, Conda jrt, Python 3.12.16, pytest 9.2.0,
+PyYAML 6.0.5, jsonschema 4.26.0, setuptools 84.2.1.
+PYTHONDONTWRITEBYTECODE=1, PYTEST_ADDOPTS="-p no:cacheprovider".
+Command excerpts and observations with paths relative to the repository.
+No dependency, specification or fixture changes.
+
+Starting checkout
+$ git rev-parse HEAD
+3cf43377fe4629d3eae6e67cec132fc86dc6862b
+$ git status --short --branch
+## v3-layer0...origin/v3-layer0
+The 17 final file digests in ../2026-12-28-m02/transcript.txt
+matched this commit. The corrections below are uncommitted.
+$ python -m pip check
+No broken requirements found.
+$ python -m pytest -q -rs
+395 passed in 7.50s
+
+Independent review and regression controls
+$ python -m pytest --layer 4 -q --tb=line -rs
+12 failed, 54 passed before correcting the source. The controls below
+are in tests/experiment/test_validation.py unless noted otherwise.
+
+P1.1  A token under logger backend_options.metrics was visible. The same
+      error affected requests, models, costs and targets. Checked each
+      of these five keys with token, password, api_key, client_secret and
+      authorization. All 25 synthetic values were masked in valid and
+      malformed reports after correction. A further control exposed a
+      value inside a child credential option in Issue.actual. The focused
+      run failed 1 of 6 checks until ancestor paths were included.
+P1.2  With digit_probabilities output changed to probabilities, three
+      named forms accepted cross_entropy_logits. Singular model and cost
+      already rejected it. All four now give INCOMPATIBLE at the supplied
+      model output path. The original logits forms pass.
+P1.3  Omit solver from housing_linear and replace ols with an invalid
+      solver default. An accepted invalid solver now gives REGISTRY_OPTION
+      at /algorithm/procedure/solver. An explicit qr override passes.
+      A non-finite default also gives a validation issue. In housing_mlp
+      a default max_steps added a second budget and updates=[{}] raised
+      KeyError for parameters. Both now give REGISTRY_OPTION. Checked
+      trainer and train separately. Null optional defaults remain disabled.
+P1.4  Import a split catalogue that adds an MLP to the model registry.
+      The activation catalogue then registers the housing dataset. One
+      order had imported that child during the first validation. The
+      first report failed at /data/dataset/_target_ and the second passed.
+      Both orders now finish discovery at construction. The regression
+      forbids imports through the registry during validate and describe.
+P2.1  In test_source.py, seed with !!timestamp wrong escaped as an
+      AttributeError. It now gives parse CONFIG_SOURCE /seed at 2:7.
+P2.2  A child typo hid invalid widths. A misspelt Adam option hid an
+      unknown schedule. The combined case now reports five distinct
+      REGISTRY_OPTION paths including the missing learning_rate.
+P2.3  In test_structure.py, omitting seed and tier returned duplicate
+      root issues. Both missing paths are now explicit. The inferred
+      empirical_risk selector reports /algorithm/cost for the shorthand,
+      and /algorithm/cost/_target_ for an explicit selector.
+      First correction run failed 1 of 66 checks because a conditional
+      trainer requirement moved from its containing rule. Restored the
+      /algorithm/procedure diagnostic with a hint naming updates.
+
+Final checks in the working checkout
+$ python -m pytest tests/experiment/ tests/problem/ -q -rs --tb=short
+69 passed
+$ python tests/architecture.py
+20 modules, 3 direct package edges used, 41 permitted within JRT.
+$ python -m pytest --layer N --collect-only -q   (N = 0, 1, 4)
+$ python -m pytest --collect-only -q
+$ python -m pytest --layer N -q -rs             (N = 0, 1, 4)
+Layer 0  341 passed
+Layer 1    1 passed
+Layer 4   68 passed
+$ python -m pytest -rs
+410 passed in 8.80s
+All 395 prior test IDs retained. Layer collections were disjoint and
+their union matched the full collection. No final failures or skips.
+
+Acceptance rerun
+Loaded each example by name using Experiment.from_config and the
+registries in tests/experiment/conftest.py. Compared the effective
+selectors, live entries by path, request keys and deferred paths with
+../2026-12-28-m02/resolution.json. Independently checked the documents
+and each Phase 3 negative_variants edit using Draft202012Validator.
+Replaced known selectors by all available aliases in a second pass.
+Checked source opens and imports with a Python audit hook during repeated
+validation and inspection. Guarded builds, registry writes, discovery,
+observed sample construction, random initialisation and logger starts.
+Compared the Python RNG state before and after the checks.
+
+historical digests verified against HEAD 17
+ledger Counter({'unrun': 54, 'pass': 10})
+guarded validation 8 122 paths and selectors match. Alias edits Counter({'adam': 8, 'trainer': 7, 'linear': 1, 'least_squares': 1, 'gelu': 1})
+side effect guards {} Counter({'builds': 0, 'opens': 0, 'draws': 0, 'loggers': 0}) RNG unchanged True
+NEG-01 CONFIG_SHAPE /typo Unknown field.
+NEG-02 CONFIG_SHAPE /precision Failed schema rule enum.
+NEG-03 CONFIG_SHAPE /data/batch_size Failed schema rule minimum.
+NEG-04 CONFIG_SHAPE /algorithm Failed schema rule oneOf.
+NEG-05 CONFIG_SHAPE /algorithm/procedure/optimiser Unknown field.
+NEG-06 CONFIG_SHAPE /problem/requests/prediction/key Failed schema rule uniqueItems.
+NEG-07 CONFIG_SHAPE /algorithm/procedure Failed schema rule oneOf.
+NEG-08 CONFIG_SHAPE /algorithm/procedure/max_epochs Failed schema rule minimum.
+NEG-09 CONFIG_SHAPE /algorithm/procedure/module/_target_ Missing required field '_target_'. [more specific]
+NEG-10 CONFIG_SHAPE /algorithm/procedure/checkpoint Failed schema rule dependentRequired.
+NEG-11 CONFIG_SHAPE /algorithm/procedure/checkpoint/monitor Failed schema rule pattern.
+NEG-12 CONFIG_SHAPE /evaluation/metrics Failed schema rule minProperties.
+NEG-13 CONFIG_SHAPE /algorithm Failed schema rule oneOf.
+NEG-14 CONFIG_SHAPE /algorithm/procedure Failed schema rule oneOf.
+NEG-15 CONFIG_SHAPE /evaluation/draws Failed schema rule minimum.
+all structural variants 15 canonical and aliased paths match
+independent error controls
+Adam shape True ok False [('REGISTRY_OPTION', '/algorithm/procedure/optimiser/learning_rae'), ('REGISTRY_OPTION', '/algorithm/procedure/optimiser/learning_rate')]
+nonlinear QR shape True ok False [('INCOMPATIBLE', '/algorithm/model')]
+missing answer shape True ok False [('INCOMPATIBLE', '/evaluation/metrics/rmse/answer')]
+wrong cost shape True ok False [('INCOMPATIBLE', '/algorithm/cost')]
+other coverage controls
+evaluation sampler shape True ok False [('REGISTRY_OPTION', '/evaluation/sampler/_target_')]
+null per_batch, untyped test registration shape True ok True []
+negative validation fraction, untyped test registration shape True ok True []
+synthetic CAD-only metric paired with K shape True ok False [('INCOMPATIBLE', '/evaluation/metrics/rmse/answer')]
+effects Counter({'builds': 0, 'opens': 0, 'draws': 0, 'loggers': 0})
+
+For each of 627 positions across the eight documents, separately
+substituted null, [], {}, false, 0 and the empty string. Of 3,762 edits,
+48 failed source selection and 3,714 returned reports. All 2,596 shape
+failures and all other structural outcomes agreed with the reference
+validator. This comparison only establishes structural agreement.
+
+Remaining coverage
+With only evaluation sampler resolution disabled in memory, the original
+395 tests passed. Repeated against the corrected working tree by making
+Resolver.slot return early for path /evaluation and field sampler. All
+410 tests passed with that deliberate omission. point_generation selected
+15 instead of 16 entries and accepted an unknown evaluation sampler.
+The separate control above verifies that the unchanged implementation
+rejects that selector. The patch expired with the process. The null count
+and negative fraction were accepted by the current test registrations.
+The unit control supplied synthetic CAD-only metadata on RMSE. No new
+unit policy or production registration was added.
+
+Fresh local clone and offline wheel
+Cloned HEAD with git clone --no-hardlinks. Applied the source, test and
+guide diff from the working tree. Reran the architecture check and
+python -m pytest -q -rs with the clone's src first.
+410 passed in 9.60s
+$ python -m pip wheel --no-index --no-cache-dir --no-deps --no-build-isolation -w "$wheel_dir" .
+Ran the CONTRIBUTING.md wheel check with python -I -B and pytest options
+-p no:cacheprovider -o pythonpath= -q -rs. Compared the 20 Python files,
+the schema bytes and the jsonschema pin. All 20 modules loaded from the wheel.
+410 passed in 10.26s
+
+10 implementation cases passed, 54 unrun, none failed or blocked.
+15 configuration variants passed, none failed, blocked or unrun.
+Fresh dependency installation, preparation, fitting and execution were
+outside this check. M03 awaits delegation.
+
+Files applied to the clone, SHA-256
+9e8405ca277cbc86b83314bbe314f3156777ed34130d0f06349ad54ec891d4da  docs/guides/experiment.md
+9e91b263f3c93a7c8d6e491c5d78737d870526465f20b789a238a61f9cf1ae83  src/jrt/experiment/__init__.py
+2a95ca2e0b8477a4576a69d69e0bdf07e47b1b7f8e2f56707f4edeae64030379  src/jrt/experiment/compatibility.py
+7f97eace2210c932fe6a4af8007a0c0a7d7006ec354f1f4d7e5171f311de68fb  src/jrt/experiment/config.py
+072aadb319136df0f6332ed7a2647b7e205662cbb3577b76974b629829d63aa9  src/jrt/experiment/resolution.py
+5c6f0fae4043a898b68837e6a4d4f9fbb100f966a33ab002050a8397bc67c4e8  src/jrt/experiment/validation.py
+25f446ca9b036a9f2419ffa599e2c53baf8741d0a9d83faafd5ca584098fa66a  tests/experiment/test_source.py
+504b8121ab4e4ca7b8edad6978abb642d833cdc82cf1dddffa9f10a0bedc2cd1  tests/experiment/test_structure.py
+46b99b6c9de3cdbd757b7273a436c424fe04ba0745001839d3de11669571d0d5  tests/experiment/test_validation.py

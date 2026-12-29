@@ -41,6 +41,14 @@ def test_independent_structural_mutation(edit):
     assert not any(e.code == "CONFIG_SHAPE" for e in original.validate().errors)
 
 
+def test_missing_fields_are_identified_individually():
+    settings = Experiment.from_config(EXAMPLES, name="housing_linear").to_config()
+    del settings["seed"], settings["tier"]
+    errors = Experiment.from_config(settings).validate().errors
+    assert sorted(e.path for e in errors) == ["/seed", "/tier"]
+    assert all(e.code == "CONFIG_SHAPE" and e.path[1:] in e.message for e in errors)
+
+
 def test_experiment_guide(monkeypatch):
     """Run the walkthrough only in the experiment layer."""
     import doctest

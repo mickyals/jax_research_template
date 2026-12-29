@@ -2,7 +2,7 @@
 
 ## Current handoff
 
-**28 December 2026 · `v3-layer0` · M00–M02 passed · M03 next**
+**29 December 2026 · `v3-layer0` · M00–M02 passed · M03 next**
 
 A researcher can describe a dataset offline, bind available observations,
 check them and retrieve items by key. The [walkthrough](guides/datamodel.md)
@@ -15,8 +15,8 @@ The remaining Layer 0 package, `maths`, awaits its first numerical consumer.
 
 | Start here | Current state |
 |---|---|
-| [Latest evidence](#m02-verification-on-2026-12-28) | All 341 Layer 0 IDs retained. Layer 1 passed 1 test and Layer 4 passed 53. Full suite and offline wheel each passed 395. |
-| [M02](#m02-verification-on-2026-12-28) | CFG-01–06 and NEG-01–15 passed. The library supplies `observed_samples`. Test registrations cover components due later. |
+| [Latest evidence](#m02-coverage-on-2026-12-29) | All 410 previous test IDs retained. Layers 0, 1 and 4 passed 341, 1 and 70 tests. Full suite and offline wheel each passed 412. |
+| [M02](#m02-review-corrections-on-2026-12-29) | Seven review defects corrected. Tests now check all 122 selector paths, evaluation sampler rejection and metric unit requirements. The library supplies `observed_samples`. Test registrations cover components due later. |
 | [M01](#m01-verification-on-2026-12-28) | KEY-01–03 passed. Preserved event keys across layouts, separated field validation from node membership and read validity by key. |
 | [M00](#m00-baseline-and-import-rules) | ARC-01 passed. The guard rejects an acyclic `run → ml` import and a separate cycle inside `run`. |
 | [Independent first consumer](#independent-digit-check) | Recover all 784 named pixels, split, source key and label from the existing tutorial. Detect an undeclared transpose. |
@@ -34,6 +34,7 @@ job and verify event order and cleanup on failure. ARC-02 also requires
 a fresh-process import check of the actual declarations. The host may
 import only `utils` within JRT. Keep [data locator and scientific choices](jrt-v3-design.md#15-open-questions)
 open until their consumers need them.
+The [remaining declaration checks](#deferred-declaration-checks) belong to M04 and M10.
 The digit consumer is independent and advances no numbered milestone.
 
 Keep [architectural decisions](jrt-v3-design.md#what-changed-since-design-v2-2026-12-11)
@@ -251,6 +252,18 @@ catalogue IDs. The examples are targets until evidence is recorded.
 | M12 | Interrupt an inner update and interrupt checkpoint publication separately. | Neither a partial logical step nor an incomplete snapshot replaces the valid state. Run a generic interrupted write in M06, then use the real GAN for SAVE-02. |
 | M13–14 | Inject known noise and overshoots after agreeing the transition convention. Insert independent evaluation and interrupt after step 4,000. | Check drift, reflection across repeated overshoots, chain continuity and the exact next transition. Preserve first-difference evidence. |
 
+### Deferred declaration checks
+
+The [M02 controls](#m02-coverage-on-2026-12-29) use signatures for later
+components. Check these cases with the real registrations before closing
+the [owning milestones](jrt-v3/Specifications/JRT-v3-phase-4-implementation-plan.md).
+
+| When | Control and expected result |
+|---|---|
+| M04 · `random` | Accept the housing split. Reject a negative validation fraction at `/data/split/validation` before construction. Include a case where the fractions still sum to one. |
+| M04 · First preparation | Edit caller-owned nested mappings after validation. The prepared study must retain the validated requests and transforms. If preparation accepts standalone `Request` or `Representation` objects, revisit [who owns their mappings](guides/experiment.md#edit-a-copy) before relying on them. |
+| M10 · `stratified` | Accept the forward heat allocation of 32 initial and 32 boundary observations. Reject a null `/data/sampler/per_batch` before construction. Hold the 256 generated coordinates separate in both cases. |
+
 ### Prediction availability
 
 Use the [retention decision](jrt-v3-design.md#prediction-retention-and-recomputation)
@@ -353,6 +366,66 @@ its own evidence. None is an extra prerequisite for M00.
 | Layer 5 research | The researcher owns project-specific evidence. The [external reproduction](jrt-v3-design.md#87-external-reproduction) has its own scope outside the 64 cases. |
 
 ## 5. Testing, by kind
+
+### M02 coverage on 2026-12-29
+
+**Tier 1 · Run `2026-12-29-m02-coverage`.** Started at `3cf4337` with the
+uncommitted [review corrections](#m02-review-corrections-on-2026-12-29).
+The [tests](../tests/experiment/test_validation.py) now compare the
+[eight example inputs](jrt-v3/Specifications/JRT-v3-phase-2-examples.yaml) with the effective
+selectors and the registry entries at each path. Repeated validation,
+inspection and the Python declarations selected the same live entries.
+All 122 individual unknown-selector edits failed at their own `_target_`.
+
+| Deliberate fault in memory | Failure in the expanded suite |
+|---|---|
+| Skip the evaluation sampler | Two failures in `point_generation`. The report lost `/evaluation/sampler` and accepted an unknown name there. |
+| Move the second optimiser from index 1 to 2 | The path comparison failed even though `digit_generation` retained 14 entries. |
+| Drop the sampler entry only from `describe()` | Report equality passed. The live component comparison failed. |
+| Ignore a test metric's CAD requirement | The unit test caught the missing `INCOMPATIBLE` at `/evaluation/metrics/rmse/answer` for K. The same metric accepted CAD. |
+
+The [transcript](evidence/2026-12-29-m02-coverage/transcript.txt) records
+the controls, including a first attempt to move the optimiser before it
+existed. In fresh processes without the injected faults,
+412 tests passed in the working tree, a fresh local clone with the changes
+applied and its offline wheel. No skips or expected failures. The
+[case ledger](evidence/2026-12-29-m02-coverage/acceptance-ledger.csv)
+records 10 passes and 54 unrun cases. All 15
+[CFG-02 variants](evidence/2026-12-29-m02-coverage/configuration-variants.csv)
+passed separately. The [deferred checks](#deferred-declaration-checks)
+remain open. This follow-up changed tests and records only.
+
+### M02 review corrections on 2026-12-29
+
+**Tier 1 · Run `2026-12-29-m02-review`.** The clean checkout at `3cf4337`
+reproduced the [original results](#m02-verification-on-2026-12-28).
+Independent controls exposed seven defects outside the passing examples.
+The first regression run had 12 failures. The [transcript](evidence/2026-12-29-m02-review/transcript.txt)
+records the intermediate failures, the corrected working tree and how to
+repeat the checks in Conda `jrt`.
+
+| Check | Observed after correction |
+|---|---|
+| [Credentials and roles](../tests/experiment/test_validation.py) | Nested logger settings and individual issues mask credential values. Legitimate request names survive. All four singular and named forms reject probabilities sent to a logits loss. |
+| [Defaults and discovery](../src/jrt/experiment/resolution.py) | Invalid solver defaults, a second budget and malformed updates give `REGISTRY_OPTION` before use. Both registry orders load the child catalogue at creation. Repeated checks agree. |
+| [Parsing](../tests/experiment/test_source.py) and [diagnostics](../tests/experiment/test_structure.py) | An invalid timestamp gives `CONFIG_SOURCE` at `/seed`. Missing fields have distinct messages. An inferred cost points to the submitted shorthand. A bad child signature no longer hides invalid widths or a sibling schedule. |
+
+The [case ledger](evidence/2026-12-29-m02-review/acceptance-ledger.csv)
+retains 10 passes and 54 unrun cases. All 122 selector paths matched the
+[earlier inventory](evidence/2026-12-28-m02/resolution.json). All 15
+[mutations](evidence/2026-12-29-m02-review/configuration-variants.csv)
+failed at the intended stage, including with applicable aliases. NEG-09
+now identifies the missing `_target_` within the module. The 410 tests
+passed in the working checkout, a fresh local clone with the changes
+applied and its offline wheel. No skips or expected failures.
+
+**Remaining coverage.** Skipping evaluation sampler resolution in memory
+escaped both the original and expanded suites. The review checked that
+selector separately.
+The controlled registrations still allow a null observed allocation and
+a negative validation fraction. The unit mismatch check used additional
+test metadata. Exercise these contracts when their owners supply the real
+components. Preparation and execution remain unverified. M03 awaits delegation.
 
 ### M02 verification on 2026-12-28
 

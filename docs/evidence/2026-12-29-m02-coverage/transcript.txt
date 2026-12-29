@@ -1,0 +1,207 @@
+JRT M02 coverage · 2026-12-29-m02-coverage · Tier 1
+Linux x86-64, Conda jrt, Python 3.12.16, pytest 9.2.0,
+PyYAML 6.0.5, jsonschema 4.26.0, setuptools 84.2.1.
+From the repository root with jrt activated
+$ export PYTHONPATH="$PWD/src" PYTHONDONTWRITEBYTECODE=1 PYTEST_ADDOPTS="-p no:cacheprovider"
+$ git rev-parse HEAD
+3cf43377fe4629d3eae6e67cec132fc86dc6862b
+$ git status --short --branch --untracked-files=all
+## v3-layer0...origin/v3-layer0
+ M docs/build-map.md
+ M docs/guides/experiment.md
+ M src/jrt/experiment/__init__.py
+ M src/jrt/experiment/compatibility.py
+ M src/jrt/experiment/config.py
+ M src/jrt/experiment/resolution.py
+ M src/jrt/experiment/validation.py
+ M tests/experiment/test_source.py
+ M tests/experiment/test_structure.py
+ M tests/experiment/test_validation.py
+?? docs/evidence/2026-12-29-m02-review/acceptance-ledger.csv
+?? docs/evidence/2026-12-29-m02-review/configuration-variants.csv
+?? docs/evidence/2026-12-29-m02-review/transcript.txt
+
+The nine working files listed in ../2026-12-29-m02-review/transcript.txt
+matched their recorded digests. Kept those changes. This follow-up
+changed tests/experiment/conftest.py, tests/experiment/test_validation.py
+and the project records. No implementation or dependency edits.
+$ python -m pip check
+No broken requirements found.
+$ python -m pytest -q -rs
+410 passed in 8.75s
+
+Fault injection
+Repeated the full suite in fresh processes with one change in memory.
+For the previous suite, cloned HEAD locally and applied the starting
+source, test and guide diff. Verified its nine digests again. The
+expanded suite ran from the working tree. Each row is a separate run.
+
+Fault        Previous suite     Expanded suite         First difference
+sampler      410 passed         2 failed, 410 passed   point_generation lost /evaluation/sampler, then accepted unknown
+path         410 passed         1 failed, 411 passed   digit_generation Adam moved from updates/1 to updates/2
+describe     410 passed         1 failed, 411 passed   same_components returned False for point_generation
+units        410 passed         1 failed, 411 passed   K passed despite a CAD requirement
+
+The first path probe ran after Resolver.resolve, before update entries
+existed. Its 410 and 412 passes established nothing about moved entries.
+Retried after trainer_slots. The hook observed eight moves in each suite,
+with the count unchanged on every move. The original digit_generation
+had 14 entries. For describe the first 412-test run still passed because
+report equality omits live entries. Added a same_components check.
+The previous suite supplied no unit requirement, so its units hook had
+nothing to remove. The expanded suite removed the CAD restriction twice,
+for the matching and mismatching inputs. The sampler hook skipped nine
+valid selections before, then ten valid selections and one unknown.
+
+Reproduce the four controls on the focused file. The script expects
+pytest to report test failures. With the expanded tests the failure
+counts in the same order were 2, 1, 1 and 1.
+
+for mode in sampler path describe units; do
+python -B - "$mode" <<'PY'
+import sys, pytest
+from dataclasses import replace
+from types import MappingProxyType
+from jrt.experiment import Experiment, validation
+from jrt.experiment.resolution import Resolver
+
+mode = sys.argv[1]
+if mode == "sampler":
+    slot = Resolver.slot
+    def skip(self, obj, field, path, kind=None):
+        if (path, field) != ("/evaluation", "sampler"):
+            return slot(self, obj, field, path, kind)
+    Resolver.slot = skip
+elif mode == "path":
+    trainer = Resolver.trainer_slots
+    def move(self, procedure):
+        trainer(self, procedure)
+        key = "/algorithm/procedure/updates/1/optimiser"
+        if key in self.entries:
+            self.entries[key.replace("/1/", "/2/")] = self.entries.pop(key)
+    Resolver.trainer_slots = move
+elif mode == "describe":
+    describe = Experiment.describe
+    def omit(self):
+        report = describe(self)
+        entries = dict(report._entries)
+        entries.pop("/evaluation/sampler", None)
+        return replace(report, _entries=MappingProxyType(entries))
+    Experiment.describe = omit
+elif mode == "units":
+    compare = validation.compatibility
+    def ignore(doc, metadata):
+        key = "/evaluation/metrics/rmse/metric"
+        if key in metadata:
+            metadata[key] = {k:v for k,v in metadata[key].items() if k != "units"}
+        return compare(doc, metadata)
+    validation.compatibility = ignore
+print(mode)
+status = pytest.main(["tests/experiment/test_validation.py", "-q", "--tb=line"])
+assert status == pytest.ExitCode.TESTS_FAILED
+PY
+done
+
+Unmodified runs in the working tree
+$ python -m pytest tests/experiment/test_validation.py -q --tb=short -rs
+41 passed in 6.99s
+$ python -m pytest tests/experiment/ tests/problem/ -q -rs --tb=short
+71 passed in 10.13s
+$ python tests/architecture.py
+20 modules, 3 direct package edges used, 41 permitted within JRT.
+$ python -m pytest --layer N --collect-only -q   (N = 0, 1, 4)
+$ python -m pytest --collect-only -q
+$ python -m pytest --layer N -q -rs             (N = 0, 1, 4)
+Layer 0  341 passed in 4.04s
+Layer 1  1 passed in 0.05s
+Layer 4  70 passed in 10.30s
+$ python -m pytest -rs
+412 passed in 17.38s
+All 410 prior IDs retained. The layer collections were disjoint and
+their union equalled the full collection. No final failures or skips.
+
+Independent checks
+Loaded the eight Phase 2 examples by name with the controlled registries
+in tests/experiment/conftest.py. Compared request keys, effective names,
+entry names by path and deferred paths with ../2026-12-28-m02/resolution.json.
+Checked the original documents and individual structural edits against
+the reference Draft 2020-12 schema. Repeated with all applicable aliases.
+During repeated validation and inspection, audited opens and imports,
+guarded registry edits, discovery, builds, logger starts, random draws
+and observed sample construction. Compared Python RNG state.
+
+Separately took each path from the earlier inventory. Starting with a
+fresh copy, set that selector's _target_ to unregistered, adding the
+field explicitly for the three costs written as shorthand. Each passed
+the reference schema. Each returned only REGISTRY_OPTION at that path
+plus /_target_ during validate, with actual equal to unregistered.
+
+historical digests verified against HEAD 17
+guarded validation 8 122 paths and selectors match. Alias edits Counter({'adam': 8, 'trainer': 7, 'linear': 1, 'least_squares': 1, 'gelu': 1})
+side effect guards {} Counter({'builds': 0, 'opens': 0, 'draws': 0, 'loggers': 0}) RNG unchanged True
+NEG-01 CONFIG_SHAPE /typo Unknown field.
+NEG-02 CONFIG_SHAPE /precision Failed schema rule enum.
+NEG-03 CONFIG_SHAPE /data/batch_size Failed schema rule minimum.
+NEG-04 CONFIG_SHAPE /algorithm Failed schema rule oneOf.
+NEG-05 CONFIG_SHAPE /algorithm/procedure/optimiser Unknown field.
+NEG-06 CONFIG_SHAPE /problem/requests/prediction/key Failed schema rule uniqueItems.
+NEG-07 CONFIG_SHAPE /algorithm/procedure Failed schema rule oneOf.
+NEG-08 CONFIG_SHAPE /algorithm/procedure/max_epochs Failed schema rule minimum.
+NEG-09 CONFIG_SHAPE /algorithm/procedure/module/_target_ Missing required field '_target_'.
+NEG-10 CONFIG_SHAPE /algorithm/procedure/checkpoint Failed schema rule dependentRequired.
+NEG-11 CONFIG_SHAPE /algorithm/procedure/checkpoint/monitor Failed schema rule pattern.
+NEG-12 CONFIG_SHAPE /evaluation/metrics Failed schema rule minProperties.
+NEG-13 CONFIG_SHAPE /algorithm Failed schema rule oneOf.
+NEG-14 CONFIG_SHAPE /algorithm/procedure Failed schema rule oneOf.
+NEG-15 CONFIG_SHAPE /evaluation/draws Failed schema rule minimum.
+all structural variants 15 canonical and aliased paths match
+individual selector substitutions
+{'housing_linear': 12, 'housing_mlp': 15, 'digit_probabilities': 14, 'station_forecast': 14, 'forward_heat': 17, 'inverse_heat': 20, 'digit_generation': 14, 'point_generation': 16} 122 single-path diagnoses, including 3 explicit substitutions for inferred selectors
+independent error controls
+Adam shape True ok False [('REGISTRY_OPTION', '/algorithm/procedure/optimiser/learning_rae'), ('REGISTRY_OPTION', '/algorithm/procedure/optimiser/learning_rate')]
+nonlinear QR shape True ok False [('INCOMPATIBLE', '/algorithm/model')]
+missing answer shape True ok False [('INCOMPATIBLE', '/evaluation/metrics/rmse/answer')]
+wrong cost shape True ok False [('INCOMPATIBLE', '/algorithm/cost')]
+other coverage controls
+evaluation sampler shape True ok False [('REGISTRY_OPTION', '/evaluation/sampler/_target_')]
+null per_batch, untyped test registration shape True ok True []
+negative validation fraction, untyped test registration shape True ok True []
+synthetic CAD-only metric paired with K shape True ok False [('INCOMPATIBLE', '/evaluation/metrics/rmse/answer')]
+effects Counter({'builds': 0, 'opens': 0, 'draws': 0, 'loggers': 0})
+
+The negative split fraction and null observed allocation passed with
+test signatures only. Recheck with real components at M04 and M10.
+CAD-only metadata is local to the compatibility control. Preparation,
+fitting and execution remain unverified. No new acceptance cases.
+
+Local clone and offline wheel
+$ git clone --no-hardlinks --quiet . "$clone"
+$ git diff -- src tests docs/guides/experiment.md | git -C "$clone" apply -
+$ cd "$clone"
+$ export PYTHONPATH="$PWD/src"
+Repeated the guard and layers 0, 1 and 4. Same edges and 341, 1, 70 passes.
+$ python -m pytest -q -rs
+412 passed in 12.07s
+$ unset PYTHONPATH
+$ python -m pip wheel --no-index --no-cache-dir --no-deps --no-build-isolation -w "$wheel_dir" .
+Ran the CONTRIBUTING.md wheel check with python -I -B and pytest options
+-p no:cacheprovider -o pythonpath= -q -rs. Verified all 20 Python files,
+the schema bytes and jsonschema pin. All 20 modules loaded from the wheel.
+412 passed in 9.64s
+The clone and wheel used existing dependencies. No fresh install.
+
+Implementation cases   10 pass, 0 fail, 0 blocked, 54 unrun
+CFG-02 variants        15 pass, 0 fail, 0 blocked,  0 unrun
+The deliberate fault injections above are separate from both ledgers.
+
+Files applied to the clone, SHA-256
+9e8405ca277cbc86b83314bbe314f3156777ed34130d0f06349ad54ec891d4da  docs/guides/experiment.md
+9e91b263f3c93a7c8d6e491c5d78737d870526465f20b789a238a61f9cf1ae83  src/jrt/experiment/__init__.py
+2a95ca2e0b8477a4576a69d69e0bdf07e47b1b7f8e2f56707f4edeae64030379  src/jrt/experiment/compatibility.py
+7f97eace2210c932fe6a4af8007a0c0a7d7006ec354f1f4d7e5171f311de68fb  src/jrt/experiment/config.py
+072aadb319136df0f6332ed7a2647b7e205662cbb3577b76974b629829d63aa9  src/jrt/experiment/resolution.py
+5c6f0fae4043a898b68837e6a4d4f9fbb100f966a33ab002050a8397bc67c4e8  src/jrt/experiment/validation.py
+45c8a42bb3fa08acccb34cf786c3657eed60350d177c5cc292163546fc8e85a1  tests/experiment/conftest.py
+25f446ca9b036a9f2419ffa599e2c53baf8741d0a9d83faafd5ca584098fa66a  tests/experiment/test_source.py
+504b8121ab4e4ca7b8edad6978abb642d833cdc82cf1dddffa9f10a0bedc2cd1  tests/experiment/test_structure.py
+7850b4490ce1a8e436bb5f48023beff9d55463f405fbc832d6e9081b1fbeae20  tests/experiment/test_validation.py
