@@ -262,10 +262,10 @@ def test_save_03_all_checks_precede_restore_and_batches(tmp_path, monkeypatch, f
     ref = checkpoint.save(tmp_path, manifest, snapshots)
     if fault == "digest":
         ref.write_text(ref.read_text().replace('"updates": 1', '"updates": 2'))
-    from jrt.ml._nnx import LinearUpdate
+    from jrt.ml._nnx import Update
 
     calls = []
-    for cls, name in ((ParameterState, "restore"), (LinearUpdate, "restore"), (TrainingStream, "restore"),
+    for cls, name in ((ParameterState, "restore"), (Update, "restore"), (TrainingStream, "restore"),
                       (Prepared, "_batches")):
         monkeypatch.setattr(cls, name, lambda *args: calls.append(args))
     with pytest.raises(ExecutionError) as caught:

@@ -2,7 +2,7 @@
 
 ## Current handoff
 
-**29 December 2026 · `v3-layer0` · M00–M06 passed · M07 next**
+**29 December 2026 · `v3-layer0` · M00–M07 passed · M08 next**
 
 A researcher can describe a dataset offline, bind available observations,
 check them and retrieve items by key. The [walkthrough](guides/datamodel.md)
@@ -11,15 +11,18 @@ The [experiment guide](guides/experiment.md) shows how to select a named
 study, inspect its requests and mappings, and check registered components
 before opening observations. The [host runner](guides/run.md) executes
 prepared Python callables and coordinates [checkpoint recovery](guides/run.md#publish-a-training-boundary). The [housing example](guides/experiment.md#fit-a-housing-study)
-now runs float64 QR and [iterative training](guides/experiment.md#train-the-linear-model)
-from Python rows or a declared CSV. Both paths score by house ID and
+runs float64 QR, [iterative linear fitting](guides/experiment.md#train-the-linear-model)
+and a [float32 MLP](guides/experiment.md#train-the-housing-mlp)
+from Python rows or a declared CSV. All three paths score by house ID and
 export a reloadable predictor. The in-memory reader preserves masked tails.
 The [optional training stack](jrt-v3-design.md#dependencies) ran on CPU.
 The CUDA 13 extra resolved separately. GPU execution remains unverified.
 
 | Start here | Current state |
 |---|---|
-| [Latest evidence](#m06-verification-on-2026-12-29) | All 525 previous test IDs retained. Layers 0–4 passed 348, 1, 29, 36 and 136 tests. Full suite and offline wheel each passed 550. |
+| [New device and Codex](#continue-on-another-device) | Check out the rewritten branch, reproduce the CPU baseline and verify CUDA execution separately. |
+| [Latest evidence](#m07-verification-on-2026-12-29) | All 550 previous test IDs retained. Layers 0–4 passed 348, 1, 31, 36 and 149 tests. The working tree, fresh clone with M07 applied and offline wheel each passed 565 tests. |
+| [M07](#m07-verification-on-2026-12-29) | REG-01–03 and RUN-02 passed. Fitted training transforms, decoded prices once and selected by validation RMSE. A fresh process reproduced raw-input predictions. |
 | [M06](#m06-verification-on-2026-12-29) | STATE-01–02, SAVE-01, SAVE-03–04, SAVE-06 and LIFE-03 passed. Recovered a prefetched Adam run and verified earlier-tie selection, failure isolation and ridge refits from records. |
 | [M05](#m05-verification-on-2026-12-29) | LIN-02–04, KEY-04, LIFE-01 and LIFE-04 passed. SGD matched ordinary and ridge QR. Padding, held-out reference changes, preparation isolation, counters and skips verified. |
 | [M04](#m04-verification-on-2026-12-29) | LIN-01, LIFE-02 and RUN-01 passed. Prediction 11 within tolerance. Reload reproduced all 64 keyed test prices exactly. |
@@ -28,18 +31,91 @@ The CUDA 13 extra resolved separately. GPU execution remains unverified.
 | [M01](#m01-verification-on-2026-12-28) | KEY-01–03 passed. Preserved event keys across layouts, separated field validation from node membership and read validity by key. |
 | [M00](#m00-baseline-and-import-rules) | ARC-01 passed. The guard rejects an acyclic `run → ml` import and a separate cycle inside `run`. |
 | [Independent first consumer](#independent-digit-check) | Recover all 784 named pixels, split, source key and label from the existing tutorial. Detect an undeclared transpose. |
-| [Programme](#3-the-order-layer-by-layer) | M07–M15 open. 27 of 64 implementation cases passed. The other 37, including seven RUN cases, remain unrun. All 15 CFG-02 mutations passed separately. |
+| [Programme](#3-the-order-layer-by-layer) | M08–M15 open. 31 of 64 implementation cases passed. The other 33, including six RUN cases, remain unrun. All 15 CFG-02 mutations passed separately. |
 | [First complete workflows](#first-fit-and-original-m1) | The [ridge notebook](../notebooks/tutorials/02_ridge_recovery.ipynb) reconstructs both procedures from local run records. |
 | [External use](jrt-v3-design.md#87-external-reproduction) | The researcher will reproduce existing results in the Precursors repository. JRT acceptance is independent of that work. |
 
+### Continue on another device
+
+Use a fresh clone for the rewritten history. If an existing checkout has
+local work, keep it separately so the old and rewritten histories stay
+apart. In a checkout already on the new history, `git pull --ff-only`
+is sufficient.
+
+```bash
+git clone --branch v3-layer0 https://github.com/mickyals/jax_research_template.git
+cd jax_research_template
+git status --short --branch
+git rev-parse HEAD
+```
+
+Open the repository root in Codex. Begin with [AGENTS.md](../AGENTS.md),
+[the v3 entry page](jrt-v3/README.md), the reformulation brief and this
+handoff. The [revision map](evidence/2026-12-29-m07/revision-map.csv)
+translates the 134 changed commit IDs across the five branches. The
+M07 starting revision `77c8955` now has ID `4deed13` and the same tree.
+The rewrite removed 53 co-author trailers. Four merge signatures could
+not carry over because the parent IDs changed. File trees, parent order,
+authors and dates were checked for every prior commit. Keep historical evidence
+and its original IDs intact.
+
+Use the [installation guide](../README.md#install-from-this-checkout)
+and the existing `jrt` environment if available. For a new environment
+on an NVIDIA machine with a compatible CUDA 13 driver, the corresponding
+setup is below. Omit `,cuda13` for CPU only.
+
+```bash
+conda create --name jrt python=3.12.16 pip
+conda activate jrt
+python -m pip install -e ".[test,training,cuda13]"
+python -m pip check
+```
+
+Run the CPU baseline from the repository root. The
+[ridge tutorial](../notebooks/tutorials/02_ridge_recovery.ipynb) creates
+a new local folder when run from the beginning. Use the `jrt` Python
+interpreter for notebook execution. The two-process ridge test exercises
+its code without a notebook server or a previous device's run directory.
+The branch includes `data/housing/boston.csv` and `data/bankrupt/data.csv`.
+The optional CSV cursor check is separate from the acceptance fixtures.
+Compare its results with [M06](evidence/2026-12-29-m06/cursor-control.json).
+Do not use those rows as scientific inputs without the researcher's study
+decisions.
+
+```bash
+python tests/architecture.py
+JAX_PLATFORMS=cpu python -m pytest -rs
+PYTHONPATH=src python docs/evidence/2026-12-29-m06/cursor_control.py
+```
+
+**GPU verification remains open.** Confirm JAX selects the NVIDIA device
+before recording results. Use a fresh process per backend. The
+[workflow check](evidence/2026-12-29-m07/workflow.py) compares predictions
+with independent NumPy calculations and checks reload and exact continuation
+within each environment. Keep outputs in separate new directories.
+
+```bash
+JAX_PLATFORMS=cuda python -c "import jax; print(jax.devices()); assert jax.default_backend() == 'gpu'"
+out=$(mktemp -d)
+JAX_PLATFORMS=cpu python -I docs/evidence/2026-12-29-m07/workflow.py "$out/cpu"
+JAX_PLATFORMS=cuda python -I docs/evidence/2026-12-29-m07/workflow.py "$out/gpu"
+JAX_PLATFORMS=cuda python -m pytest -rs
+```
+
+Record the revision, versions, device, executed checks, failures and first
+differences separately. Keep the Phase 3 tolerances and exact key and
+coverage checks. Checkpoint identity includes the backend. Use a new fit
+on the other device. A CPU checkpoint cannot establish exact GPU replay.
+
+
 ### Next behaviour
 
-When delegated, [M07](jrt-v3/Specifications/JRT-v3-phase-4-implementation-plan.md#m07--housing-mlp-and-fitted-transforms)
-starts with a test-only city in `tests/data/`. Inspect the training vocabulary
-before fitting. Check REG-01–03 and RUN-02 on the specified housing study.
-Keep the declared layout, fitted transforms, population scale and selected
-state together. Verify decoding once to CAD 425,000, incompatible layouts
-and raw input prediction after reload. Keep the [open choices](jrt-v3-design.md#decisions-needed-by-particular-consumers)
+When delegated, [M08](jrt-v3/Specifications/JRT-v3-phase-4-implementation-plan.md#m08--image-classification)
+starts in `tests/evaluation/` with a permutation of ten class labels and
+their logit positions. Verify the probability for digit 7 by name. Cover
+CLS-01–03 and RUN-03. Preserve the keyed pixel map through shuffling,
+use logits for training and decode probabilities once. Keep the
+[open choices](jrt-v3-design.md#decisions-needed-by-particular-consumers)
 visible. Additional dependencies require approval.
 The [stratified allocation check](#deferred-declaration-checks) remains due
 in M10. The digit consumer is independent of the numbered work.
@@ -291,8 +367,8 @@ the YAML schema unchanged.
    yield predictions. Verify that a new error calculation needing those
    references is reported as unavailable. Previously recorded scores remain
    available in either case.
-4. **Extend with each consumer.** At M07 check the selected state and fitted
-   transforms against the original evaluation. At M12–M13 check stochastic
+4. **Extend with each consumer.** [M07](#m07-verification-on-2026-12-29)
+   checks the selected state and fitted transforms against the original evaluation. At M12–M13 check stochastic
    regeneration with the recorded sampler and randomness. Keep RUN-04's
    independent scoring from exported predictions.
 
@@ -373,12 +449,20 @@ for the difference between layer and dependency depth.
 | [Transition](../src/jrt/ml/training.py) and [NNX backend](../src/jrt/ml/_nnx.py) | [Compare gradients and state](../tests/ml/test_training.py) with padding, invalid input, nonfinite candidates and full masks. |
 | [Adapter](../src/jrt/experiment/preparation.py) | [Run the same comparison](../tests/integration/test_housing.py) through both procedures. Record data error separately from the penalised objective. |
 
+### Housing MLP across layers
+
+| Consumer | Implemented check |
+|---|---|
+| [Fitted mappings](../src/jrt/representation/__init__.py) | [Exclude held-out cities](../tests/data/test_transforms.py) and inspect the expanded columns before training. |
+| [Dense model](../src/jrt/ml/network.py) | [Check independent gradients, Adam state and numerical precision](../tests/ml/test_training.py). |
+| [Selected export](../src/jrt/experiment/fitted.py) | [Verify validation selection, incompatible transforms, recovery and raw inference](../tests/integration/test_housing_mlp.py). |
+
 ### Layer 3 host runner
 
 | Boundary | Working check | Later work |
 |---|---|---|
 | [Execution](../src/jrt/run/execution.py) | [Solve once, evaluate, export, close and report failures](../tests/run/test_execution.py) | Repeat interruption with GAN substeps in M12. |
-| [Trainer](../src/jrt/run/trainer.py) | [Count exhausted epochs, completed steps, updates, draws and skipped consumption separately](../tests/run/test_trainer.py) | Extend [validation and recovery checks](../tests/recovery/test_continuation.py) to fitted transforms in M07. |
+| [Trainer](../src/jrt/run/trainer.py) | [Count exhausted epochs, completed steps, updates, draws and skipped consumption separately](../tests/run/test_trainer.py) | Retain [validation and recovery checks](../tests/recovery/test_continuation.py) as further models use the host. |
 | [Records](../src/jrt/run/records.py) | [Observe read-only progress in memory](guides/run.md#inspect-a-finite-loop) | Compare the [local run record](../src/jrt/experiment/record.py) with later logging backends. |
 
 ### Work beyond the first consumers
@@ -397,6 +481,60 @@ its own evidence. None is an extra prerequisite for M00.
 | Layer 5 research | The researcher owns project-specific evidence. The [external reproduction](jrt-v3-design.md#87-external-reproduction) has its own scope outside the 64 cases. |
 
 ## 5. Testing, by kind
+
+### M07 verification on 2026-12-29
+
+**Tier 1 · Run `2026-12-29-m07`.** Started on `v3-layer0` at
+`77c8955` with 550 passing tests. The [transcript](evidence/2026-12-29-m07/transcript.txt)
+identifies the uncommitted candidate, starting changes, failures and
+[CPU environment](evidence/2026-12-29-m07/environment.txt). The notebook
+outputs, local datasets and prior evidence were preserved. All housing
+acceptance rows are synthetic.
+
+| Case | Expected and observed |
+|---|---|
+| REG-01 | Training prices 350,000 and 450,000 CAD gave a mean of 400,000 and population scale of 50,000. Injecting 0.5 returned 425,000 CAD and an absolute error of 25,000 CAD. Both differences from the fixture were zero against a limit of CAD 0.01. |
+| REG-02 | The [first test](../tests/data/test_transforms.py) found only East, North and West. Their indicators occupy columns 3–5 between bedrooms and age. Validation-only Valley and test-only South raised the configured error. A deliberate fit on every row in a disposable copy failed at the vocabulary assertion. |
+| REG-03 | [Raw and already encoded inputs](../tests/integration/test_housing_mlp.py) each had one total encoding and one decode. Changing the training mean at fixed column order failed before the model. A fresh process reproduced [all 64 keyed prices](evidence/2026-12-29-m07/prices.csv) exactly from reversed raw rows without references. |
+| RUN-02 | The [workflow record](evidence/2026-12-29-m07/workflow.json) retains 512 training, 64 validation and 64 test IDs, the transform inventory, declaration and results. Only the epoch budget changed from 100 to 2. Validation RMSE selected epoch 1 at CAD 42,036.37 ahead of epoch 2 at CAD 42,211.28. Validation MAE favoured epoch 2. Test RMSE and MAE were CAD 43,787.13 and CAD 35,138.28 respectively. |
+
+**Independent controls.** [Reconstruct the price table](evidence/2026-12-29-m07/workflow.py)
+using the membership file and a NumPy calculation of both hidden layers,
+the output head and the CAD conversion. The largest absolute price difference
+was CAD 0.05032. Every comparison passed the Phase 3 float32 limits.
+The [tanh check](../tests/ml/test_training.py) independently calculated
+all four gradient arrays and the first Adam update. Repacking the CSV
+preserved keyed prices exactly. Halving the hidden widths left the
+partitions, transforms, answer keys and units fixed.
+
+**Recovery and repairs.** A fresh process resumed step 8 and reproduced
+step 16, both checkpoints and the selected results exactly. A separate
+four-epoch MLP recovered a masked tail and all seven remaining updates.
+Validation scores 4, 2, 2, 3 retained epoch 2 for inference and epoch 4 for
+continuation. The initial adapter consumed a one-use source before detecting
+a missing backend, accepted a null activation until construction and refitted
+statistics during continuation. The corrected path checks optional imports
+before reading, validates the child selector and reuses saved mappings.
+A changed mean raised `RESUME_MISMATCH` before parameter restore or a
+batch read. The M06 interrupted publication and provider failure checks
+remain in the suite.
+
+| Verification | Working tree | Fresh local clone with M07 applied |
+|---|---:|---:|
+| Layers 0 through 4 | 348, 1, 31, 36, 149 | 348, 1, 31, 36, 149 |
+| Full suite | 565 | 565 |
+| Offline wheel | Built in clone | 565 |
+
+The [case ledger](evidence/2026-12-29-m07/acceptance-ledger.csv) records
+31 passes, 33 unrun and no failed or blocked cases. All 15
+[configuration mutations](evidence/2026-12-29-m07/configuration-variants.csv)
+passed separately. All 550 prior test IDs remained. No final failures or
+skips. The wheel matched all 40 source modules. These checks cover the
+uncommitted changes on the pinned CPU environment. The reader still
+requires a finite in-memory snapshot. GPU execution, Dask, installation in
+a new environment and a post-commit checkout of M07 remain unverified.
+The controlled scores establish no claim about real housing prices.
+M08 awaits delegation.
 
 ### M06 verification on 2026-12-29
 

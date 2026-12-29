@@ -1,0 +1,3 @@
+# Keep the exact snapshot bytes used by the M06 cursor recovery checks.
+/data/housing/boston.csv -text
+/data/bankrupt/data.csv -text whitespace=cr-at-eol

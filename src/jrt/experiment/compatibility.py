@@ -136,9 +136,23 @@ def _housing(doc, reject):
     if data.get("sampler") and not iterative:
         reject("/data/sampler", "absent", data["sampler"], "Use a trainer for epoch sampling.")
     inputs = evidence.get("inputs", [])
-    standardize = doc["representation"]["inputs"].get("standardize", [])
+    vector = doc["representation"]["inputs"]
+    standardize = vector.get("standardize", [])
+    categorical = vector.get("one_hot", [])
+    network = doc["algorithm"]["model"]["_target_"] == "mlp"
+    target = doc["representation"].get("targets", {}).get("prediction", {}).get("_target_", "identity")
+    if network != (target == "standardize"):
+        reject("/representation/targets/prediction", "standardize" if network else "identity",
+               target, "Match the target space to the housing model.")
+    if categorical and (not network or not set(categorical) <= set(inputs)
+                        or set(categorical) & set(standardize)):
+        reject("/representation/inputs/one_hot", "unscaled MLP inputs", categorical,
+               "Select distinct categorical coordinates from the evidence.")
+    if bool(categorical) != (vector.get("unknown_category") == "error"):
+        reject("/representation/inputs/unknown_category", "error with one_hot",
+               vector.get("unknown_category"), "Supply the error policy with categorical inputs.")
     penalties = doc["algorithm"]["cost"].get("penalties")
-    if penalties and (standardize or len(penalties) != 1):
+    if penalties and (network or standardize or len(penalties) != 1):
         reject("/algorithm/cost/penalties", "one ridge penalty on unscaled slopes", penalties,
                "Use one slope penalty and unscaled inputs for this comparison.")
     if evidence["_target_"] != "paired" or evidence.get("reference") != "price":
@@ -154,6 +168,12 @@ def _housing(doc, reject):
         reject("/representation/inputs/standardize", inputs, standardize,
                "Select coordinates from the evidence inputs.")
     names = ("house_id", *inputs, "price")
+    if data["split"]["_target_"] == "catalogue":
+        field = data["split"]["partition"]
+        if field in names:
+            reject("/data/split/partition", "separate membership field", field,
+                   "Keep partition information outside the features, key and reference.")
+        names = (*names, field)
     bindings = data.get("bindings", {})
     columns = [bindings.get(name, name) for name in names]
     if set(bindings) - set(names) or len(columns) != len(set(columns)):

@@ -5,8 +5,9 @@ let a researcher answer that question by inspecting the observations, eligible
 evidence, requested answers and evaluation, then testing the change.
 
 **Reformulated 28 December 2026.** This is the agreed direction for the JAX
-Research Template. The checkout supports both [direct QR](guides/experiment.md#fit-a-housing-study)
-and [iterative linear fitting](guides/experiment.md#train-the-linear-model)
+Research Template. The checkout supports [direct QR](guides/experiment.md#fit-a-housing-study),
+[iterative linear fitting](guides/experiment.md#train-the-linear-model) and
+[an MLP with fitted transforms](guides/experiment.md#train-the-housing-mlp)
 through the [host](guides/run.md) to a reloaded predictor. The housing
 adapter supports [local run records and continuation](guides/experiment.md#recover-a-run). See the
 [current handoff](build-map.md#current-handoff) for acceptance evidence.
@@ -596,6 +597,30 @@ A worker failure must propagate to the run.
 - Check the estimand separately from invertibility. For equally likely prices
   1 and 9, exponentiating the mean log price yields 3. The arithmetic mean
   is 5. That difference requires a scientific decision.
+
+**29 December 2026 · Housing MLP.** A batch of six numbers can carry
+the wrong city order or the wrong training mean. Expand each categorical
+coordinate in place, sorting the training labels so row order cannot
+choose the columns. The [fitted vector](../src/jrt/representation/__init__.py)
+owns this vocabulary and the numerical coordinates. The [housing adapter](../src/jrt/experiment/fitted.py)
+identifies the complete mapping with a versioned fingerprint of raw feature
+order, fitted means, scales, categories and the target transform. Reuse an
+encoded matrix only with that identity. It describes the mapping and does
+not authenticate caller-supplied values. The [controls](../tests/integration/test_housing_mlp.py)
+hold width fixed while changing one mean, and separately hold transforms
+fixed while changing model width.
+
+Fit the population statistics over the full training partition for this
+fixture (Q4). Keep key projection, categorical expansion and concrete NumPy
+batches on the host. The [NNX transition](../src/jrt/ml/_nnx.py) uses the
+study seed for dense layer initialisation, float32 parameters and a scalar
+linear head. The two GELU layers use the JAX default approximation.
+Training uses standardised prices. Evaluation and raw inference share
+the same forward and CAD decoding operations. Checkpoints retain the
+mapping with the source identity, partition and live state inventory.
+Reloading a predictor requires only the selected parameters, architecture
+and mapping. Exact MLP continuation reconstructs the saved mapping and
+checks its identity before applying any state.
 
 For SVD, the numerical decomposition belongs in `maths/linalg`. A fitted
 preprocessor keeps the training mean, basis, scaling, rank and channel map.

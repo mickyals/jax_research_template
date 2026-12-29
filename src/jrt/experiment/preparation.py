@@ -7,16 +7,19 @@ from math import isfinite
 from pathlib import Path
 from types import MappingProxyType
 
-from jrt.data import MissingColumn, availability, batches, digest, partition, project, training_batches
+from jrt.data import (CatalogueSplit, MissingColumn, availability, batches, digest,
+                      fit_inputs, partition, project, training_batches)
 from jrt.data.stream import TrainingStream
 from jrt.evaluation import evaluate, prices
+from jrt.ml import MLP
 from jrt.ml.training import TrainerSpec
+from jrt.representation import FittedVector, Scale, Standardize
 from jrt.run import Checkpoints, DirectJob, ExecutionError, FitReport, IterativeJob, StepResult, execute
-from jrt.run.checkpoint import inventory
+from jrt.run.checkpoint import inventory, load
 from jrt.utils.issues import Issue
 
 from .config import freeze, pointer
-from .fitted import Fitted, StudyError
+from .fitted import Fitted, FittedMLP, StudyError
 from .record import RunFolder
 from .validation import Report
 
@@ -36,12 +39,26 @@ class Description:
     snapshot: str
     partitions: Mapping = field(repr=False)
     precision: str
-    features: tuple[str, ...]
-    means: tuple[float, ...]
-    scales: tuple[float, ...]
+    inputs: FittedVector
+    target: Scale | None
     input_digest: str
     reference_digest: str
     replayable: bool
+
+    @property
+    def features(self):
+        """Return raw input names in evidence order."""
+        return self.inputs.features
+
+    @property
+    def means(self):
+        """Return one training centre per raw coordinate."""
+        return self.inputs.means
+
+    @property
+    def scales(self):
+        """Return one population scale per raw coordinate."""
+        return self.inputs.scales
 
 
 @dataclass(frozen=True)
@@ -49,7 +66,7 @@ class Run:
     """Keep selected inference state, coverage and scores independently of retention."""
 
     description: Description
-    fitted: Fitted
+    fitted: Fitted | FittedMLP
     train_mse: float
     train_objective: float
     metrics: Mapping
@@ -74,11 +91,14 @@ class Run:
             raise ValueError("Expected the selected fit and transforms.")
         if evidence is None:
             raise ValueError("Original inputs unavailable. " + self.description.recovery)
-        index = project(evidence, selected.features, {})
+        index = project(evidence, selected.features, {}, categorical=self.description.inputs.vocabulary)
         if (index.keys() != set(self.keys)
                 or digest(index, self.keys, selected.features) != self.description.input_digest):
             raise ValueError("Inputs differ from the original evaluation snapshot.")
-        return selected.predict(index[key] for key in self.keys)
+        size = int(self.description.report.effective["data"]["batch_size"])
+        values = [value for rows in batches(index, self.keys, size)
+                  for value in selected.predict(rows)["prediction"].values]
+        return MappingProxyType({"prediction": prices(self.keys, values)})
 
     def rescore(self, references, *, evidence=None):
         """Recalculate scores with matching references and retained or regenerated prices."""
@@ -98,20 +118,36 @@ class Run:
         return evaluate(groups, expected, self.keys, self._reducers, split, False)[0]
 
 
-def prepare(report, doc, source, base_dir):
+def _saved_mapping(path):
+    # Use immutable reconstruction metadata to size the new model. Checkpoints.begin
+    # independently checks the recomputed layout ID, source and complete identity
+    # before live state is restored or any batch is requested.
+    try:
+        manifest, _ = load(path)
+        mapping = manifest["identity"]["settings"]["transforms"]
+        return FittedVector(**mapping["inputs"]), Scale(**mapping["target"])
+    except (OSError, KeyError, TypeError, ValueError):
+        # A missing or unreadable mapping cannot supply dimensions. Build the
+        # local shape so the host can report the original checkpoint mismatch.
+        return None
+
+
+def prepare(report, doc, source, base_dir, *, resume=None):
     """Build only the exact entries in this successful, fresh resolution."""
     if report.errors:
         raise StudyError(report.errors[0])
     for path, entry in report._entries.items():
         if path != "/data/split" and entry.metadata.get("housing_factory") is not entry.target:
             raise _binding(path, "Component has no housing adapter.")
-    if doc["precision"] != "float64":
-        raise _binding("/precision", "Linear housing fits require float64.")
+    network = doc["algorithm"]["model"]["_target_"] == "mlp"
+    required = "float32" if network else "float64"
+    if doc["precision"] != required:
+        raise _binding("/precision", f"This housing model requires {required}.")
     try:
         import numpy as np
     except ImportError as exc:
         raise _binding("/precision", "Install the numerical extra for NumPy QR.") from exc
-    precision = np.dtype(np.float64).name
+    precision = np.dtype(required).name
 
     def build(path):
         # The checked options belong to the private resolved tree. The report
@@ -139,15 +175,6 @@ def prepare(report, doc, source, base_dir):
     procedure = build("/algorithm/procedure")
     order = build("/data/sampler") if "sampler" in data else None
     module = None
-    if isinstance(procedure, TrainerSpec):
-        try:
-            module = procedure.bind(len(evidence.inputs) + model.intercept, model.intercept,
-                                    cost.strength)
-        except ImportError as exc:
-            raise _binding("/algorithm/procedure", "Install the training extra for Flax NNX.") from exc
-        except ValueError as exc:
-            raise _binding("/precision", str(exc)) from exc
-        precision = module.state_summary()["precision"]
     measure = build("/problem/requests/prediction/measure")
     target = (build("/representation/targets/prediction")
               if doc["representation"].get("targets") else float)
@@ -156,9 +183,13 @@ def prepare(report, doc, source, base_dir):
     })
     path = "/data/dataset"
     try:
+        if isinstance(procedure, TrainerSpec):
+            procedure.check_backend()
         recovery = availability(source, reader.path)
-        index, location = reader.read(source, base_dir, evidence.inputs, evidence.reference,
-                                      data.get("bindings", {}))
+        membership = (split.partition,) if isinstance(split, CatalogueSplit) else ()
+        index, location = reader.read(source, base_dir, (*evidence.inputs, *membership),
+                                      evidence.reference, data.get("bindings", {}),
+                                      categorical=(*vector.one_hot, *membership))
         path = "/data/split"
         parts = partition(index, split, doc["seed"], evaluation["split"])
         if isinstance(procedure, TrainerSpec):
@@ -177,15 +208,35 @@ def prepare(report, doc, source, base_dir):
                 if not scheduled:
                     raise ValueError("No scheduled validation. A final-validation policy is unresolved.")
         path = "/representation/inputs"
-        training = [index[key] for key in parts["train"]]
-        means, scales = vector.fit(evidence.inputs, training)
+        saved = _saved_mapping(resume) if network and resume is not None else None
+        if saved is not None:
+            inputs, scale = saved
+        else:
+            inputs = fit_inputs(vector, evidence.inputs, index, parts)
+            scale = None
+            if isinstance(target, Standardize):
+                path = "/representation/targets/prediction"
+                scale = target.fit(evidence.reference, [index[key] for key in parts["train"]])
+        if scale is not None:
+            target = scale.encode
+        if isinstance(procedure, TrainerSpec):
+            path = "/precision"
+            if network:
+                module = procedure.bind(len(inputs.columns), False, 0.,
+                                        network=model, seed=int(doc["seed"]))
+            else:
+                module = procedure.bind(len(inputs.columns) + model.intercept, model.intercept,
+                                        cost.strength)
+            precision = module.precision
         keys = parts[evaluation["split"]]
         description = Description(
             report, location, recovery, digest(index, index, (*evidence.inputs, evidence.reference)),
-            parts, precision, evidence.inputs, means, scales,
+            parts, precision, inputs, scale,
             digest(index, keys, evidence.inputs), digest(index, keys, (evidence.reference,)),
             location is not None or (isinstance(source, Sequence) and not isinstance(source, Iterator)),
         )
+    except ImportError as exc:
+        raise _binding("/algorithm/procedure", "Install the training extra for Flax NNX.") from exc
     except MissingColumn as exc:
         if exc.name in data.get("bindings", {}):
             path = pointer("/data/bindings", exc.name)
@@ -248,8 +299,10 @@ class Prepared:
         import numpy as np
 
         d = self._description
-        return (self._model.design(rows, d.features, d.means, d.scales),
-                np.array([self._target(row["price"]) for row in rows], dtype=np.float64))
+        x = (d.inputs.encode(rows) if isinstance(self._model, MLP)
+             else self._model.design(rows, d.features, d.means, d.scales))
+        y = np.array([self._target(row["price"]) for row in rows], dtype=d.precision)
+        return x, y
 
     def _batches(self, epoch):
         if self._stream is not None and self._state == "running":
@@ -301,7 +354,11 @@ class Prepared:
         return FitReport("solved")
 
     def _evaluate(self, split, retain):
-        if self._module is not None:
+        if isinstance(self._model, MLP):
+            d = self._description
+            self._fitted = FittedMLP(d.inputs, d.target, self._model,
+                                     self._module.providers()["model"].capture())
+        elif self._module is not None:
             self._select(self._module.coefficients)
         keys = self._description.partitions[split]
         predictions = (self._fitted.predict(rows)["prediction"] for rows in self._rows(split))
@@ -328,11 +385,23 @@ class Prepared:
     def _providers(self):
         return {**self._module.providers(), "iterator": self._stream}
 
+    def _training_pairs(self):
+        # Compare the selected model in the float32 target space used for updates.
+        for rows in self._rows("train"):
+            x, y = self._design(rows)
+            yield from zip(self._fitted._forward(x), y.tolist(), strict=True)
+
     def _job(self, folder, retain):
         d = self._description
         artifacts = {}
 
         def export():
+            if isinstance(self._fitted, FittedMLP):
+                weight = self._measure(len(d.partitions["train"]))
+                self._train_mse = self._cost(self._training_pairs(), weight)
+                self._objective = self._train_mse
+                if not isfinite(self._objective):
+                    raise ValueError("Nonfinite training objective.")
             if folder:
                 artifacts["fitted"] = str(self._fitted.save(folder.path / "fitted.json"))
             return self._fitted
@@ -369,7 +438,14 @@ class Prepared:
             raise _binding("/algorithm/procedure", "Restart requires a training procedure.")
         fitted = Fitted.load(path)
         d = self._description
-        if (fitted.features, fitted.means, fitted.scales, fitted.intercept) != (
+        if isinstance(self._model, MLP):
+            if (not isinstance(fitted, FittedMLP) or fitted.inputs != d.inputs
+                    or fitted.target != d.target or fitted.model != self._model):
+                raise _binding("/representation/inputs", "Restart requires identical model and transforms.")
+            self._module.providers()["model"].restore(fitted.parameters)
+            return
+        if not isinstance(fitted, Fitted) or (
+                fitted.features, fitted.means, fitted.scales, fitted.intercept) != (
                 d.features, d.means, d.scales, self._model.intercept):
             raise _binding("/representation/inputs", "Restart requires identical fitted coordinates.")
         self._module.providers()["model"].restore({"coefficients": list(fitted.coefficients)})

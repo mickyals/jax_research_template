@@ -47,7 +47,13 @@ class MissingColumn(ValueError):
         super().__init__(f"Row {index} lacks {column!r}.")
 
 
-def project(records, fields, bindings, *, csv_text=False):
+def _category(value, name):
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"Expected a nonempty category for {name!r}.")
+    return value
+
+
+def project(records, fields, bindings, *, csv_text=False, categorical=()):
     """Copy selected columns into logical coordinates, rejecting repeated keys."""
     if hasattr(records, "__dask_graph__"):
         raise TypeError("Supply concrete rows. The housing reader is in-memory.")
@@ -67,7 +73,9 @@ def project(records, fields, bindings, *, csv_text=False):
         if not isinstance(key, str) or not key.strip() or key in result:
             raise ValueError(f"Row {index} has a missing or duplicate house_id.")
         result[key] = {"house_id": key, **{
-            name: number(record[columns[name]], name, csv_text=csv_text) for name in fields
+            name: (_category(record[columns[name]], name) if name in categorical
+                   else number(record[columns[name]], name, csv_text=csv_text))
+            for name in fields
         }}
     return result
 
@@ -84,7 +92,7 @@ class Housing:
 
     path: str | None = None
 
-    def read(self, source, base_dir, features, reference, bindings):
+    def read(self, source, base_dir, features, reference, bindings, *, categorical=()):
         """Bind one finite source and release open streams even on failure."""
         if (source is None) == (self.path is None):
             raise ValueError("Supply exactly one of source or data.dataset.path.")
@@ -104,12 +112,16 @@ class Housing:
                     raise ValueError("Expected distinct CSV column names.")
             elif hasattr(source, "close"):
                 stack.callback(source.close)
-            index = project(source, fields, bindings, csv_text=self.path is not None)
+            index = project(source, fields, bindings, csv_text=self.path is not None,
+                            categorical=categorical)
 
         attributes = {"house_id": Attribute("categorical", meaning="House identifier")}
         units = {"area": "m²", "age": "year", "bedrooms": "count", reference: "CAD"}
         for name in fields:
-            attributes[name] = Attribute("quantitative", meaning=name, unit=units.get(name))
+            if name in categorical:
+                attributes[name] = Attribute("categorical", meaning=name)
+            else:
+                attributes[name] = Attribute("quantitative", meaning=name, unit=units.get(name))
         catalogue = Dataset(availability="static", parts={
             "houses": Table("One record per house", attributes, key=("house_id",)),
         })
@@ -133,9 +145,28 @@ class RandomSplit:
         return {"train": ordered[:i], "validation": ordered[i:j], "test": ordered[j:]}
 
 
+@dataclass(frozen=True)
+class CatalogueSplit:
+    """Read membership from a named categorical field outside the model inputs."""
+
+    partition: str
+
+    def assignments(self, index):
+        """Resolve every key once in stable key order, independent of storage."""
+        parts = {"train": [], "validation": [], "test": []}
+        for key in sorted(index):
+            name = index[key][self.partition]
+            if name not in parts:
+                raise ValueError("Unknown catalogue split assignment.")
+            parts[name].append(key)
+        return parts
+
+
 def partition(index, split, seed, evaluation):
     """Check exact, disjoint membership before any training statistic is fitted."""
-    parts = {k: tuple(v) for k, v in split(tuple(index), seed).items()}
+    groups = (split.assignments(index) if isinstance(split, CatalogueSplit)
+              else split(tuple(index), seed))
+    parts = {k: tuple(v) for k, v in groups.items()}
     keys = [key for group in parts.values() for key in group]
     if (parts.keys() != {"train", "validation", "test"} or len(keys) != len(index)
             or set(keys) != index.keys()):
@@ -143,6 +174,17 @@ def partition(index, split, seed, evaluation):
     if not parts["train"] or not parts[evaluation]:
         raise ValueError("Training and evaluation partitions must be nonempty.")
     return MappingProxyType(parts)
+
+
+def fit_inputs(vector, features, index, parts):
+    """Resolve a vector from the training partition before drawing any batches."""
+    from jrt.representation import FittedVector
+
+    training = [index[key] for key in parts["train"]]
+    means, scales = vector.fit(features, training)
+    categories = {name: tuple(sorted({row[name] for row in training}))
+                  for name in features if name in vector.one_hot}
+    return FittedVector(features, means, scales, categories)
 
 
 def batches(index, keys, size):

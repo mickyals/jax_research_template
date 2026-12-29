@@ -2,12 +2,12 @@
 
 from numbers import Real
 
-from jrt.data import Housing, RandomSplit, shuffle
+from jrt.data import CatalogueSplit, Housing, RandomSplit, shuffle
 from jrt.evaluation import mae, rmse
-from jrt.ml import EmpiricalRisk, Linear, Ridge, least_squares, mse
+from jrt.ml import MLP, EmpiricalRisk, Linear, Ridge, gelu, least_squares, mse, tanh
 from jrt.ml.training import EmpiricalMean, Gradient, Supervised, TrainerSpec, adam, sgd
 from jrt.problem import Paired, evidence_registry, uniform_items
-from jrt.representation import Vector, identity
+from jrt.representation import Standardize, Vector, identity
 from jrt.utils.registry import Registry
 from jrt.utils.schema import Field
 
@@ -37,15 +37,28 @@ def registries(overrides):
     fraction = Field(Real, minimum=0, maximum=1, validator=lambda v: not isinstance(v, bool))
     register("split", "random", RandomSplit, fractions=True,
              options=dict.fromkeys(("train", "validation", "test"), fraction))
+    register("split", "catalogue", CatalogueSplit, options={
+        "partition": Field(str, validator=lambda v: bool(v.strip())),
+    })
     register("sampler", "shuffle", shuffle)
     register("evidence", "paired", Paired, options={
         "inputs": Field(list, validator=lambda v: bool(v) and _fields(v)),
         "reference": Field(str, validator=lambda v: bool(v.strip())),
     })
     register("measure", "uniform_items", uniform_items)
-    register("inputs", "vector", Vector, options={"standardize": Field(list, validator=_fields)})
+    register("inputs", "vector", Vector, options={
+        "standardize": Field(list, validator=_fields), "one_hot": Field(list, validator=_fields),
+        "unknown_category": Field(str, nullable=True, choices=("error",)),
+    })
+    register("target", "standardize", Standardize)
     register("target", "identity", identity)
     register("model", "linear", Linear, linear=True, options={"intercept": Field(bool)})
+    register("activation", "gelu", gelu)
+    register("activation", "tanh", tanh)
+    widths = Field(list, validator=lambda dims: bool(dims) and all(
+        type(d) is int and d > 0 for d in dims))
+    register("model", "mlp", MLP, linear=False, children={"activation": slots["activation"]},
+             options={"hidden_dims": widths, "activation": Field(dict)})
     register("loss", "mse", mse)
     register("penalty", "ridge", Ridge, options={
         "strength": Field(Real, minimum=0, validator=lambda v: not isinstance(v, bool)),

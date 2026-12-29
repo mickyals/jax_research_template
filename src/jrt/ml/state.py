@@ -27,6 +27,8 @@ def _array(value, template):
         limits = np.iinfo(template.dtype)
         if (array < limits.min).any() or (array > limits.max).any():
             raise ValueError("Integer state out of range.")
+    if array.dtype.kind == "f" and (abs(array) > np.finfo(template.dtype).max).any():
+        raise ValueError("Floating point state out of range.")
     return array.astype(template.dtype)
 
 

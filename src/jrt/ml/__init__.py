@@ -1,4 +1,4 @@
-"""Fit and apply a linear mean in declared feature order."""
+"""Fit scalar means in declared feature order."""
 
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -6,6 +6,7 @@ from math import fsum, sqrt
 
 from jrt.maths.linalg import solve_qr
 
+from .network import MLP, gelu, tanh
 from .training import TrainerModule
 
 

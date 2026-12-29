@@ -15,6 +15,7 @@ from jrt.run.checkpoint import write_json
 from jrt.utils.hashing import fingerprint
 
 from .config import redact, thaw
+from .fitted import transforms
 
 
 def _plain(value):
@@ -47,12 +48,12 @@ def _code(root):
             yield item.name, item.read_text(encoding="utf-8")
 
 
-def _environment(training):
+def _environment(training, precision):
     packages = ["numpy", "PyYAML", "jsonschema"]
     device = "cpu"
     if training:
         packages.extend(("jax", "jaxlib", "flax", "optax"))
-        device = execution_settings()
+        device = execution_settings(precision)
     return {"python": platform.python_version(), "machine": platform.machine(),
             "system": platform.system(), "device": device,
             "packages": {name: version(name) for name in packages},
@@ -63,18 +64,22 @@ def identity(description, training):
     """Describe the inputs and fitted coordinates that an execution depends on."""
     d = description
     effective = thaw(d.report.effective)
+    mapping = {"features": list(d.features), "means": list(d.means), "scales": list(d.scales),
+               "fitted_on": "train", "target": "identity"}
+    if d.target is not None:
+        mapping = {**transforms(d.inputs, d.target), "fitted_on": "train",
+                   "columns": thaw(d.inputs.columns), "ddof": 0, "unit": "CAD"}
     components = {}
     for path, entry in d.report._entries.items():
         target = entry.target if hasattr(entry.target, "__qualname__") else type(entry.target)
         components[path] = [entry.name, target.__module__, target.__qualname__]
     return {
-        "effective": effective, "components": components, "environment": _environment(training),
+        "effective": effective, "components": components, "environment": _environment(training, d.precision),
         "data": d.snapshot, "partitions": thaw(d.partitions), "precision": d.precision,
         "catalogue": fingerprint([d.features, effective["problem"], effective["data"].get("bindings")]),
-        "transforms": {"features": list(d.features), "means": list(d.means), "scales": list(d.scales),
-                       "fitted_on": "train", "target": "identity"},
-        "streams": {"split": "seed", "training": "jrt/train/{seed}/{epoch}"
-                    if "sampler" in effective["data"] else "membership",
+        "transforms": mapping,
+        "streams": {"split": "catalogue" if effective["data"]["split"]["_target_"] == "catalogue" else "seed",
+                    "training": "jrt/train/{seed}/{epoch}" if "sampler" in effective["data"] else "membership",
                     "evaluation": "ordered membership"},
     }
 

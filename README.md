@@ -19,7 +19,9 @@ The [housing walkthrough](docs/guides/experiment.md#fit-a-housing-study)
 fits a linear price model, evaluates held-out houses by ID and reloads the
 selected fit for prediction. [Compare the same model with iterative
 training](docs/guides/experiment.md#train-the-linear-model) using JAX,
-Flax NNX and Optax. [Recover a training run](docs/guides/experiment.md#recover-a-run)
+Flax NNX and Optax. [Train a housing MLP](docs/guides/experiment.md#train-the-housing-mlp)
+with a training-only city vocabulary and reload it to predict prices in CAD.
+[Recover a training run](docs/guides/experiment.md#recover-a-run)
 from a local checkpoint or [refit both ridge procedures](notebooks/tutorials/02_ridge_recovery.ipynb)
 from their saved declarations.
 
@@ -28,6 +30,8 @@ from their saved declarations.
 | Use JRT in an existing project | Install the library and import the utilities you need from `jrt`. |
 | Start a study with the template | Adapt the [suggested experiment layout](experiments/README.md) to your research. |
 | Add an implementation | Start with the study that needs it. You decide when to [share it across experiments](CONTRIBUTING.md#extend-the-template). |
+
+[Moving to another device or a new Codex session?](docs/build-map.md#continue-on-another-device)
 
 ## Install from this checkout
 
@@ -50,7 +54,7 @@ For direct QR fits, install the optional numerical extra with
 `python -m pip install -e ".[numerical]"`. It supplies NumPy. Dataset
 inspection and static study validation work with the base installation.
 
-For linear training, choose the extra for your machine. The training extra
+For linear or MLP training, choose the extra for your machine. The training extra
 includes NumPy. The CUDA 13 option targets a separate NVIDIA system with
 a [compatible driver](https://docs.jax.dev/en/latest/installation.html).
 

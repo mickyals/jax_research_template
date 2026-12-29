@@ -4,13 +4,13 @@ from dataclasses import dataclass
 from math import isfinite
 
 
-def execution_settings():
+def execution_settings(precision="float64"):
     """Identify the active JAX runtime and local training precision for replay."""
     import jax
 
     device = jax.devices()[0]
     return {"platform": device.platform, "kind": device.device_kind,
-            "x64_during_update": True, "disable_jit": jax.config.jax_disable_jit,
+            "x64_during_update": precision == "float64", "disable_jit": jax.config.jax_disable_jit,
             "matmul_precision": jax.config.jax_default_matmul_precision}
 
 
@@ -94,22 +94,27 @@ class TrainerSpec:
                     raise ValueError("A budget must be a positive integer.")
                 object.__setattr__(self, name, int(value))
 
-    def bind(self, width, intercept, strength):
-        """Initialise an independent numerical module at zero."""
+    def check_backend(self):
+        """Check optional imports before consuming a potentially one-use source."""
+        from . import _nnx
+
+    def bind(self, width, intercept, strength, *, network=None, seed=None):
+        """Initialise a fresh linear model at zero or an MLP with the study seed."""
         return TrainerModule(width=width, intercept=intercept, strength=strength,
+                             network=network, seed=seed,
                              optimiser=self.optimiser.name, learning_rate=self.optimiser.learning_rate,
                              estimator=self.module.estimator(self.estimator), on_empty=self.module.on_empty)
 
 
 class TrainerModule:
-    """Own a linear NNX model and its Optax state, independent of the host loop.
+    """Own an NNX model and its Optax state, independent of the host loop.
 
     Parameters
     ----------
     width : int
         Number of design columns, including a leading one for the intercept.
     optimiser : {"sgd", "adam"}
-        Update rule for the coefficient vector.
+        Update rule for the model parameters.
     learning_rate : float
         Positive constant rate.
     intercept : bool
@@ -120,11 +125,16 @@ class TrainerModule:
         Raise or return None before updating an entirely masked group.
     estimator : EmpiricalMean, optional
         Differentiable scalar estimate. The module differentiates it once.
+    network : MLP, optional
+        Use a float32 scalar MLP on the encoded columns. Omission uses
+        the float64 linear design, including its optional intercept.
+    seed : int, optional
+        Required for the MLP. Used once to initialise its dense layers.
     """
 
     def __init__(self, *, width, optimiser, learning_rate, intercept=True,
-                 strength=0., on_empty="error", estimator=None):
-        from ._nnx import LinearUpdate
+                 strength=0., on_empty="error", estimator=None, network=None, seed=None):
+        from ._nnx import Update
 
         if type(width) is not int or width < 1 or type(intercept) is not bool:
             raise ValueError("Expected a positive width and Boolean intercept flag.")
@@ -132,10 +142,13 @@ class TrainerModule:
             raise ValueError("Unknown empty-group policy or optimiser.")
         if not isfinite(learning_rate) or learning_rate <= 0 or not isfinite(strength) or strength < 0:
             raise ValueError("Invalid learning rate or ridge strength.")
+        if network is not None and (strength or seed is None):
+            raise ValueError("The MLP requires a seed and no slope penalty.")
+        self.precision = "float64" if network is None else "float32"
         self.width = width
         self.on_empty = on_empty
-        self._update = LinearUpdate(width, optimiser, learning_rate, intercept, strength,
-                                    estimator if estimator is not None else EmpiricalMean())
+        self._update = Update(width, optimiser, learning_rate, intercept, strength,
+                              estimator if estimator is not None else EmpiricalMean(), network, seed)
 
     @property
     def coefficients(self):
@@ -156,8 +169,8 @@ class TrainerModule:
         for a in (x, y, valid):
             if not isinstance(a, np.ndarray):
                 raise TypeError("Supply materialised NumPy batches.")
-        if x.dtype != np.float64 or y.dtype != np.float64 or valid.dtype != np.bool_:
-            raise TypeError("Expected float64 inputs and responses with a Boolean mask.")
+        if x.dtype != self.precision or y.dtype != self.precision or valid.dtype != np.bool_:
+            raise TypeError(f"Expected {self.precision} inputs and responses with a Boolean mask.")
         if x.ndim != 2 or x.shape[1] != self.width or y.shape != valid.shape or y.shape != (len(x),):
             raise ValueError("Expected an (items, width) design and aligned vectors.")
         # Remove invalid coordinates before the matrix product and its derivative.

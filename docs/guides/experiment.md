@@ -47,8 +47,8 @@ True
 
 ```
 
-All twelve selectors in `housing_linear` are registered. The library
-also supplies `observed_samples`. The other seven examples use controlled
+The library registers both housing studies and also supplies
+`observed_samples`. The other six examples use controlled
 registrations in acceptance tests until their components are implemented.
 Unknown selectors give a visible error in ordinary use.
 
@@ -316,6 +316,83 @@ target and `train_mse` with the unpenalised data error.
 
 The exported predictor uses the same logical inputs and JSON inference
 format as the QR fit.
+
+## Train the housing MLP
+
+Use the same synthetic houses and split, adding the categorical location.
+Select the second declaration by name. For this wiring check reduce its
+budget from 100 to two complete epochs. The other settings stay fixed,
+including the two 128-unit GELU layers, Adam at 0.001 and batch size 64.
+The linear and neural studies differ in evidence, precision and target
+space. Their scores alone cannot isolate the effect of model architecture.
+
+```pycon
+>>> neural = Experiment.from_config(examples, name="housing_mlp")
+>>> options = neural.to_config()["algorithm"]
+>>> options["procedure"]["max_epochs"] = 2
+>>> mlp = neural.replace(data=configured.config["data"], algorithm=options)
+>>> job = mlp.prepare()
+>>> bound = job.describe()
+>>> bound.precision, bound.partitions == info.partitions
+('float32', True)
+>>> bound.inputs.columns
+(('area',), ('bedrooms',), ('location', 'East'), ('location', 'North'), ('location', 'West'), ('age',))
+>>> bound.target.mean
+506592.96875
+
+```
+
+The reader fits area, age, price and the location vocabulary on the 512
+training houses. Each scale is a population standard deviation. Bedrooms
+remain a count. Each location expands in place using sorted training labels.
+Supply nonempty text for locations. An unseen label raises an error when
+encoded. A zero training scale prevents preparation.
+
+```text
+raw rows by house_id -> six float32 columns -> MLP -> standardised prediction
+                                                        |
+                                             training mean + scale × prediction
+                                                        |
+                                           keyed CAD prices -> RMSE and MAE
+```
+
+The training loss and `train_mse` use standardised prices. Validation
+and test scores use CAD. At each epoch end the host compares validation
+RMSE and keeps the earlier state on a tie. The latest checkpoint retains
+the state for continuation even when a different epoch supplies the export.
+
+```pycon
+>>> with TemporaryDirectory() as directory:
+...     result = job.run(run_dir=Path(directory) / "mlp")
+...     predictor = Fitted.load(result.artifacts["fitted"])
+>>> [e.split for e in result.history if e.name in ("validated", "evaluated")]
+['validation', 'validation', 'test']
+>>> result.metrics["test/rmse"].unit, result.metrics["test/mae"].count
+('CAD', 64)
+>>> raw = [dict(new_house, location="North")]
+>>> encoded = predictor.encode(raw)
+>>> encoded.values.shape, encoded.layout_id == predictor.layout_id
+((1, 6), True)
+>>> predictor.predict(encoded) == predictor.predict(raw)
+True
+
+```
+
+Use `predict(raw)` directly or reuse the result of `encode(raw)`. Keep the
+ordered IDs, matrix and layout ID together. The matrix belongs to the
+caller. The ID describes the fitted coordinates and target mapping. Equal
+column counts alone cannot establish compatibility. Prediction checks
+the ID, dtype, shape, keys and finite values before using an encoded batch.
+Reload uses the saved mappings and selected parameters without a source
+or optimiser. For example, training prices of CAD 350,000 and 450,000
+give a centre of 400,000 and a scale of 50,000. A model output of 0.5
+decodes once to CAD 425,000.
+
+For a source with explicit membership, `data.split` can select
+`{_target_: catalogue, partition: standard}`. Supply a separate `standard`
+column containing `train`, `validation` or `test`. The reader orders these
+groups by house ID. The [controlled price check](../../tests/integration/test_housing_mlp.py)
+uses this split. The public workflow keeps the seeded random split.
 
 ## Recover a run
 

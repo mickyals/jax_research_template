@@ -14,7 +14,8 @@ TEST_ROOT = Path(__file__).resolve().parent
 STANDALONE = {
     0: ("test_layers.py", "test_documentation.py", "acceptance/test_arc_01.py"),
     3: ("recovery/test_state.py",),
-    4: ("integration/test_housing.py", "recovery/test_continuation.py", "recovery/test_ridge.py"),
+    4: ("integration/test_housing.py", "integration/test_housing_mlp.py",
+        "recovery/test_continuation.py", "recovery/test_ridge.py"),
 }
 LAYER_PATHS = {}
 for level, packages in LAYER_PACKAGES.items():

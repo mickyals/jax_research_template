@@ -1,0 +1,220 @@
+JRT v3 M07 | 29 December 2026 | Housing MLP and fitted transforms
+
+Starting point
+$ git rev-parse HEAD
+77c89557a08480f28acb6add09bbd3e13f548031
+$ git status --short --branch
+## v3-layer0...origin/v3-layer0 [ahead 5]
+ M notebooks/tutorials/02_ridge_recovery.ipynb
+?? data/bankrupt/
+?? data/housing/
+?? docs/evidence/2026-12-29-m06/.~lock.acceptance-ledger.csv#
+
+The tested candidate adds the uncommitted M07 edits to this revision.
+Neither local dataset supplied an acceptance row. Baseline and final
+digests of the modified notebook and both CSVs agreed. The clean copy
+omitted those changes and the pre-existing spreadsheet lock. No staging,
+commit, push, dependency edits or installation.
+
+Environment
+Used the existing jrt environment's bin directory first on PATH.
+$ python -c 'import sys; print(sys.prefix)'
+/home/mickell/miniconda3/envs/jrt
+$ export JAX_PLATFORMS=cpu
+$ python -m pip check
+No broken requirements found.
+$ python -m pip freeze --exclude-editable
+See environment.txt. Additional packages including Jupyter dependencies
+were already present compared with M06. Verified Python 3.12.16, NumPy
+2.6.0, JAX and jaxlib 0.11.2, Flax 0.12.12, Optax 0.2.9 and CpuDevice(id=0).
+The MLP uses a local float32 context. Linear updates keep local float64.
+workflow.json includes the actual code fingerprint and device settings.
+No CUDA installation, GPU execution or repeat of the M05 resolver check.
+
+Baseline
+$ python -m pytest --collect-only -q
+550 tests collected in 3.15s
+$ python -m pytest -rs
+550 passed in 89.93s
+
+Development failures, controls and repairs
+$ python -m pytest tests/data/test_transforms.py -q
+First edit was the test-only city isolation check. Vector initially
+rejected the one_hot keyword. After the categorical reader and fitted
+vector, all 11 data tests passed. Training B,C,A gives East, North, West.
+The untouched bedroom count is 2. The six columns for B are [0,2,1,0,0,0].
+Validation D (Valley) and test E (South) each raise ValueError at encoding
+with "Unknown category for 'location'." Neither changes the fitted map.
+
+Mutation control on a disposable copy of src/jrt only
+Replace the training selection in data.fit_inputs with list(index.values()).
+$ PYTHONPATH="$copy/src" python -m pytest -o pythonpath= tests/data/test_transforms.py -q
+1 failed at the vocabulary assertion. First extra category South, then
+Valley. Observed East, North, South, Valley, West. The project source
+retained the original training partition throughout this fault check.
+
+$ python -m pytest tests/ml/test_training.py -k mlp -q
+Missing MLP import initially. The shared NNX transition subsequently
+passed all nine numerical tests. For the independent tanh control, use
+two eligible rows and one masked row. Compute the output residual p - y,
+propagate it through the output weights and multiply by 1 - tanh(z)^2.
+Compare each kernel and bias gradient and the first Adam update with
+NumPy. Change the invalid padding without changing the update. A nonfinite
+candidate preserves every live parameter and moment. Keep x64 enabled in
+the caller to catch any change to the enclosing precision context.
+
+$ python -m pytest tests/integration/test_housing_mlp.py -q
+Initial REG-01 could not resolve catalogue, standardize and mlp. The
+controlled price fixture now binds a separate standard membership column,
+batch size 2, hidden width 4, one epoch and a supplied prediction of 0.5
+in model space. Other choices from housing_mlp. Training A,B has prices
+350000 and 450000 CAD, encoded as -1 and 1. Observed population mean
+400000, scale 50000, dimensionless MSE 1.25, D prediction 425000 CAD
+and MAE 25000 CAD against 450000. CAD tolerance 0.01 absolute, no relative
+term. Two cities here. REG-02 separately exercises three cities.
+
+$ python -m pytest tests/integration/test_housing_mlp.py tests/integration/test_housing.py tests/experiment -q
+115 passed, one regression. Missing Flax caused StopIteration when checking
+the original one-use source. Delaying model creation until after binding
+had delayed the optional import too. Check the backend before reading.
+$ python -m pytest tests/integration/test_housing.py -k static_and_qr -q
+1 passed, 44 deselected. Static inspection and QR still need no JAX.
+
+$ python -m pytest tests/integration/test_housing_mlp.py -k unread -q
+The first attempt called Standardize.fit on area during resume. The
+new test deliberately fails at any refit. A compatible MLP checkpoint
+now supplies the immutable fitted mappings. The host compares their
+recomputed identity before restore. 1 passed, 5 deselected after repair.
+Repeat on A,B,E training keys, size 2, four epochs, one tanh layer of
+width 4, Adam at 0.001, checkpoint every step. Inject validation RMSEs
+4,2,2,3. Step 1 resumes at E with mask [true,false]. All seven remaining
+steps, parameter and moment values, masks, results and both snapshots
+agreed exactly. Latest epoch 4 exports best epoch 2 after continuation.
+Recomputed streamed-away prices and scores agree. Increasing the saved
+area mean by one while keeping the layout ID triggered RESUME_MISMATCH
+at /manifest/identity/settings/transforms/layout_id before any parameter
+restore or batch. No latest index published in the failed child.
+
+$ python -m pytest tests/integration/test_housing_mlp.py -k 'invalid_declarations or unknown_held' -q
+6 passed, one failure. A null activation passed resolution and raised at
+construction. Added the required child mapping check. The original input
+iterator remains untouched on each static failure. REGISTRY_OPTION at
+/algorithm/model/activation for null, /algorithm/model/hidden_dims for
+a Boolean width, /representation/inputs/unknown_category for ignore.
+INCOMPATIBLE at /representation/inputs/one_hot for overlapping transforms,
+/representation/targets/prediction for identity and /data/split/partition
+for using price as membership. A constant training price raises prepare
+BINDING at /representation/targets/prediction with no run directory.
+
+$ python -m pytest tests/ml tests/integration/test_housing_mlp.py -q
+22 passed in 40.53s on the final candidate. Separate changes to held-out
+area, age and price preserved all training transforms. Changing only the
+test city preserved the last training state. Evaluation failed with
+EXECUTION_FAILED at /evaluate chained from the location error, closed
+the preparation and wrote no fitted export. Raw and pre-encoded REG-03
+calls each produced the trace encode, predict, decode. Matching columns
+with a training mean shifted by one failed before prediction. Restart
+also rejected them at /representation/inputs before folder creation.
+Invalid layout ID, duplicate keys, float64 encoded data, altered export
+vocabulary or price centre, truncated kernel and float32 overflow failed.
+
+RUN-02 | Recreate the evidence in a new directory from the repository root
+$ python -I docs/evidence/2026-12-29-m07/workflow.py "$(mktemp -d)"
+Runs the actual Phase 2 housing_mlp document on logical Python rows from
+Worked-example/houses-a.csv. Only override max_epochs from 100 to 2 as
+specified in Phase 3 section 9. No external loggers. The input files are
+tracked at the base revision. SHA-256 values follow.
+348b07ae509a5ce4cec58121b89bac4d1acbace4401162ca53e4952ad501d632  houses-a.csv
+142e0eff854e569283f86a2434e12521f5f059ac7efbcc1d2069aaa822aa8489  houses-b.csv
+6bb31a8d9143ea950935962f84551622a1dfee1dcd3fba86f4b9794f9c4a5285  membership.csv
+3f0bf761487a275d84c5ff48fe0844ff16976eac3fa6f7cf363d56694b809d47  JRT-v3-phase-2-examples.yaml
+d2ff5d22014901242b5b5ff337b406b420dde162e8461289f9a751a1d8322617  JRT-v3-phase-3-cases.yaml
+
+workflow.json identifies the run, effective declaration, ordered memberships,
+transforms, selected and latest artifacts by digest, progress and scores.
+Each invocation creates new run IDs and temporary run folders. The export
+contains parameters and mappings only. prices.csv retains the keyed test
+references, independent dense NumPy calculation, selected CAD answers and
+fresh-process reload. Scores use the selected state and test references.
+The two validation RMSEs are 42036.36734169069 and 42211.28033879928 CAD.
+RMSE favoured epoch 1 and MAE favoured epoch 2. The selected test RMSE
+is 43787.13124403838 CAD. MAE is 35138.279756497504 CAD. All 64 test
+prices agreed with the NumPy comparison at atol=rtol=1e-5 per scalar.
+Maximum absolute difference 0.05031717038946226 CAD. Keys and validity
+exact. The CAD 0.01 bound belongs only to the separate REG-01 injection.
+Another process predicted all 64 prices exactly from reversed raw rows
+without price references. A third process resumed the earlier best at
+step 8 and reproduced the complete step 16 result, including both
+checkpoint payloads and selected parameters. First difference none.
+
+Companion checks in tests/integration/test_housing_mlp.py also exercise
+a.yaml, b.yaml and width.yaml at a common two-epoch budget. Reversing
+storage and permuting physical columns preserved the logical digest,
+partitions, mappings, weights, predictions and scores. Changing both
+hidden widths from 128 to 64 preserved inputs, mappings, keys and units.
+No requirement on the changed model's accuracy.
+
+Additional lifecycle probe
+$ PYTHONPATH=src python <temporary probe>
+Used price_study() and small() from tests/integration/test_housing_mlp.py
+with max_epochs=2. Recorded a baseline, then called _evaluate("validation",
+False) before the first update of a second preparation. Compared provider
+captures before and after the observation and both checkpoint payloads,
+selected fits and answers across runs. All matched exactly. At the first
+step of study.restart, model values equalled the selected checkpoint,
+progress and optimiser count began at zero and every Adam leaf was zero.
+Experiment.rerun from the original folder reproduced fitted state and
+predictions. Changing the test location to another known label or removing
+the inputs altogether raised ValueError at regenerate. No local data used.
+
+Regression and handoff
+$ git clone --no-local --quiet . "$clean"
+$ git -C "$clean" status --short --branch
+## v3-layer0...origin/v3-layer0
+$ git -C "$clean" rev-parse HEAD
+77c89557a08480f28acb6add09bbd3e13f548031
+Applied only the M07 source, tests, README and guide/design changes over
+this clean base, using the existing jrt interpreter. Reconciled the final
+build map and evidence separately. This verifies the candidate without
+creating a commit. From both roots, ran the following checks.
+
+Command                                      Working tree      Local clone
+python tests/architecture.py                 40 modules        40 modules
+python -m pytest --collect-only -q            565               565
+python -m pytest --layer 0 -rs                348 in 3.27s      348 in 5.17s
+python -m pytest --layer 1 -rs                1 in 0.06s        1 in 0.08s
+python -m pytest --layer 2 -rs                31 in 13.71s      31 in 16.30s
+python -m pytest --layer 3 -rs                36 in 7.31s       36 in 8.99s
+python -m pytest --layer 4 -rs                149 in 211.95s    149 in 216.26s
+python -m pytest -rs                          565 in 224.13s    565 in 204.22s
+
+Both architecture checks passed with 14 of 41 permitted library edges.
+Compared collected node IDs. All 550 prior tests retained, 15 added,
+identical sets in the working tree and clone. Layer 4 includes executable
+guide examples, all 15 independent CFG-02 mutations, the original ridge
+notebook cells in fresh processes and the M06 recovery fault controls.
+Reapplied each supplied mutation to a fresh document to populate the
+configuration ledger and checked the observed diagnostic paths. No
+historical ledgers or templates edited. Earlier case rows link to the
+corresponding historical artifacts for numeric and failure details.
+
+Offline wheel in the local clone, per CONTRIBUTING.md
+$ python -m pip wheel --no-cache-dir --no-deps --no-build-isolation --no-index -w "$wheel_dir" .
+Successfully built jrt-3.0.0.dev0-py3-none-any.whl
+$ python -I - "$wheel_dir"/*.whl
+Inserted the wheel first on sys.path. Verified jrt.__file__ and compared
+all 40 packaged Python modules with the source bytes before calling
+pytest.main(["-o", "pythonpath=", "-rs"]).
+/tmp/tmp.47gGK7FHSO/jrt-3.0.0.dev0-py3-none-any.whl/jrt/__init__.py
+565 passed in 168.57s
+No final failures, skips or expected failures. Tests overlapped in time.
+Durations are environmental observations only.
+
+Recomputed both scores exactly from prices.csv. The 64 case IDs and 15
+variant IDs match the templates in order. 31 cases passed, 33 unrun, no
+failed or blocked cases. All 15 variants passed separately. Next milestone
+when delegated is M08, preserving probability by label across a permutation.
+Limits include synthetic Tier 1 evidence only, a finite in-memory reader,
+the pinned CPU environment, no GPU or Dask execution, no cold dependency
+install and no post-commit checkout of M07. No inference about real prices,
+convergence, generalisation or the user's local datasets.

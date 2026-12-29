@@ -158,7 +158,11 @@ class Experiment:
         """
         if type(retain_predictions) is not bool or path is None:
             raise TypeError("Supply a checkpoint path and Boolean retention choice.")
-        return self.prepare(source=source)._execute(retain_predictions, run_dir, "resume", path)
+        from .preparation import prepare
+
+        report, document = self._resolve()
+        prepared = prepare(report, document, source, self._base_dir, resume=path)
+        return prepared._execute(retain_predictions, run_dir, "resume", path)
 
     def restart(self, path, *, source=None, run_dir=None, retain_predictions=True):
         """Start new training from a fitted export with fresh counters and moments."""
