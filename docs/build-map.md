@@ -17,7 +17,7 @@ from Python rows or a declared CSV. All three paths score by house ID and
 export a reloadable predictor. The in-memory reader preserves masked tails.
 The [optional training stack](jrt-v3-design.md#dependencies) ran on CPU
 and an RTX 4080 Laptop GPU. The earlier default GPU run failed RUN-02.
-Both backends passed [616 tests at M08d](#m08d-verification-on-2026-12-29)
+Both backends passed [624 tests at M08e](#m08e-verification-on-2026-12-29)
 with the [recorded process settings](#cpu-and-gpu-verification-on-2026-12-29).
 Exact MLP continuation depends on the execution environment. The
 [replay policy](jrt-v3-design.md#exact-and-best-effort-continuation) distinguishes
@@ -25,7 +25,8 @@ exact continuation from a best-effort option that remains unimplemented.
 
 | Start here | Current state |
 |---|---|
-| [M08d](#m08d-verification-on-2026-12-29) | [Recover named pixels from a grid](guides/experiment.md#recover-named-pixels-from-a-grid). CLS-03 passed. [M08e](#next-behaviour) is next. |
+| [M08e](#m08e-verification-on-2026-12-29) | [Apply a supplied function](guides/experiment.md#apply-a-function-to-keyed-observations) to observations selected by key and argument role. [M08f](#next-behaviour) is next. |
+| [M08d](#m08d-verification-on-2026-12-29) | [Recover named pixels from a grid](guides/experiment.md#recover-named-pixels-from-a-grid). CLS-03 passed. |
 | [M08c](#m08c-verification-on-2026-12-29) | [Read one image and label per item](guides/datamodel.md#one-image-per-item). Attributes share named dimensions and keep their own axis order. |
 | [M08b](#m08b-verification-on-2026-12-29) | [Set a comparison tolerance](guides/experiment.md#set-a-comparison-tolerance) for accuracy. An explicit zero restores exact comparison. |
 | [M08a](#m08a-verification-on-2026-12-29) | [Map and score classes](guides/experiment.md#score-labelled-class-probabilities) from supplied logits. The digit reader and CNN remain open. |
@@ -56,18 +57,19 @@ Start at docs/jrt-v3/README.md, then read the reformulation brief and
 the current handoff in docs/build-map.md. Check the implementation and
 tests against the relevant specifications before making recommendations.
 
-M00–M07 and M08a–d are implemented on v3-layer0.
-Review docs/evidence/2026-12-29-m08d/transcript.txt and the earlier GPU
+M00–M07 and M08a–e are implemented on v3-layer0.
+Review docs/evidence/2026-12-29-m08e/transcript.txt and the earlier GPU
 and supplementary evidence linked in the build map. Use Conda jrt.
 Preserve dependency pins, historical evidence and its original revision
 IDs, and my local ridge notebook outputs. Keep the NumPy and JAX boundaries.
 
-Review M08e and the agreed operations and applications before implementation.
-Check how a supplied function can use one source in two argument roles
-with distinct key maps. Preserve evidence eligibility, source identity
-and the researcher's choice of which operations to expose. Keep the
-supplementary checks separate from acceptance. Leave the Boston study,
-JPEG interpretation and replay runtime changes outside this review.
+Review M08f and the digit_probabilities declaration before implementation.
+Check digit keys, grid correspondence, class coverage, integer targets
+and tail masks against the existing housing reader and training boundary.
+The early Linen code is historical context. Keep classifier design and
+scaling open for the researcher. Keep supplementary checks separate from
+acceptance. Leave the Boston study, JPEG interpretation and replay runtime
+changes outside this review.
 
 Leave files unchanged. Wait for explicit delegation to continue M08,
 change dependencies, commit or push.
@@ -146,13 +148,15 @@ on the other device. A CPU checkpoint cannot establish exact GPU replay.
 
 ### Next behaviour
 
-When delegated, start M08e in [the representation tests](../tests/representation/).
-Apply one supplied function to the same quantity under two argument
-names with different destination-to-source key maps. Reverse the source
-rows and change an ineligible observation. Check the aligned inputs and
-result by key. Keep calculation outside Layer 0 and let the researcher
-decide which [operations](jrt-v3-design.md#operations-and-their-applications)
-JRT resolves individually.
+When delegated, start M08f in [the reader tests](../tests/data/).
+Prepare a small keyed digit block with a class missing from training,
+reordered occurrences and a masked tail. Compare each image and integer
+target with the [grid](../tests/representation/test_grid.py) and
+[class mapping](../tests/representation/test_classification.py).
+Report coverage in catalogue order. Keep labels out of the inputs,
+keys on the host and NumPy blocks independent of the device runtime.
+Recheck direct QR, housing batches and continuation. Leave intensity
+scaling and classifier design open.
 
 These steps subdivide [M08](jrt-v3/Specifications/JRT-v3-phase-4-implementation-plan.md#m08--image-classification)
 without changing the original fixtures, acceptance cases or prerequisites.
@@ -163,9 +167,9 @@ without changing the original fixtures, acceptance cases or prerequisites.
 | M08b · Comparison tolerance | [Verified](#m08b-verification-on-2026-12-29) defaults, inheritance, effective values and explicit zero independently of precision. |
 | M08c · Indexed attributes | [Verified](#m08c-verification-on-2026-12-29) shared dimensions, omitted axes, scalar and length-one values, cardinality and undeclared names. |
 | M08d · Views | [CLS-03 passed](#m08d-verification-on-2026-12-29). Restored shuffled pixels and rejected a missing map before inference. |
-| M08e · Operations | [Apply a supplied function](jrt-v3-design.md#operations-and-their-applications) to aligned inputs. Exercise keyed retrieval, repeated argument sources and exclusion of ineligible evidence. |
+| M08e · Operations | [Verified](#m08e-verification-on-2026-12-29) keyed retrieval, repeated argument sources and exclusion of ineligible evidence for a supplied function. |
 | M08f · Preparation | Bind digit keys, class coverage and integer targets. Preserve occurrence order, masks, NumPy blocks, direct QR and housing replay. |
-| M08g · Classifier | Resolve [scientific choices](jrt-v3-design.md#decisions-needed-by-particular-consumers) first. Check image-level logits and the effect of padding on valid outputs and state. See the [Linen checks](#legacy-linen-checks-for-m08g). |
+| M08g · Classifier | Resolve [scientific choices](jrt-v3-design.md#decisions-needed-by-particular-consumers) first. Check image-level logits and the effect of padding on valid outputs and state. |
 | M08h · Public workflow | Run the real declaration (RUN-03). Export and reload both class orders, predict by image key, decode once and independently recompute scores. |
 
 Additional dependencies require approval.
@@ -486,7 +490,7 @@ for the difference between layer and dependency depth.
 | Read one image and its label | A [table](guides/datamodel.md#one-image-per-item) can hold both. A [grid view](guides/experiment.md#recover-named-pixels-from-a-grid) can group named scalar columns. Independent source alignment and variable clip lengths remain open. |
 | Extend spatial coverage | The package handles uniform point samples and open polylines. General meshes, tensor bases and interpolation need a concrete consumer. |
 | Interpret units or time | Unit strings and temporal attributes describe the source. Automatic conversion, calendar arithmetic and study-specific eligibility require separate decisions. |
-| Transform observations | Selection, arithmetic, reduction, complex values, reversible reshape and reconstruction remain planned. Test identity, units and ordering with each operation. |
+| Transform observations | A [supplied function](guides/experiment.md#apply-a-function-to-keyed-observations) can consume eligible values by key. Multi-step planning, population reductions and complex values remain open. |
 
 ### Direct fit across layers
 
@@ -538,6 +542,30 @@ its own evidence. None is an extra prerequisite for M00.
 
 ## 5. Testing, by kind
 
+### M08e verification on 2026-12-29
+
+**Tier 1 · `7df7645` plus uncommitted M08e work.** The first
+[operation test](../tests/representation/test_application.py) failed
+to import `Application`. The [implementation](../src/jrt/representation/application.py)
+now applies a supplied function to one finite table. For requests B, A, B,
+the same temperature column in two roles gave −4, +3 and −4 K. Reversing
+the rows and changing a withheld revision preserved all inputs and results.
+Identical declarations can describe different parts. The expanded tests
+first failed because the rule lacked the part name. Denying a single
+dependency now prevents all scans and calls for the block.
+
+The [transcript](evidence/2026-12-29-m08e/transcript.txt) covers 23,328
+independent occurrence comparisons, 324 permission refusals, nine
+injected faults and a registered NumPy function. CPU layers passed 366,
+24, 38, 36 and 160 tests. CPU, CUDA, the fresh checkout with the changes
+applied and the offline CPU wheel each passed 624. The separate
+supplementary tests passed 15.
+
+M08e adds no Phase 3 case. The [ledger](evidence/2026-12-29-m08e/acceptance-ledger.csv)
+keeps 34 passed, 30 unrun and zero failed or blocked. All 15
+[configuration variants](evidence/2026-12-29-m08e/configuration-variants.csv)
+passed. The digit reader and CNN remain open. RUN-03 is unrun.
+
 ### M08d verification on 2026-12-29
 
 **Tier 1 · `5aca473` plus uncommitted M08d work.** The first
@@ -568,7 +596,9 @@ RUN-03 remains unrun.
 
 ### Legacy Linen checks for M08g
 
-**Separate local reference · 29 December 2026.** The earlier Linen
+**Historical reference · 29 December 2026.** The researcher identified
+this as an early exploratory implementation. It sets no design requirements
+for v3. The earlier Linen
 networks include MLPs and transformer blocks. Adjacent modules supply
 spatial pooling and normalisation. The inspected snapshot contains
 no convolutional network. The [isolated checks](evidence/2026-12-29-m08d/linen.txt)

@@ -34,7 +34,7 @@ implementation evidence.
 | 29 December 2026 · Expanding a digit into pixels can change split membership. | Keep [views and statistical units](#72-views) explicit. Share [named dimensions](#attribute-axes) in the collection. | Reassemble by image ID and check every pixel, split and answer key. |
 | 29 December 2026 · Inferring axes from lengths loses the difference between rows and columns of a square image. | Resolve [ordered attribute axes](#attribute-axes) by name within a table. Keep the key and row count independent of shape. | [Scalar versus one component](../tests/datamodel/test_attribute.py), [shared lengths and reversed axes](../tests/datamodel/test_table.py) |
 | 29 December 2026 · Storage order can change without moving a pixel in the original image. | [GridView](#72-views) resolves each channel and destination index to a named scalar column. Keep the native table accessible. | [CLS-03](../tests/representation/test_grid.py), a rectangular image and a missing map before inference. |
-| 29 December 2026 · A formula alone cannot specify its operands or scientific interpretation. | Separate [operations and their applications](#operations-and-their-applications). Researchers choose which steps JRT sees. | Use one attribute twice with distinct time maps. Alter an ineligible revision. |
+| 29 December 2026 · A formula alone cannot specify its operands or scientific interpretation. | Separate [operations and their applications](#operations-and-their-applications). Researchers choose which steps JRT sees. | [Use one attribute twice](../tests/representation/test_application.py) with distinct time maps. Alter an ineligible revision. |
 | 29 December 2026 · Training counts and tensor positions can both obscure class identity. | Preserve [catalogue order and logit order](#class-probabilities) separately. Interpret ties independently of scoring. | CLS-01–02, a missing training class and a tied maximum under permutation. |
 | 29 December 2026 · Precision alone cannot prescribe when two predictions count as tied. | Allow a [comparison tolerance](#comparison-tolerance) with component overrides. | [An explicit zero restores exact comparison](../tests/experiment/test_classification.py). Phase 3 limits stay fixed. |
 | A fixed seed applied to row numbers can move houses between splits. | Preserve [membership by logical key](#75-splits-and-fitted-statistics). Track occurrence order separately. | Repack the same 640 houses and compare the assigned keys |
@@ -593,7 +593,7 @@ uses the Python view. Source-specific configuration syntax remains open.
 
 #### Operations and their applications
 
-**Agreed direction for future consumers.** An attribute describes a
+**Agreed direction.** An attribute describes a
 property of an item. A computational quantity may supply an intermediate
 result without becoming a visible attribute. A pure view reorganises
 unchanged measurements. A representation can also calculate, fit,
@@ -615,6 +615,30 @@ Preserve occurrences and order. A set of column names would lose the
 roles. Resolve dependencies backwards from requested outputs, then
 execute in dependency order. Reject known incompatibilities offline and
 defer checks requiring observations to binding or application.
+
+**M08e.** A [Python application](../src/jrt/representation/application.py)
+pairs an ordinary callable with source and destination tables. For each
+role it owns the source attribute name and a map from destination keys
+to source keys. Roles can share an attribute or even an address. A
+single map per column would lose the two time choices in the
+[temperature example](guides/experiment.md#apply-a-function-to-keyed-observations).
+Destination keys describe distinct items. The request sequence separately
+preserves order and repeated occurrences.
+
+```text
+requested keys -> check every role and permission -> one projected scan
+               -> match records by key -> call by role -> check named results
+```
+
+The caller resolves the problem's rule for the stage and snapshot.
+Each check sees the request, role, bound part, attribute and source
+key. A missing permission blocks the read. The bound scanner checks
+projected values across the source. Only requested, eligible cells
+reach the operation. The result table checks the declared output
+structure. The researcher verifies the scientific method and units.
+The first implementation covers one application on a finite table,
+including a bound grid view. It leaves multi-step dependency resolution
+and fitted export to the adapters that need them.
 
 Use existing `data.bindings` for names. Keep physical reads in `data`.
 The problem sets evidence permissions. Experiment preparation resolves

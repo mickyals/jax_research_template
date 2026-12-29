@@ -17,6 +17,19 @@ def _identifier(value):
     return isinstance(value, bool), value
 
 
+def _check_key(table: Table, key, name):
+    """Check a proposed address against a declaration before scanning for it."""
+    names = table.key_names
+    if not isinstance(key, tuple) or len(key) != (len(names) or 1):
+        raise ValueError(f"{name} requires a tuple key for {table.key!r}.")
+    if not names:
+        index = key[0]
+        if isinstance(index, bool) or not isinstance(index, Integral) or index < 0:
+            raise ValueError("An implicit row index must be a nonnegative integer.")
+    for column, value in zip(names, key):
+        table.attributes[column].check(value)
+
+
 def rows(records: Iterable[Mapping]) -> Scan:
     """Borrow records for repeatable scans in source order.
 
@@ -97,17 +110,6 @@ class BoundTable:
         if not callable(self._scan):
             raise TypeError(f"{self.name} requires a scan function, rows(...) or columns(...).")
 
-    def _check_key(self, key):
-        names = self.description.key_names
-        if not isinstance(key, tuple) or len(key) != (len(names) or 1):
-            raise ValueError(f"{self.name} requires a tuple key for {self.description.key!r}.")
-        if not names:
-            index = key[0]
-            if isinstance(index, bool) or not isinstance(index, Integral) or index < 0:
-                raise ValueError("An implicit row index must be a nonnegative integer.")
-        for name, value in zip(names, key):
-            self.description.attributes[name].check(value)
-
     def items(self, *, names=None) -> Iterator[tuple[tuple, dict]]:
         """Yield (key, row) pairs in source order, without a uniqueness check.
 
@@ -171,7 +173,7 @@ class BoundTable:
             Invalid key, invalid scanned value or a repeated matching key.
             Explicit lookup scans to the end to exclude a second match.
         """
-        self._check_key(key)
+        _check_key(self.description, key, self.name)
         match = first = None
         for i, (candidate, row) in enumerate(self.items(names=names)):
             if candidate != key:
@@ -216,7 +218,7 @@ class BoundNetwork:
                 value = link[name]
                 context = f"{self.name}: {self.links.name} {key!r} endpoint {name!r}"
                 try:
-                    self.nodes._check_key((value,))
+                    _check_key(self.nodes.description, (value,), self.nodes.name)
                 except ValueError as error:
                     raise ValueError(f"{context} has invalid ID {value!r}: {error}") from error
                 if _identifier(value) not in ids:

@@ -1,0 +1,158 @@
+JRT v3 M08e | 29 December 2026 | Keyed applications of supplied operations
+
+Scope and environment
+$ git status --short --branch
+## v3-layer0...origin/v3-layer0 [ahead 3]
+$ git rev-parse HEAD
+7df764560cc4b9f75b22769ed508c6433c342e68
+
+Committed M08d at this revision. The only remaining change before
+M08e was notebooks/tutorials/02_ridge_recovery.ipynb. Its SHA-256 before
+and after these checks was
+bbafc7521f393a25171a511af6bc7e85a7273e2a2960555451797c06f44c6e7a.
+The results include uncommitted M08e changes on this base.
+
+Linux Mint 22.3, Conda jrt, Python 3.12.16, NumPy 2.6.0, JAX and
+jaxlib 0.11.2, Flax 0.12.12, Optax 0.2.9, pytest 9.2.0. NVIDIA
+GeForce RTX 4080 Laptop GPU, driver 620.85.02. A compiled JAX
+addition returned 2.0 on cuda:0.
+$ python -m pip check
+No broken requirements found.
+$ python -m pip list --format=freeze | diff -u docs/evidence/2026-12-29-gpu/environment.txt -
+No differences. Both backends used JAX_DEFAULT_MATMUL_PRECISION=highest
+and XLA_PYTHON_CLIENT_PREALLOCATE=false. CPU used JAX_PLATFORMS=cpu
+with XLA_FLAGS unset. The CPU suites ran on logical CPU 0.
+
+Tier 1 development checks
+$ taskset -c 0 python -m pytest tests/representation/test_application.py -q --tb=short
+Collection first failed at the missing Application import. After the
+first implementation the new test and the access and network tests
+passed together, 47 passed. The application reuses the table lookup
+rules for tuple keys and Boolean labels. Only the private key check
+moved in Layer 0. Calculation stays in representation.
+
+An initial policy received the request, role, attribute and source key.
+Two bound parts can have the same table declaration and keys. Adding
+the part to the policy tests gave 5 failures and 2 passes. The first
+failure was TypeError for a missing argument. The caller now passes
+the bound part name between the role and attribute. All 8 application
+tests passed after adding the grid consumer.
+$ taskset -c 0 python -m pytest tests/representation tests/datamodel -q --tb=short
+165 passed with the final code.
+
+Keyed comparison | exact integers, no draws or fitted state
+Fixture in tests/representation/test_application.py. Use part reports,
+station A or B, hour 8 or 9 and revision 0. At issue 10 read temperature
+in K twice, with separate maps for earlier and later. The operation is
+later minus earlier. Policy permits the station's temperature at revision
+0 in reports. Compared every argument and result to these hand values.
+
+Occurrence    Request    Earlier    Later    Expected    Observed
+0             B,10       282        278      -4          -4
+1             A,10       280        283       3           3
+2             B,10       282        278      -4          -4
+
+Reverse the initial rows. Then change only revision 1 of A at hour 9
+from 999 to -1. Every comparison still matched. Each call made one
+scan for station, hour, revision and temperature. No reference read.
+Two maps with different insertion orders preserved the argument roles.
+
+Negative and complementary checks
+- Map earlier for (B, 10) to (B, 8, 1). ValueError at the last dependency
+  identified earlier, the request, reports.temperature and the source key.
+  Zero scans or calls. Switching only the part to held_out failed before
+  scanning. A truthy string did not grant permission. Sharing an address
+  between requests and roles still required all four permissions.
+- Missing or repeated (B, 9, 0) raised KeyError or ValueError during
+  matching, before any operation. A fresh call for A alone retained zero.
+  A Boolean ID could neither take the integer destination nor match the
+  integer source. Missing names, mismatched maps, bad tuple arity and a
+  wrong signature failed at construction. A Celsius source failed before
+  reading against the kelvin declaration.
+- The supplied lookup fetched only A. Two indexed values and a typed
+  validity flag passed. Removing the flag, returning 1 for True and
+  returning one component instead of two each failed output validation
+  at (0,). The grid example read x at A and y at B in role order from
+  reversed columns, preserving both axes. The computed sum was 4+7=11.
+
+Independent finite enumeration
+Use a, b, c with integer values 2, -3, 7. Assign all four argument
+positions (before and after for two destinations) independently from
+these three keys, 81 maps including shared addresses. Insert the two
+maps in opposite destination orders. Add withheld z. Try all 24 source
+orders with z=-1000 then z=1000 in rows and columns. Request indices
+1, 0, 1. Compute each ordered pair and signed difference directly from
+the original four choices. All 7,776 blocks and 23,328 occurrences
+matched. For each assignment deny each of the four dependencies in
+turn with a reader that fails on any scan. All 324 raised ValueError
+before any scan or function call. The isolated process loaded none of
+NumPy, JAX, jaxlib, Flax or Dask.
+
+Registered function and materialisation
+Built a function from a local Registry with contract (later, earlier).
+Its effective scale was 2. Used numpy.subtract on level vectors in a
+Fortran-order float32 block [[271, 276], [280, 273]], strides (4, 8).
+The single result was exactly [18, -6] in float32. Inputs were unchanged.
+An object with a Dask graph marker and failing iteration and length
+methods was rejected as a result at (0,) and as the request sequence.
+No graph access, device runtime or real Dask scheduler in this check.
+
+Fault checks in a disposable source copy
+Eight application tests passed before injection. Each of the following
+changes separately failed the selected test. Restored after every run.
+- Use the first key map twice. First pair (278, 278), expected (282, 278).
+- Deduplicate requests. Lost the third occurrence.
+- Accept truthy permissions. The string "no" let the scan start.
+- Grant access once per source key. A denied role reached the reader.
+- Read all fields. First row lacked the unrequested reference.
+- Permit the last matching row to overwrite a duplicate. No error.
+- Use ordinary tuple equality for Boolean IDs. The operation ran.
+- Skip output validation. The integer validity flag passed.
+- Skip source declaration equality. Incompatible units reached the scan.
+
+Verification
+$ python tests/architecture.py
+15 direct package imports used, 41 permitted. All 12 packages accounted for.
+$ taskset -c 0 python -m pytest --layer 0 --collect-only -q
+366 collected.
+$ taskset -c 0 python -m pytest --layer N -rs
+Layers 0 through 4 passed 366, 24, 38, 36 and 160 respectively.
+$ taskset -c 0 python -m pytest tests/test_documentation.py tests/experiment/test_structure.py -q --tb=short
+32 passed, including the executable application example.
+$ taskset -c 0 python -m pytest -rs
+624 passed on CPU in 76.39s.
+$ JAX_PLATFORMS=cuda XLA_FLAGS=--xla_gpu_autotune_level=0 python -m pytest -rs
+624 passed on CUDA in 47.84s.
+$ python -m pytest tests/real_data -v -rs
+15 passed separately on CPU in 68.33s.
+
+$ git clone --no-hardlinks . <tmp>/checkout
+Verified clean 7df7645 and applied seven source, test and documentation
+files byte for byte, excluding the local notebook. The build map and
+evidence were edited separately. Architecture matched. CPU layers 0 and
+1 passed 366 and 24. The full CPU suite passed 624 in 77.32s.
+$ python -m pip wheel --no-cache-dir --no-deps --no-build-isolation --no-index -w <tmp> .
+Built jrt-3.0.0.dev0-py3-none-any.whl in the checkout. Ran python -I on
+CPU 0, prepended the wheel path and checked the jrt import came from it.
+All 43 Python sources and the packaged schema matched byte for byte.
+pytest.main(["-o", "pythonpath=", "-rs"]) passed 624 in 48.86s. The
+checks shared the existing Conda environment. No clean dependency install.
+No final skips or expected failures.
+
+Acceptance and limits
+Draft202012Validator accepted all eight declarations as supplied and
+with tol=0.25. Replayed NEG-01 through NEG-15 on independent fresh
+configurations. All were rejected by the schema and by JRT validation
+with CONFIG_SHAPE at the recorded paths. All 15 variants passed.
+The acceptance ledger retains all original results and revision IDs.
+Only the three local CLS-03 references now point back to the M08d
+directory. 34 passed, 30 unrun including RUN-03 through RUN-08, zero
+failed or blocked. M08e adds no Phase 3 case.
+
+One application covers one finite source and a concrete request block.
+The scanner validates projected fields even on unrequested rows. Use
+a restricted reader when physical access itself is constrained. Trusted
+code can perform undeclared I/O. No automated scientific interpretation,
+multi-step executor, new experiment selector or change to housing
+preparation. Production digit_probabilities still reports REGISTRY_OPTION
+for digits and cnn. Next is M08f, keyed digit preparation and masks.

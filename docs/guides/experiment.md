@@ -222,6 +222,81 @@ the ordered input channels. Resolving it against a source requires
 the source table, grid and position maps. A count of 784 features
 cannot establish their arrangement.
 
+## Apply a function to keyed observations
+
+Suppose you need the change in temperature between two reports. Both
+arguments read the same column. Each needs its own report key. In this
+example the study permits the initial reports and withholds a later
+revision. The function only needs the two temperatures.
+
+```pycon
+>>> from jrt.datamodel import Attribute, Dataset, Table, rows
+>>> from jrt.representation import Application
+>>> def difference(*, later, earlier):
+...     return {"change": later - earlier}
+>>> hour = Attribute("quantitative", meaning="Hour", unit="h", temporal=True)
+>>> reports = Table("Report", {
+...     "hour": hour,
+...     "revision": Attribute("quantitative", meaning="Revision"),
+...     "temperature": Attribute("quantitative", meaning="Temperature", unit="K"),
+... }, key=("hour", "revision"))
+>>> changes = Table("Request", {
+...     "issue": hour,
+...     "change": Attribute("quantitative", meaning="Temperature difference", unit="K"),
+... }, key=("issue",))
+>>> change = Application(difference, source=reports, destination=changes, arguments={
+...     "later": ("temperature", {(10,): (9, 0)}),
+...     "earlier": ("temperature", {(10,): (8, 0)}),
+... })
+>>> change.arguments["earlier"][1][(10,)]
+(8, 0)
+
+```
+
+The key maps run from request to source. At issue hour 10, use revision
+0 of hours 9 and 8. You can change those maps and reuse the same
+function. JRT checks the declared keys, argument names where the
+signature is available, and common destination coverage before any read.
+
+```pycon
+>>> data = Dataset("static", {"reports": reports}).bind(reports=rows([
+...     {"hour": 9, "revision": 1, "temperature": 290},
+...     {"hour": 9, "revision": 0, "temperature": 283},
+...     {"hour": 8, "revision": 0, "temperature": 280},
+... ]))
+>>> def allowed(request, role, part, name, source_key):
+...     observed, revision = source_key
+...     return (part == "reports" and name == "temperature"
+...             and observed < request[0] and revision == 0)
+>>> change.apply(data["reports"], [(10,)], eligible=allowed)
+(((10,), {'change': 3}),)
+
+```
+
+Supply the problem's rule for this stage and snapshot. Each dependency
+needs an explicit `True`, even if another argument uses the same address.
+A denied mapping stops the whole block before reading. The application
+never substitutes another revision. It projects the required columns in
+one scan, checks that every requested source key matches exactly once,
+then calls the function once per occurrence in request order. Repeated
+requests remain separate. The table scanner still validates projected
+columns on unrequested rows. If the reader itself must avoid those rows,
+bind a source restricted to the permitted observations and preserve keys.
+
+Return a mapping of all declared result attributes. You can return
+several, for example an indexed measurement and a validity flag. JRT
+checks their names, shapes and values. You choose their meaning and
+units and verify the calculation. Keep borrowed arrays read-only.
+
+An operation can wrap a trusted package or retrieve a stored product.
+You decide which steps to expose. For a lookup, include the product
+key in the dependencies and resolve permissions for the product too.
+JRT can check only the dependencies you declare. Record the source
+version, part, policy, maps, operation version and effective parameters
+with the study. This Python interface works on one bound table, including
+a [grid view](#recover-named-pixels-from-a-grid). Experiment settings
+still use `data.bindings` for names. They cannot embed executable functions.
+
 ## Score labelled class probabilities
 
 Start with the complete catalogue. Here a training partition contains no
