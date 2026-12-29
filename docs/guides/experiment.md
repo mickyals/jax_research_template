@@ -48,7 +48,8 @@ True
 ```
 
 The library registers both housing studies and also supplies
-`observed_samples` and the [class components](#score-labelled-class-probabilities).
+`observed_samples`, the [grid view](#recover-named-pixels-from-a-grid)
+and the [class components](#score-labelled-class-probabilities).
 The other six workflows still need additional registrations. Controlled
 registrations in validation tests supply missing signatures.
 Unknown selectors give a visible error in ordinary use.
@@ -159,6 +160,68 @@ whole slot. The housing adapter accepts a partition factory returning a
 callable of keys and seed. A changed predictor needs a matching export
 adapter. An incompatible replacement fails before opening observations.
 
+## Recover named pixels from a grid
+
+A scanner reports six readings per image. Its specification tells you
+where each named reading belongs. Use that correspondence to put the
+columns on a grid. You can inspect the resulting view before reading
+a single measurement.
+
+```pycon
+>>> from jrt.datamodel import Attribute, Dataset, Grid, Table, rows
+>>> from jrt.representation import GridView
+>>> intensity = Attribute("quantitative", meaning="Intensity")
+>>> images = Table("One image", {
+...     "id": Attribute("categorical", meaning="Image ID"),
+...     "label": Attribute("categorical", meaning="Digit"),
+...     **dict.fromkeys("abcdef", intensity),
+... }, key=("id",), cardinality=1)
+>>> grid = Grid.uniform(axes=(("row", 2), ("column", 3)), origin=(1, 1),
+...                     step=(1, 1), frame="image", unit="pixel")
+>>> positions = {(0, 0): "d", (0, 1): "b", (0, 2): "e",
+...              (1, 0): "f", (1, 1): "c", (1, 2): "a"}
+>>> view = GridView(images, grid, {"intensity": positions})
+>>> view.destination.attribute_shape("intensity"), view.channels
+((2, 3), ('intensity',))
+>>> view.positions["intensity"][1, 2], view.grid.position((1, 2))
+('a', (2, 3))
+
+```
+
+The map runs from each zero-based destination index to a source name.
+Index `(1, 2)` reads column `a`. The grid's origin gives that sample
+coordinates `(2, 3)`. Each channel groups scalar columns with one
+common declaration, including meaning and unit. For a source that
+already supplies an array, see [one image per item](datamodel.md#one-image-per-item).
+
+```pycon
+>>> record = {"id": "A", "label": 7, "c": 5, "f": 4, "a": 6, "b": 2, "d": 1, "e": 3}
+>>> native = Dataset("static", {"test": images}).bind(test=rows([record]))
+>>> mapped = view.bind(native["test"])
+>>> mapped.name, mapped.at(("A",), names=view.channels)
+('test', {'intensity': ((1, 2, 3), (4, 5, 6))})
+>>> view.recover(mapped.at(("A",))) == record
+True
+
+```
+
+Binding keeps the split name, item key, cardinality and source order.
+Requesting only `view.channels` reads the key and mapped columns, leaving
+the label out of the inputs. For exact recovery supply the full row.
+Keep the snapshot, part name and any implicit row index with that row.
+The original table remains available through `native["test"]`.
+
+When reading a list of assignments, pass the `(index, name)` pairs
+directly. A dictionary can silently overwrite repeated indices.
+The view checks coverage and uniqueness at declaration. A complete
+map can still be wrong. Check known positions independently, as in the
+[transpose test](../../tests/representation/test_grid.py).
+
+The `grid` selector in `digit_probabilities` names the two axes and
+the ordered input channels. Resolving it against a source requires
+the source table, grid and position maps. A count of 784 features
+cannot establish their arrangement.
+
 ## Score labelled class probabilities
 
 Start with the complete catalogue. Here a training partition contains no
@@ -204,7 +267,7 @@ The corresponding selectors are `class_index`, `accuracy`,
 can publish `attributes` metadata keyed by logical quantity. With a known
 single model `output_width`, validation checks the class count before
 construction. The complete `digit_probabilities` study still needs
-`digits`, `grid` and `cnn`. These component calls require no training run.
+`digits` and `cnn`. These component calls require no training run.
 
 ## Set a comparison tolerance
 

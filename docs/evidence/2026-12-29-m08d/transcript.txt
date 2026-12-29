@@ -1,0 +1,145 @@
+JRT v3 M08d | 29 December 2026 | Recover named pixels from a grid
+
+Scope and environment
+$ git status --short --branch
+## v3-layer0...origin/v3-layer0 [ahead 2]
+$ git rev-parse HEAD
+5aca473ff760bde360ffe03fb8bc5aefa5b80eaa
+
+Committed M08a through M08c at this revision. The only remaining local
+change before M08d was notebooks/tutorials/02_ridge_recovery.ipynb.
+Its SHA-256 before and after the checks was
+bbafc7521f393a25171a511af6bc7e85a7273e2a2960555451797c06f44c6e7a.
+The checks below include uncommitted M08d work on this base.
+
+Linux Mint 22.3, Conda jrt, Python 3.12.16, NumPy 2.6.0, JAX and
+jaxlib 0.11.2, Flax 0.12.12, Optax 0.2.9, pytest 9.2.0. NVIDIA
+GeForce RTX 4080 Laptop GPU, driver 620.85.02. A compiled JAX
+addition reported cuda:0.
+$ python -m pip check
+No broken requirements found.
+$ python -m pip list --format=freeze | diff -u docs/evidence/2026-12-29-gpu/environment.txt -
+No differences. Both backends used JAX_DEFAULT_MATMUL_PRECISION=highest
+and XLA_PYTHON_CLIENT_PREALLOCATE=false. CPU used JAX_PLATFORMS=cpu
+with XLA_FLAGS unset. The main CPU suite ran on logical CPU 0.
+
+Tier 1 development checks
+$ taskset -c 0 python -m pytest tests/representation/test_grid.py -q
+Initially collection failed on the missing GridView import. The first
+CLS-03 test then passed. All 12 passed after expanding the checks.
+$ taskset -c 0 python -m pytest tests/experiment/test_classification.py -k 'grid_selector or only_reader' -q --tb=short
+Both tests failed with REGISTRY_OPTION for grid before registration.
+$ taskset -c 0 python -m pytest tests/experiment tests/representation -q
+94 passed after adding the selector and compatibility checks.
+A direct grid factory probe accepted ["x", "x"] and "x" as a single
+channel. Shared name validation now rejects both at construction and
+preserves the order of the requested channels.
+$ taskset -c 0 python -m pytest tests/representation tests/experiment/test_classification.py -q
+24 passed with the final code.
+
+CLS-03 | exact comparison
+Used digit_probabilities from JRT-v3-phase-2-examples.yaml. Study seed
+42 and precision float32. The original classification fixtures supply
+labels and logits but no pixel intensities. Kept those fixtures unchanged.
+Used distinct Python integers to expose every misplaced component.
+No conversion, training or classifier execution in this check.
+
+Source part test, cardinality 1, digit_id "a", digit 7. The intensity
+channel covers a uniform grid with axes row and column, both of length
+28, origin and step (1, 1), frame image and unit pixel. Starting with
+p0 through p783 in numerical order, shuffled the declaration names with
+random.Random(42). Used the same generator to shuffle the ordered pairs
+(divmod(k, 28), f"p{k}"). Reversed the physical record's pixel order.
+The expected value at (i, j) is 28*i+j independently of the inverse.
+
+Also built the registered input selector using the test's digits(10)
+dataset and model metadata. With no position map, construction raised
+ValueError before any source scan or input capture.
+Supply a position map for grid channels ('intensity',).
+With the map, a single source scan requested the key and all 784 named
+pixels. Exactly one input capture received only intensity. Reading the
+whole row retained the split, key and label. Recovery matched every
+native name and value in declaration order. At (5, 12), p152 held 152.
+
+pixel-map.csv records all 784 results. Declaration, record and pair
+offsets start at zero among pixels only. All 784 forward comparisons
+and all 784 recovered values matched exactly.
+
+Independent rectangle and fault checks
+Used all 720 permutations of abcdef as the six source names for a 2 by 3
+grid in row-major order. Reversed the pairs before constructing each
+view. Used keyed rows a with values 1 through 6 and b with values 9 down
+to 4. Repeated with columns in reverse order and keys b then a. Compared
+each grid with the two triples read by name and the recovered record
+with the original by key, including the ID. The first probe mistakenly
+expected physical record order with ID last. Corrected the probe to
+check declaration order with ID first and retained full value equality.
+All 2,880 keyed rows matched. For each permutation, remove the final
+pair, repeat the first index or reuse the first name at the final index.
+All 2,160 malformed maps were rejected. The isolated import loaded none
+of NumPy, JAX, jaxlib, Flax or Dask.
+
+All 12 grid tests passed in a disposable copy before injecting six
+faults separately. Each selected test failed for the intended reason.
+- Read by declaration order. The first pixel differed.
+- Swap indices while reading. At (0, 1) got 28 instead of 1.
+- Overwrite duplicate positions. The diagnostic reported a missing
+  position and lost the original duplicate.
+- Read all columns. A temperature request also scanned label and flags.
+- Omit declaration equality. Mixed m and mm within one channel.
+- Swap indices during recovery. The undeclared transpose restored 1
+  instead of 2 for b.
+
+Verification
+$ python tests/architecture.py
+15 direct package imports used, 41 permitted. All 12 packages accounted for.
+$ taskset -c 0 python -m pytest tests/test_documentation.py tests/experiment/test_structure.py -q
+32 passed including the executable grid example.
+$ taskset -c 0 python -m pytest --layer N -rs
+Layers 0 through 4 passed 366, 16, 38, 36 and 160 respectively.
+$ taskset -c 0 python -m pytest -rs
+616 passed on CPU in 58.55s.
+$ JAX_PLATFORMS=cuda XLA_FLAGS=--xla_gpu_autotune_level=0 python -m pytest -rs
+616 passed on CUDA in 49.29s. Neither run had skips or expected failures.
+
+Separate supplementary checks
+$ taskset -c 0 python -m pytest tests/real_data --layer 1 -q
+1 passed.
+$ python -m pytest tests/real_data -v -rs
+15 passed on CPU in 64.86s. SHA-256 of data/mnist/archive.zip
+f61368472600334d2f10d049df95f53d001bb0625eaa98de46b2bc5bbee2d636.
+Independently decoded key (0,) in mnist_train.csv and mnist_test.csv.
+Both labels and all 784 named values per image matched. The training
+row with label 5 also matched the tutorial vector, points and image.
+With the original map a transpose displaced 260 values, first 5x24
+from 0 to 55, also 6x13 from 3 to 0. Declaring the transposed map
+restored every name and value. No real-data fitting. See linen.txt
+for the independent local reference checks for M08g.
+
+Fresh checkout and package
+$ git clone --no-hardlinks . <tmp>/checkout
+Verified clean 5aca473, then copied the 12 changed and new source,
+test and guide files including README.md. Verified byte equality and
+excluded the local notebook. The build map and this evidence were
+updated separately. Architecture passed, CPU layers 0 and 1 passed
+366 and 16, then the full controlled CPU suite passed 616 in 60.67s.
+$ python -m pip wheel --no-cache-dir --no-deps --no-build-isolation --no-index -w <tmp> .
+Built jrt-3.0.0.dev0-py3-none-any.whl from the checkout. Used taskset
+on CPU 0 and python -I, prepended the wheel path, asserted the jrt
+import came from it and compared all 42 Python files and the packaged
+schema byte for byte. pytest.main(["-o", "pythonpath=", "-rs"]) passed
+616 in 45.33s. These checks reused the existing Conda dependencies.
+
+Configuration and handoff
+Draft202012Validator accepted all eight Phase 2 declarations separately
+as supplied and with tol=0.25. Applied NEG-01 through NEG-15 one at a
+time to fresh configurations. The schema rejected each mutation and
+validation reported CONFIG_SHAPE at the recorded paths. All 15 passed
+with zero failed, blocked or unrun. See configuration-variants.csv.
+
+Only CLS-03 changed from the M08c ledger. Now 34 of 64 passed, 30
+unrun including six RUN cases, zero failed and zero blocked. Original
+revision IDs, acceptance templates and comparison limits are unchanged.
+The production study still needs digits and cnn. RUN-03 remains unrun.
+Next is M08e. Apply a supplied operation to two argument roles sharing
+a source with different key maps and test exclusion of ineligible data.

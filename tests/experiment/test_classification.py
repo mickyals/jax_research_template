@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from jrt.datamodel import Attribute
+from jrt.datamodel import Attribute, Grid, Table
 from jrt.experiment import ConfigError, Experiment, StudyError
 from jrt.representation import ClassIndex
 from jrt.utils.registry import Registry
@@ -20,15 +20,11 @@ def digits(width, attribute=DIGIT):
     def dataset():
         pytest.fail("Constructed a reader")
 
-    def grid(axes, channels):
-        pytest.fail("Constructed a view")
-
     def cnn(channels, output):
         pytest.fail("Constructed a model")
 
-    slots = {name: Registry(name) for name in ("dataset", "inputs", "model")}
+    slots = {name: Registry(name) for name in ("dataset", "model")}
     slots["dataset"].register("digits", dataset, metadata={"attributes": {"digit": attribute}})
-    slots["inputs"].register("grid", grid)
     slots["model"].register("cnn", cnn, metadata={"output_width": width})
     return Experiment.from_config(EXAMPLES, name="digit_probabilities", registries=slots)
 
@@ -46,13 +42,13 @@ def test_cls_02_known_output_width_fails_before_any_construction():
     assert [(e.code, e.path) for e in missing.errors] == [("INCOMPATIBLE", "/data/dataset")]
 
 
-def test_only_reader_view_and_cnn_remain_unregistered_and_real_selectors_compose():
+def test_only_reader_and_cnn_remain_unregistered_and_real_selectors_compose():
     import jax.numpy as jnp
 
     study = Experiment.from_config(EXAMPLES, name="digit_probabilities")
     report = study.validate()
     assert [(e.code, e.actual) for e in report.errors] == [
-        ("REGISTRY_OPTION", name) for name in ("digits", "grid", "cnn")]
+        ("REGISTRY_OPTION", name) for name in ("digits", "cnn")]
     slots = study._registries
     index = slots["target"].build("class_index")(DIGIT, labels=tuple(reversed(DIGIT.levels)))
     logits = jnp.zeros((1, 10)).at[0, 2].set(log(9))
@@ -63,6 +59,54 @@ def test_only_reader_view_and_cnn_remain_unregistered_and_real_selectors_compose
     assert slots["metric"].build("accuracy")(7, answer) == 1
     nll = slots["metric"].build("negative_log_likelihood")(7, answer)
     assert abs(nll - log(2)) <= 1e-5 + 1e-5 * log(2)
+
+
+def test_grid_selector_requires_correspondence_and_matches_the_declared_evidence():
+    study = digits(10)
+    report = study.validate()
+    assert report.ok
+    resolve = study._registries["inputs"].build(**report.representation.inputs)
+    table = Table("Image", {"pixel": Attribute("quantitative", meaning="Intensity")})
+    grid = Grid.uniform(axes=(("row", 1), ("column", 1)), origin=(1, 1), step=(1, 1),
+                        frame="image", unit="pixel")
+    positions = {(0, 0): "pixel"}
+    with pytest.raises(ValueError, match="position map"):
+        resolve(table, grid)
+    with pytest.raises(ValueError, match="intensity"):
+        resolve(table, grid, {"other": positions})
+    assert resolve(table, grid, {"intensity": positions}).channels == ("intensity",)
+
+    spec = study.to_config()["representation"]
+    spec["inputs"]["axes"].reverse()
+    reversed_axes = study.replace(representation=spec).validate()
+    resolve = study._registries["inputs"].build(**reversed_axes.representation.inputs)
+    with pytest.raises(ValueError, match="axes"):
+        resolve(table, grid, {"intensity": positions})
+    spec["inputs"]["channels"] = ["digit"]
+    issues = study.replace(representation=spec).validate().errors
+    assert [(e.code, e.path) for e in issues] == [
+        ("INCOMPATIBLE", "/representation/inputs/channels")]
+    spec["inputs"].update(axes=["row", "row"], channels=[])
+    issues = study.replace(representation=spec).validate().errors
+    assert {(e.code, e.path) for e in issues} == {
+        ("REGISTRY_OPTION", "/representation/inputs/axes"),
+        ("REGISTRY_OPTION", "/representation/inputs/channels")}
+
+
+def test_direct_grid_factory_keeps_configured_channel_order_without_collapsing_duplicates():
+    registry = digits(10)._registries["inputs"]
+    axes = ["row", "column"]
+    for invalid in (["x", "x"], "x"):
+        with pytest.raises((TypeError, ValueError), match="channels"):
+            registry.build("grid", axes=axes, channels=invalid)
+    channels = ["y", "x"]
+    resolve = registry.build("grid", axes=axes, channels=channels)
+    channels.reverse()
+    table = Table("Image", dict.fromkeys("ab", Attribute("quantitative", meaning="Intensity")))
+    grid = Grid.uniform(axes=(("row", 1), ("column", 1)), origin=(1, 1), step=(1, 1),
+                        frame="image", unit="pixel")
+    view = resolve(table, grid, {"x": {(0, 0): "a"}, "y": {(0, 0): "b"}})
+    assert view.channels == view.destination.values == ("y", "x")
 
 
 def test_metric_settings_and_logit_contract_are_checked_offline():

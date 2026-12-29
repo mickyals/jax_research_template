@@ -46,6 +46,14 @@ def compatibility(doc, metadata):
         reject("/data/sampler/per_batch", data["batch_size"], counts,
                "Make the observed counts sum to batch_size. Exclude domain draws.")
 
+    evidence = doc["problem"]["evidence"]
+    if metadata["/representation/inputs"].get("grid") and evidence["_target_"] == "paired":
+        channels = doc["representation"]["inputs"]["channels"]
+        inputs = evidence.get("inputs", [])
+        if any(name not in inputs or name == evidence.get("reference") for name in channels):
+            reject("/representation/inputs/channels", inputs, channels,
+                   "Select grid channels from the input evidence and exclude the reference.")
+
     requests = doc["problem"]["requests"]
     for name, request in requests.items():
         measure = request.get("measure", {})

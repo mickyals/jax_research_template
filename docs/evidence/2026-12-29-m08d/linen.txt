@@ -1,0 +1,62 @@
+Local Linen reference for M08g | 29 December 2026
+
+Scope
+Inspected the ignored legacy tree at old-dir/legacy/jrt/core. The
+nets directory contains mlp.py and transformer.py with an initialiser
+module. The transformer composes an attention block, an MLP and
+normalisation. It mentions core.nets.conv, but no such file is present.
+The adjacent pooling.py and norms.py define spatial reductions and
+normalisation. These observations apply only to this local snapshot.
+No legacy imports, code or dependencies were added to v3.
+
+SHA-256 within that directory
+61e84f3616ba4409820f21e0fd8ed54151baa08fba74b0409f09aba1727024a2  nets/mlp.py
+6aa61d2b792664cbc401e5bd2aec0e07e6851892eff1f3ec264f7528dfbb17ae  nets/transformer.py
+a3fe0662c04ababcf02fc5416d90bbff05674c3142d829bb74454c0d01fc7167  norms.py
+14f952490c7b667ceff85da0d773009ee83d86ae2856d3945c245a44d40421cf  pooling.py
+18960895c5e8e391a34dfe5b57d2acdbd9d039107942cd21776a5297a567b2cd  initializations.py
+
+Separate CPU checks
+Used the M08d jrt environment in a temporary copy of the legacy core,
+utils, tests/core, conftest.py and pytest.ini. Initially the copy lacked
+tests/__init__.py. The test package shadowed core and all four modules
+failed collection. Copied the original empty file and used importlib.
+
+$ taskset -c 1 python -B -m pytest tests/core/nets tests/core/test_pooling.py tests/core/test_norms.py -q -rs --tb=short --import-mode=importlib -p no:cacheprovider
+229 passed, 168 warnings in 30.25s under the legacy pytest settings.
+The warnings reported complex-to-real casts in the MLP tests.
+$ taskset -c 1 python -B -m pytest tests/core/nets/test_mlp.py -q -x -W error::DeprecationWarning --tb=short --import-mode=importlib -p no:cacheprovider
+With deprecations promoted to errors, 30 passed before the first failure
+at TestWireNet.test_forward. The Dense kernel reached WireInit in
+initializations.py line 303. Casting the complex draw to the requested
+real dtype issued the warning. The v3 suite treats warnings as errors.
+
+Small controls
+Used CPU 2, JAX PRNGKey(0), float32 and the legacy defaults except
+where specified. These are component probes with no optimiser or fit.
+
+For arange(8) reshaped to (1, 2, 4, 1), axes batch, height, width and
+channel, the two adjacent 2x2 windows have means 2.5 and 4.5 and maxima
+5 and 7. SpatialAvgPool and SpatialMaxPool returned those values exactly
+with shape (1, 1, 2, 1). Each uses strides (2, 2) and VALID padding.
+
+MLP(out_features=10, hidden_features=4, n_layers=1, activation="gelu",
+initializer="xavier_uniform") in evaluation mode on the same array
+returned shape (1, 2, 4, 10). The last Dense has no output activation.
+Each spatial position still has its own vector. A digit answer needs one
+vector per image. In v3 ml/_nnx.py DenseMean and predict_mlp both
+select output zero for scalar regression. That step would drop logits.
+
+Initialised the legacy BatchNorm once on [0, 2] reshaped to (2, 1, 1, 1).
+Called apply twice from the same variables with train=True and mutable
+batch_stats. Treat the second item as padding. The layer takes no mask.
+
+Second item    First output          Updated running mean
+ 2            -0.9999950528144836     0.8999999761581421
+-2             0.9999950528144836    -0.8999999761581421
+
+Changing only padding affected both signs as expected for an unmasked
+batch reduction. If the chosen model mixes items, vary padding and check
+valid logits, gradients and persistent statistics. Training and evaluation
+may have different state requirements. Pooling, scaling, initialisation,
+normalisation and the classifier head remain researcher decisions.

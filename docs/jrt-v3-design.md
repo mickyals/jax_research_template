@@ -33,6 +33,7 @@ implementation evidence.
 | Shape alone cannot identify an image or a fitted transform. | Start [representation](#72-views) with a mapping and a recovery test. Carry the fitted state needed for reuse. | Digit check, CLS-03, REG-03 |
 | 29 December 2026 · Expanding a digit into pixels can change split membership. | Keep [views and statistical units](#72-views) explicit. Share [named dimensions](#attribute-axes) in the collection. | Reassemble by image ID and check every pixel, split and answer key. |
 | 29 December 2026 · Inferring axes from lengths loses the difference between rows and columns of a square image. | Resolve [ordered attribute axes](#attribute-axes) by name within a table. Keep the key and row count independent of shape. | [Scalar versus one component](../tests/datamodel/test_attribute.py), [shared lengths and reversed axes](../tests/datamodel/test_table.py) |
+| 29 December 2026 · Storage order can change without moving a pixel in the original image. | [GridView](#72-views) resolves each channel and destination index to a named scalar column. Keep the native table accessible. | [CLS-03](../tests/representation/test_grid.py), a rectangular image and a missing map before inference. |
 | 29 December 2026 · A formula alone cannot specify its operands or scientific interpretation. | Separate [operations and their applications](#operations-and-their-applications). Researchers choose which steps JRT sees. | Use one attribute twice with distinct time maps. Alter an ineligible revision. |
 | 29 December 2026 · Training counts and tensor positions can both obscure class identity. | Preserve [catalogue order and logit order](#class-probabilities) separately. Interpret ties independently of scoring. | CLS-01–02, a missing training class and a tied maximum under permutation. |
 | 29 December 2026 · Precision alone cannot prescribe when two predictions count as tied. | Allow a [comparison tolerance](#comparison-tolerance) with component overrides. | [An explicit zero restores exact comparison](../tests/experiment/test_classification.py). Phase 3 limits stay fixed. |
@@ -547,6 +548,21 @@ on the declared addresses recovers the original layout. More general mappings
 can retain a relation or auxiliary information. Choose the guarantee before
 selecting a representation.
 
+**M08d.** [GridView](../src/jrt/representation/grid.py) covers a complete
+two-dimensional grid per item. Its destination is an indexed table, with
+one attribute per channel and the ungrouped columns retained. The mapping
+for one channel is `(i, j) → source name`. The part and row key pass through
+unchanged. The [example](guides/experiment.md#recover-named-pixels-from-a-grid)
+shows a projected read and the inverse of a complete row. A separate
+pixel collection would change the item key and needs its own correspondence.
+
+The existing `grid` selector specifies axis order and channel names.
+The source supplies the actual grid and maps at binding. A channel
+requires equal scalar declarations, keeping different units, meanings
+or levels in separate attributes. A bijection verifies recoverability
+under the declared map. An independent value at a known position can
+expose a wrong convention, even when the round trip succeeds.
+
 | Promise | Example | What to compare |
 |---|---|---|
 | Exact recovery | Flatten a labelled grid, rearrange channels or form non-overlapping patches. | Invert the mapping for every key, value, component, unit and convention in scope. |
@@ -573,7 +589,7 @@ Preserve archive identity, member, split, row key and label separately from
 features. Recover the original keyed pixels under a vector, image and shuffled
 coordinate–value pairs. A different convention works when declared with
 its inverse. The [consumer check](build-map.md#independent-digit-check)
-leaves the public mapping syntax open.
+uses the Python view. Source-specific configuration syntax remains open.
 
 #### Operations and their applications
 
@@ -1380,7 +1396,7 @@ evidence or a study decision. Only work depending on that choice needs to wait.
 | 20 | **Cross-item anchors.** A shared column name cannot establish correspondence. | Repeating a local value simplifies access. A keyed relationship must define missing and ambiguous matches. |
 | 21 | **Scalar and incomplete declarations.** [Omitted or empty axes mean scalar](#attribute-axes). Declared axes need lengths. | [M08c](build-map.md#m08c-verification-on-2026-12-29) verifies scalar and length-one values and rejects undeclared dimensions. |
 | 22 | **Cardinality and identity.** Empty and unspecified counts differ. Preserve table keys and single-node trees. | Independent arrays still need a declared alignment or keyed correspondence. |
-| 23 | **Grid and attribute axes.** Preserve mapping direction and distinguish dependency from component order. | Decide whether the consumer must address a separate pixel collection or axes of a particular attribute. |
+| 23 | **Grid and attribute axes.** Preserve mapping direction and distinguish dependency from component order. | [M08d](#72-views) addresses components of an image attribute. A change to pixel items still needs a grouping and partition policy. |
 | 24 | **Variable length.** Grouped frames with explicit membership and order can represent variable clips. Padding concerns batching. | A new source declaration must establish what can be checked before reading. |
 
 ### Decisions needed by particular consumers

@@ -26,7 +26,8 @@ from a local checkpoint or [refit both ridge procedures](notebooks/tutorials/02_
 from their saved declarations.
 You can also [score labelled class probabilities](docs/guides/experiment.md#score-labelled-class-probabilities)
 from supplied logits and [set a comparison tolerance](docs/guides/experiment.md#set-a-comparison-tolerance)
-for accuracy. The digit reader, image view and CNN remain open.
+for accuracy. [Build an image from named columns](docs/guides/experiment.md#recover-named-pixels-from-a-grid)
+using a reversible grid view. The digit reader and CNN remain open.
 
 | What you want to do | Where to work |
 |---|---|

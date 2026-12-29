@@ -10,6 +10,7 @@ from jrt.ml.training import EmpiricalMean, Gradient, Supervised, TrainerSpec, ad
 from jrt.problem import Paired, evidence_registry, uniform_items
 from jrt.representation import Standardize, Vector, identity
 from jrt.representation.classification import class_index
+from jrt.representation.grid import grid
 from jrt.utils.registry import Registry
 from jrt.utils.schema import Field
 
@@ -52,6 +53,10 @@ def registries(overrides):
     register("inputs", "vector", Vector, options={
         "standardize": Field(list, validator=_fields), "one_hot": Field(list, validator=_fields),
         "unknown_category": Field(str, nullable=True, choices=("error",)),
+    })
+    register("inputs", "grid", grid, price_adapter=False, grid=True, options={
+        "axes": Field(list, validator=lambda v: len(v) == 2 and _fields(v)),
+        "channels": Field(list, validator=lambda v: bool(v) and _fields(v)),
     })
     register("target", "standardize", Standardize)
     register("target", "identity", identity)

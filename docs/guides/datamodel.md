@@ -286,8 +286,8 @@ same `row` dimension. Change its length and both shapes change together.
 The [access tests](../../tests/datamodel/test_access.py) also check a
 transposed NumPy array with its axes declared in the new order.
 
-This example starts with an array. Building one from the 784 named
-MNIST columns requires a correspondence between pixel names and positions.
+This example starts with an array. [Building one from named columns](experiment.md#recover-named-pixels-from-a-grid)
+requires a correspondence between pixel names and positions.
 For a square image a transpose preserves the shape while moving values.
 
 ### Reuse a reading across consumers

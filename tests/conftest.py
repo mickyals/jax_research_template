@@ -17,6 +17,7 @@ collect_ignore = ["real_data"]
 STANDALONE = {
     0: ("test_layers.py", "test_documentation.py", "acceptance/test_arc_01.py",
         "real_data/test_mnist.py"),
+    1: ("real_data/test_mnist_view.py",),
     3: ("recovery/test_state.py", "real_data/test_records.py", "real_data/test_recovery.py"),
     4: ("integration/test_housing.py", "integration/test_housing_mlp.py",
         "recovery/test_continuation.py", "recovery/test_ridge.py", "real_data/test_binding.py"),

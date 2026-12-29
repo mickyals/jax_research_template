@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 from .classification import ClassDistribution, ClassIndex
+from .grid import GridView
 
 
 @dataclass(frozen=True)
