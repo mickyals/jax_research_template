@@ -9,13 +9,17 @@ from .architecture import LAYER_PACKAGES
 
 TEST_ROOT = Path(__file__).resolve().parent
 
+# Run the full dataset scans only when explicitly requested with pytest tests/real_data.
+collect_ignore = ["real_data"]
+
 # Activate a layer when its first package gets tests. Keep the standalone
 # checks with the layer that owns them, even before a package directory exists.
 STANDALONE = {
-    0: ("test_layers.py", "test_documentation.py", "acceptance/test_arc_01.py"),
-    3: ("recovery/test_state.py",),
+    0: ("test_layers.py", "test_documentation.py", "acceptance/test_arc_01.py",
+        "real_data/test_mnist.py"),
+    3: ("recovery/test_state.py", "real_data/test_records.py", "real_data/test_recovery.py"),
     4: ("integration/test_housing.py", "integration/test_housing_mlp.py",
-        "recovery/test_continuation.py", "recovery/test_ridge.py"),
+        "recovery/test_continuation.py", "recovery/test_ridge.py", "real_data/test_binding.py"),
 }
 LAYER_PATHS = {}
 for level, packages in LAYER_PACKAGES.items():

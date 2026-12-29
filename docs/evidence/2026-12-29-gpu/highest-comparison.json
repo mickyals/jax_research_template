@@ -1,0 +1,36 @@
+{
+  "max_absolute_differences": {
+    "cpu_vs_prior": {
+      "val/mae": 0.0,
+      "val/mae_vs_numpy": 0.0027798841692856513,
+      "val/rmse": 0.0,
+      "val/rmse_vs_numpy": 0.0042014216087409295,
+      "test/mae": 0.0,
+      "test/mae_vs_numpy": 6.83143298374489e-05,
+      "test/rmse": 0.0,
+      "test/rmse_vs_numpy": 0.0002696233568713069,
+      "price_cad": 0.0,
+      "price_vs_numpy": 0.05031717038946226,
+      "gradient": 0.0,
+      "coefficients": 0.0,
+      "m": 0.0,
+      "v": 0.0
+    },
+    "gpu_vs_cpu": {
+      "val/mae": 0.006964972948480863,
+      "val/mae_vs_numpy": 0.0033970215736189857,
+      "val/rmse": 0.012607296943315305,
+      "val/rmse_vs_numpy": 0.0027306185584166087,
+      "test/mae": 0.003222142273443751,
+      "test/mae_vs_numpy": 0.00068260746775195,
+      "test/rmse": 0.002757881346042268,
+      "test/rmse_vs_numpy": 0.0012570935359690338,
+      "price_cad": 0.07527316402411088,
+      "price_vs_numpy": 0.04471643618308008,
+      "gradient": 8.881784197001252e-16,
+      "coefficients": 1.1102230246251565e-16,
+      "m": 4.440892098500626e-16,
+      "v": 1.3877787807814457e-17
+    }
+  }
+}

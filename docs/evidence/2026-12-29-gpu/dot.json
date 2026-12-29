@@ -1,0 +1,27 @@
+{
+  "regular": {
+    "operands": [
+      "b3c9f40ab88526c79632a334bf7a3a46105445f193773e4b04d9e8b773938cbd",
+      "a6ec8b76c938581175138a42ab595be1445d02b9938fa71af5f585099d307a98"
+    ],
+    "products": {
+      "d2300744920349d00e76397036e7ffe12d53a60d5e3b517b9ab84c7a32c9a0f3": 10,
+      "4d0d822573a6e7ac267279a09611823875bcba0a82534fb462bc82c0565d0cdb": 2
+    }
+  },
+  "single": {
+    "operands": [
+      "b3c9f40ab88526c79632a334bf7a3a46105445f193773e4b04d9e8b773938cbd",
+      "a6ec8b76c938581175138a42ab595be1445d02b9938fa71af5f585099d307a98"
+    ],
+    "products": {
+      "4d0d822573a6e7ac267279a09611823875bcba0a82534fb462bc82c0565d0cdb": 12
+    }
+  },
+  "different_entries": 194,
+  "max_absolute_difference": 4.6566128730773926e-09,
+  "rows": [
+    126,
+    127
+  ]
+}

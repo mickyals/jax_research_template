@@ -1,0 +1,267 @@
+=== layer-0 ===
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: $checkout
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collected 348 items
+
+tests/acceptance/test_arc_01.py ..                                       [  0%]
+tests/datamodel/test_access.py ....................                      [  6%]
+tests/datamodel/test_attribute.py .........................              [ 13%]
+tests/datamodel/test_dataset.py ......                                   [ 15%]
+tests/datamodel/test_inspection.py ............                          [ 18%]
+tests/datamodel/test_network.py .....................                    [ 24%]
+tests/datamodel/test_spatial.py ..............................           [ 33%]
+tests/datamodel/test_table.py ..........                                 [ 36%]
+tests/maths/test_linalg.py .......                                       [ 38%]
+tests/test_documentation.py ..............                               [ 42%]
+tests/test_layers.py .............................                       [ 50%]
+tests/utils/test_hashing.py ........                                     [ 52%]
+tests/utils/test_registry.py ........................................... [ 65%]
+...........                                                              [ 68%]
+tests/utils/test_registry_build.py ...............................       [ 77%]
+tests/utils/test_registry_discovery.py .............................     [ 85%]
+tests/utils/test_schema.py ............................................. [ 98%]
+.....                                                                    [100%]
+
+============================= 348 passed in 0.75s ==============================
+
+=== layer-1 ===
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: $checkout
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collected 1 item
+
+tests/problem/test_evidence.py .                                         [100%]
+
+============================== 1 passed in 0.01s ===============================
+
+=== layer-2 ===
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: $checkout
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collected 31 items
+
+tests/data/test_housing.py ..........                                    [ 32%]
+tests/data/test_transforms.py .                                          [ 35%]
+tests/evaluation/test_prices.py ...........                              [ 70%]
+tests/ml/test_training.py .........                                      [100%]
+
+============================== 31 passed in 4.76s ==============================
+
+=== layer-3 ===
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: $checkout
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collected 36 items
+
+tests/recovery/test_state.py ...                                         [  8%]
+tests/run/test_execution.py ............                                 [ 41%]
+tests/run/test_imports.py ..                                             [ 47%]
+tests/run/test_trainer.py ...................                            [100%]
+
+============================== 36 passed in 2.39s ==============================
+
+=== layer-4 ===
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: $checkout
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collected 149 items
+
+tests/experiment/test_source.py ...........                              [  7%]
+tests/experiment/test_structure.py ..................                    [ 19%]
+tests/experiment/test_validation.py .................................... [ 43%]
+.....                                                                    [ 46%]
+tests/integration/test_housing.py ...................................... [ 72%]
+.......                                                                  [ 77%]
+tests/integration/test_housing_mlp.py .F...........                      [ 85%]
+tests/recovery/test_continuation.py ...................                  [ 98%]
+tests/recovery/test_ridge.py ..                                          [100%]
+
+=================================== FAILURES ===================================
+__________ test_run_02_validation_and_reg_03_fresh_process_raw_prices __________
+
+tmp_path = PosixPath('$out/gpu/tmp/pytest-of-mickell/pytest-3/test_run_02_validation_and_reg0')
+
+    def test_run_02_validation_and_reg_03_fresh_process_raw_prices(tmp_path):
+        import numpy as np
+
+        study = workflow()
+        report = study.describe()
+        assert report.ok and {e.name for e in report._entries.values()} == {
+            "housing", "random", "paired", "uniform_items", "vector", "standardize",
+            "mlp", "gelu", "empirical_risk", "mse", "trainer", "supervised", "adam", "rmse", "mae",
+        }
+        rows, parts = fixture()
+        prepared = study.prepare(source=list(rows.values()))
+        d = prepared.describe()
+        assert d.partitions == parts and d.precision == "float32"
+        assert report.same_components(d.report)
+        assert d.inputs.columns == (("area",), ("bedrooms",), ("location", "East"),
+                                    ("location", "North"), ("location", "West"), ("age",))
+        train = np.array([[rows[k][n] for n in ("area", "age", "price")] for k in parts["train"]])
+        np.testing.assert_allclose([d.means[0], d.means[3], d.target.mean],
+                                   train.mean(axis=0), rtol=1e-9, atol=1e-10)
+        np.testing.assert_allclose([d.scales[0], d.scales[3], d.target.scale],
+                                   train.std(axis=0), rtol=1e-9, atol=1e-10)
+        assert d.means[1:3] == (0., 0.) and d.scales[1:3] == (1., 1.)
+        run = prepared.run(run_dir=tmp_path / "workflow")
+        assert prepared.state_summary()["state"] == "closed"
+        assert run.history[-1].progress.updates == {"default": 16}
+        assert run.history[-1].progress.consumed == 1024
+        events = [e for e in run.history if e.name in ("validated", "evaluated")]
+        assert [e.split for e in events] == ["validation", "validation", "test"]
+        saved = {}
+        for path in (tmp_path / "workflow/checkpoints").glob("*.json"):
+            if path.name != "latest.json":
+                manifest, payload = checkpoint.load(path)
+                saved[manifest["progress"]["epochs"]] = payload["model"]
+                mapping = manifest["identity"]["settings"]["transforms"]
+                assert mapping["layout_id"] == run.fitted.layout_id
+                assert mapping["target"] == {"mean": d.target.mean, "scale": d.target.scale}
+                assert manifest["identity"]["settings"]["environment"]["device"]["x64_during_update"] is False
+        assert saved.keys() == {1, 2} and saved[1] != saved[2]
+        scores = []
+        for epoch, event in enumerate(events[:2], 1):
+            _, rmse, mae = reference(rows, parts, saved[epoch], "validation")
+            scores.append(rmse)
+>           np.testing.assert_allclose([event.metrics["val/rmse"], event.metrics["val/mae"]],
+                                       [rmse, mae], atol=1e-5, rtol=1e-5)
+E           AssertionError:
+E           Not equal to tolerance rtol=1e-05, atol=1e-05
+E
+E           Mismatched elements: 2 / 2 (100%)
+E           Mismatch at indices:
+E            [0]: 42028.96731385972 (ACTUAL), 42048.736505913665 (DESIRED)
+E            [1]: 36608.5225681156 (ACTUAL), 36629.53644126406 (DESIRED)
+E           Max absolute difference among violations: 21.01387315
+E           Max relative difference among violations: 0.00057369
+E            ACTUAL: array([42028.967314, 36608.522568])
+E            DESIRED: array([42048.736506, 36629.536441])
+
+tests/integration/test_housing_mlp.py:165: AssertionError
+======================== 1 failed, 148 passed in 43.13s ========================
+
+=== full ===
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: $checkout
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collected 565 items
+
+tests/acceptance/test_arc_01.py ..                                       [  0%]
+tests/data/test_housing.py ..........                                    [  2%]
+tests/data/test_transforms.py .                                          [  2%]
+tests/datamodel/test_access.py ....................                      [  5%]
+tests/datamodel/test_attribute.py .........................              [ 10%]
+tests/datamodel/test_dataset.py ......                                   [ 11%]
+tests/datamodel/test_inspection.py ............                          [ 13%]
+tests/datamodel/test_network.py .....................                    [ 17%]
+tests/datamodel/test_spatial.py ..............................           [ 22%]
+tests/datamodel/test_table.py ..........                                 [ 24%]
+tests/evaluation/test_prices.py ...........                              [ 26%]
+tests/experiment/test_source.py ...........                              [ 28%]
+tests/experiment/test_structure.py ..................                    [ 31%]
+tests/experiment/test_validation.py .................................... [ 37%]
+.....                                                                    [ 38%]
+tests/integration/test_housing.py ...................................... [ 45%]
+.......                                                                  [ 46%]
+tests/integration/test_housing_mlp.py .F...........                      [ 48%]
+tests/maths/test_linalg.py .......                                       [ 50%]
+tests/ml/test_training.py .........                                      [ 51%]
+tests/problem/test_evidence.py .                                         [ 51%]
+tests/recovery/test_continuation.py ...................                  [ 55%]
+tests/recovery/test_ridge.py ..                                          [ 55%]
+tests/recovery/test_state.py ...                                         [ 56%]
+tests/run/test_execution.py ............                                 [ 58%]
+tests/run/test_imports.py ..                                             [ 58%]
+tests/run/test_trainer.py ...................                            [ 61%]
+tests/test_documentation.py ..............                               [ 64%]
+tests/test_layers.py .............................                       [ 69%]
+tests/utils/test_hashing.py ........                                     [ 70%]
+tests/utils/test_registry.py ........................................... [ 78%]
+...........                                                              [ 80%]
+tests/utils/test_registry_build.py ...............................       [ 86%]
+tests/utils/test_registry_discovery.py .............................     [ 91%]
+tests/utils/test_schema.py ............................................. [ 99%]
+.....                                                                    [100%]
+
+=================================== FAILURES ===================================
+__________ test_run_02_validation_and_reg_03_fresh_process_raw_prices __________
+
+tmp_path = PosixPath('$out/gpu/tmp/pytest-of-mickell/pytest-4/test_run_02_validation_and_reg0')
+
+    def test_run_02_validation_and_reg_03_fresh_process_raw_prices(tmp_path):
+        import numpy as np
+
+        study = workflow()
+        report = study.describe()
+        assert report.ok and {e.name for e in report._entries.values()} == {
+            "housing", "random", "paired", "uniform_items", "vector", "standardize",
+            "mlp", "gelu", "empirical_risk", "mse", "trainer", "supervised", "adam", "rmse", "mae",
+        }
+        rows, parts = fixture()
+        prepared = study.prepare(source=list(rows.values()))
+        d = prepared.describe()
+        assert d.partitions == parts and d.precision == "float32"
+        assert report.same_components(d.report)
+        assert d.inputs.columns == (("area",), ("bedrooms",), ("location", "East"),
+                                    ("location", "North"), ("location", "West"), ("age",))
+        train = np.array([[rows[k][n] for n in ("area", "age", "price")] for k in parts["train"]])
+        np.testing.assert_allclose([d.means[0], d.means[3], d.target.mean],
+                                   train.mean(axis=0), rtol=1e-9, atol=1e-10)
+        np.testing.assert_allclose([d.scales[0], d.scales[3], d.target.scale],
+                                   train.std(axis=0), rtol=1e-9, atol=1e-10)
+        assert d.means[1:3] == (0., 0.) and d.scales[1:3] == (1., 1.)
+        run = prepared.run(run_dir=tmp_path / "workflow")
+        assert prepared.state_summary()["state"] == "closed"
+        assert run.history[-1].progress.updates == {"default": 16}
+        assert run.history[-1].progress.consumed == 1024
+        events = [e for e in run.history if e.name in ("validated", "evaluated")]
+        assert [e.split for e in events] == ["validation", "validation", "test"]
+        saved = {}
+        for path in (tmp_path / "workflow/checkpoints").glob("*.json"):
+            if path.name != "latest.json":
+                manifest, payload = checkpoint.load(path)
+                saved[manifest["progress"]["epochs"]] = payload["model"]
+                mapping = manifest["identity"]["settings"]["transforms"]
+                assert mapping["layout_id"] == run.fitted.layout_id
+                assert mapping["target"] == {"mean": d.target.mean, "scale": d.target.scale}
+                assert manifest["identity"]["settings"]["environment"]["device"]["x64_during_update"] is False
+        assert saved.keys() == {1, 2} and saved[1] != saved[2]
+        scores = []
+        for epoch, event in enumerate(events[:2], 1):
+            _, rmse, mae = reference(rows, parts, saved[epoch], "validation")
+            scores.append(rmse)
+>           np.testing.assert_allclose([event.metrics["val/rmse"], event.metrics["val/mae"]],
+                                       [rmse, mae], atol=1e-5, rtol=1e-5)
+E           AssertionError:
+E           Not equal to tolerance rtol=1e-05, atol=1e-05
+E
+E           Mismatched elements: 2 / 2 (100%)
+E           Mismatch at indices:
+E            [0]: 42028.9677654887 (ACTUAL), 42048.736404483854 (DESIRED)
+E            [1]: 36608.52309492973 (ACTUAL), 36629.53638079851 (DESIRED)
+E           Max absolute difference among violations: 21.01328587
+E           Max relative difference among violations: 0.00057367
+E            ACTUAL: array([42028.967765, 36608.523095])
+E            DESIRED: array([42048.736404, 36629.536381])
+
+tests/integration/test_housing_mlp.py:165: AssertionError
+======================== 1 failed, 564 passed in 48.64s ========================

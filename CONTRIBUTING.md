@@ -75,6 +75,7 @@ scope that covers the behaviour you changed.
 | Layer 3 host jobs, tied state, checkpoints and runtime imports | `python -m pytest --layer 3 -rs` |
 | Layer 4 declarations, end-to-end studies and fresh-process recovery | `python -m pytest --layer 4 -rs` |
 | All layers | `python -m pytest -rs` |
+| Supplementary checks on tracked datasets | `python -m pytest tests/real_data -v` |
 
 A layer run selects exactly one level. Higher layers can call lower-level
 code without rerunning the lower layers' tests. When a shared interface
@@ -113,6 +114,13 @@ An unknown layer or an explicit test path outside the selected layer raises
 a usage error. Pytest may load the `conftest.py` of an explicitly named
 path before this check, so import optional libraries inside fixtures.
 A test spanning several layers belongs with the highest layer it needs.
+
+The [real-data checks](docs/build-map.md#supplementary-dataset-checks)
+are opt-in so scanning the archive stays separate from the default suite.
+Use an explicit path, for example `python -m pytest tests/real_data --layer 0 -v`.
+Assign each new file in that directory to its highest layer in `STANDALONE`.
+Run from the checkout with the tracked files present. A missing or changed
+snapshot should fail visibly. Keep Phase 3 fixtures and counts independent.
 
 ## Write the public API documentation
 

@@ -438,6 +438,14 @@ ordered membership, effective settings, fitted coordinates, code, environment,
 provider versions and aliases. A mismatch raises `ExecutionError` with
 `RESUME_MISMATCH` before reading a training batch.
 
+The reader's `replayable` flag describes access to its data. Exact training
+continuation also depends on numerical execution. The current checks
+compare device kind and matrix precision but omit CPU affinity and live
+GPU autotuning. Use the [verified settings](../build-map.md#cpu-and-gpu-verification-on-2026-12-29)
+for the parent and child on the tested host. The [replay decision](../jrt-v3-design.md#exact-and-best-effort-continuation)
+distinguishes exact and best-effort continuation. There is currently no
+best-effort option on `resume`.
+
 A monitor uses a declared validation metric with `min` or `max`. Ties keep
 the earlier fit. By default the trainer evaluates it at finite epoch end.
 Set `validate_every_steps` on the procedure to schedule validation by

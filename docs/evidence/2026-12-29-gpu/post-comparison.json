@@ -1,0 +1,20 @@
+{
+  "max_absolute_differences": {
+    "cpu_vs_prior": {
+      "val/mae": 0.001384418545057997,
+      "val/mae_vs_numpy": 0.0027667493413900957,
+      "val/rmse": 0.0023629984716535546,
+      "val/rmse_vs_numpy": 0.0041316979404655285,
+      "test/mae": 0.0002940357953775674,
+      "test/mae_vs_numpy": 0.0002922468920587562,
+      "test/rmse": 0.0004696734977187589,
+      "test/rmse_vs_numpy": 0.0001399088214384392,
+      "price_cad": 0.012545527366455644,
+      "price_vs_numpy": 0.05035800504265353,
+      "gradient": 0.0,
+      "coefficients": 0.0,
+      "m": 0.0,
+      "v": 0.0
+    }
+  }
+}

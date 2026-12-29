@@ -1,0 +1,33 @@
+Tue Dec 29 19:15:40 UTC 2026
+a5ba5d2cb47b8103a1281c9b7e8cdf04e2a13267
+## v3-layer0...origin/v3-layer0
+ M notebooks/tutorials/02_ridge_recovery.ipynb
+?? docs/evidence/2026-12-29-gpu/
+7.0.0-56-generic
+PRETTY_NAME="Linux Mint 22.3"
+Architecture:                            x86_64
+CPU(s):                                  32
+Model name:                              13th Gen Intel(R) Core(TM) i9-13980HX
+Thread(s) per core:                      2
+Core(s) per socket:                      24
+               total        used        free      shared  buff/cache   available
+Mem:            29Gi       4.5Gi        17Gi       313Mi       8.2Gi        24Gi
+Swap:          2.0Gi          0B       2.0Gi
+0000:01:00.0 VGA compatible controller [0300]: NVIDIA Corporation AD104M [GeForce RTX 4080 Max-Q / Mobile] [10de:27a0] (rev a1)
+	Subsystem: Micro-Star International Co., Ltd. [MSI] AD104M [GeForce RTX 4080 Max-Q / Mobile] [1462:1424]
+	Kernel driver in use: nvidia
+	Kernel modules: nvidiafb, nouveau, nvidia_drm, nvidia
+nvidia/620.85.02, 7.0.0-44-generic, x86_64: installed
+nvidia/620.85.02, 7.0.0-56-generic, x86_64: installed
+SecureBoot enabled
+Failed to accesss kernel trusted keyring: Required key not available
+/var/lib/shim-signed/mok/MOK.der is already enrolled
+name, driver_version, compute_cap, memory.total [MiB]
+NVIDIA GeForce RTX 4080 Laptop GPU, 620.85.02, 8.9, 12282 MiB
+Tue Dec 29 14:15:41 2026
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 620.85.02              KMD Version: 620.85.02     CUDA UMD Version: 13.5     |
+Python 3.12.16
+No broken requirements found.
+Environment matches
+XLA_PYTHON_CLIENT_PREALLOCATE=false

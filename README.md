@@ -63,9 +63,11 @@ a [compatible driver](https://docs.jax.dev/en/latest/installation.html).
 | CPU | `python -m pip install -e ".[training]"` |
 | NVIDIA CUDA 13 | `python -m pip install -e ".[training,cuda13]"` |
 
-On the NVIDIA machine, check `python -c "import jax; print(jax.devices('gpu'))"`
-before interpreting GPU results. The [recorded checks](docs/build-map.md#current-handoff)
-ran on CPU.
+On an NVIDIA machine, check `JAX_PLATFORMS=cuda python -c "import jax; print(jax.devices())"`.
+For the housing MLP, see the [CPU and GPU verification](docs/build-map.md#cpu-and-gpu-verification-on-2026-12-29)
+before training or reloading a fit. Default CUDA precision failed the
+numerical checks on the tested RTX 4080 Laptop GPU. The verification
+records the process settings used for prediction and exact replay.
 
 ## Describe a table and read an item
 
@@ -160,6 +162,12 @@ python -m pytest --layer 0 -rs
 Run `python tests/architecture.py` to see modules in dependency order with
 their architectural layer and depth. Use `python -m pytest -rs` for all layers.
 See [testing by layer](CONTRIBUTING.md#test-one-layer-at-a-time) for details.
+
+From the checkout, run `python -m pytest tests/real_data -v` for the
+[supplementary dataset checks](docs/build-map.md#supplementary-dataset-checks).
+They read the tracked Boston and bankruptcy tables, both MNIST archive
+members and the three JPEGs. The files stay in the checkout. The default
+test run and the installed wheel omit these datasets.
 
 The [design](docs/jrt-v3-design.md) records decisions and open questions.
 The [build map](docs/build-map.md) tracks which parts are ready to try.

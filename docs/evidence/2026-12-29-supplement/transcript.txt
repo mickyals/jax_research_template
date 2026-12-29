@@ -1,0 +1,87 @@
+29 December 2026 | v3-layer0 | supplementary source and recovery checks
+Base a5ba5d2cb47b8103a1281c9b7e8cdf04e2a13267 plus uncommitted tests and
+documentation. The previous GPU records, local README and build map edits
+and local ridge notebook outputs were already present. Historical
+evidence and revision IDs remain as recorded. No change to src, datasets,
+notebooks, dependencies, runtime defaults, M07 ledger or M08.
+
+Question
+Will the public data model and the finite reader preserve the actual
+source addresses, values, valid tails and next unread occurrence?
+Require exact equality of file identities, keyed readings, order, masks
+and reader checkpoints. Compare numeric column layout with an independent
+NumPy cast. Test the Boston study boundary before opening a fit.
+See replay.txt for a separate M07 execution policy investigation.
+
+Environment
+$ conda activate jrt
+$ python -V
+Python 3.12.16
+$ python -m pip check
+No broken requirements found.
+$ python -m pip list --format=freeze | cmp - docs/evidence/2026-12-29-gpu/environment.txt
+Identical. See ../2026-12-29-gpu/device.txt for hardware.
+$ python tests/architecture.py
+14 direct package imports used, 41 permitted. All 12 packages available.
+
+Collection
+$ python -m pytest --collect-only -q
+Compared the ordered test IDs with a fresh local clone of the base
+revision before copying any changes. All 565 matched. The five separate
+--layer collections contained 348, 1, 31, 36, 149. Their sorted union
+matched the default list exactly, including multiplicities.
+$ python -m pytest tests/real_data --collect-only -q
+14 checks. The same command with --layer 0, 3 and 4 collected 3, 8 and
+3 respectively. Together they covered the same 14 IDs exactly once.
+
+Runs
+The following runs used separate temporary directories. Logs in pytest.txt
+replace absolute path prefixes with $checkout, $CONDA_PREFIX and $temporary.
+$ JAX_PLATFORMS=cpu python -m pytest tests/real_data -v -rs
+14 passed in 59.77s. All sources were local. Tests consume the real
+tutorial cells by ID and supply the non-display imports. Both archive
+members were checked in full. No notebook output was written.
+The image check uses exact file identity and JPEG start and end markers.
+It requires no decoder or geometry. An earlier independent check also
+decoded all three files with system Pillow 10.2.0 outside the jrt environment.
+
+$ git clone --quiet --no-hardlinks --branch v3-layer0 . "$temporary/checkout"
+Copied tests/conftest.py and tests/real_data plus updated documentation
+to the fresh local clone. The datasets, package and notebooks came from
+the base checkout. Ran the offline wheel procedure in CONTRIBUTING.md.
+$ python -m pip wheel --no-cache-dir --no-deps --no-build-isolation --no-index -w "$temporary/wheels" .
+$ JAX_PLATFORMS=cpu python -I -B - "$temporary/wheels"/*.whl
+Used the isolated wheel example with pytest.main(["-o", "pythonpath=",
+"tests/real_data", "-v", "-rs", "--tb=short"]). Verified module and schema
+bytes, wheel import origin and absence of CSV, ZIP and JPEG data members.
+14 passed in 65.80s against the wheel and tracked checkout files.
+
+Regular suite with the previously verified controls
+$ export JAX_DEFAULT_MATMUL_PRECISION=highest XLA_PYTHON_CLIENT_PREALLOCATE=false
+$ unset XLA_FLAGS
+$ JAX_PLATFORMS=cpu taskset -c 0 python -m pytest -rs
+565 passed in 42.51s.
+$ JAX_PLATFORMS=cuda XLA_FLAGS=--xla_gpu_autotune_level=0 python -m pytest -rs
+565 passed in 49.89s. No skips or expected failures in the four runs.
+The numerical flags were local to the regular suite. The new checks
+do not depend on a GPU and train no model.
+
+Fault injection
+In the disposable checkout only, changed one item at a time and ran
+each affected node with python -B -m pytest -q --tb=short. Each failed
+with exit 1 at the intended check. Restored each file after the trial.
+- One Boston field changed from 18.00 to 18.01. The source digest failed.
+- Reversed each encoded bankruptcy row. NumPy disagreed in 654,610 of
+  654,624 entries.
+- Changed the notebook scanner's test row 10 pixel 5x24 from 0 to 123.
+  The independent CSV comparison reported the key, name and both values.
+- Advanced the restored reader by one extra batch. The child process
+  detected the key mismatch at Boston offset 192.
+
+Scope
+The finite reader uses bytes from one immutable source snapshot per
+process. A row number refers only to a position in that snapshot. This
+does not test arbitrary multiline CSV records, out-of-core execution,
+multi-host training or distributed storage. The tests leave Boston study
+choices, bankruptcy modelling and future image views to the researcher.
+No new numerical reproduction guarantee is implemented.

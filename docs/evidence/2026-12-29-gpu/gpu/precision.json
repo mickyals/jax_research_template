@@ -1,0 +1,113 @@
+{
+  "run_id": "2b2bee7bcc7449f8b8956eb63f2b67ad",
+  "device": {
+    "disable_jit": false,
+    "kind": "NVIDIA GeForce RTX 4080 Laptop GPU",
+    "matmul_precision": null,
+    "platform": "gpu",
+    "x64_during_update": false
+  },
+  "validation": [
+    {
+      "epoch": 1,
+      "val/mae": 36608.5225681156,
+      "val/rmse": 42028.96731385972,
+      "numpy_rmse": 42048.736505913665,
+      "numpy_mae": 36629.53644126406
+    },
+    {
+      "epoch": 2,
+      "val/mae": 33944.65236734037,
+      "val/rmse": 42170.63571812523,
+      "numpy_rmse": 42192.57822079944,
+      "numpy_mae": 33959.74590044063
+    }
+  ],
+  "reload_reversed": {
+    "outside_limit": 0,
+    "max_abs_cad": 0.03293200925691053,
+    "exact_keys": 24,
+    "first_unequal": [
+      "H0167",
+      479929.75876609306,
+      479929.7619024749
+    ]
+  },
+  "reload_original": {
+    "outside_limit": 0,
+    "max_abs_cad": 0.03293200925691053,
+    "exact_keys": 24,
+    "first_unequal": [
+      "H0167",
+      479929.75876609306,
+      479929.7619024749
+    ]
+  },
+  "test": {
+    "numpy_rmse": 43798.340682902955,
+    "numpy_mae": 35151.25251918758,
+    "test/mae": {
+      "count": 64,
+      "excluded": 0,
+      "metric": "mae",
+      "numerator": 2248548.332481334,
+      "population": "uniform_items",
+      "split": "test",
+      "unit": "CAD",
+      "value": 35133.56769502084
+    },
+    "test/rmse": {
+      "count": 64,
+      "excluded": 0,
+      "metric": "rmse",
+      "numerator": 122670872313.50423,
+      "population": "uniform_items",
+      "split": "test",
+      "unit": "CAD",
+      "value": 43780.50228010756
+    }
+  },
+  "gpu_vs_cpu": {
+    "outside_limit": 55,
+    "max_abs_cad": 63.49761843995657,
+    "first_failure": [
+      "H0167",
+      479929.7619024749,
+      479919.1703410182,
+      4.799201703410182
+    ]
+  },
+  "default": {
+    "outside_limit": 53,
+    "max_abs_cad": 98.39778670639498,
+    "first_failure": [
+      "H0167",
+      479929.75876609306,
+      479896.8593463647,
+      4.798978593463647
+    ],
+    "matches_saved_answers": false
+  },
+  "tensorfloat32": {
+    "outside_limit": 53,
+    "max_abs_cad": 98.39778670639498,
+    "first_failure": [
+      "H0167",
+      479929.75876609306,
+      479896.8593463647,
+      4.798978593463647
+    ],
+    "matches_saved_answers": false
+  },
+  "highest": {
+    "outside_limit": 0,
+    "max_abs_cad": 0.03771597985178232,
+    "matches_saved_answers": false
+  },
+  "resume": {
+    "best": true,
+    "latest": true,
+    "fit": true,
+    "results": false
+  }
+}

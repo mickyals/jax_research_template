@@ -2,7 +2,7 @@
 
 ## Current handoff
 
-**29 December 2026 · `v3-layer0` · M00–M07 passed · M08 next**
+**29 December 2026 · `v3-layer0` · M00–M07 implemented · M08 awaits delegation**
 
 A researcher can describe a dataset offline, bind available observations,
 check them and retrieve items by key. The [walkthrough](guides/datamodel.md)
@@ -15,13 +15,18 @@ runs float64 QR, [iterative linear fitting](guides/experiment.md#train-the-linea
 and a [float32 MLP](guides/experiment.md#train-the-housing-mlp)
 from Python rows or a declared CSV. All three paths score by house ID and
 export a reloadable predictor. The in-memory reader preserves masked tails.
-The [optional training stack](jrt-v3-design.md#dependencies) ran on CPU.
-The CUDA 13 extra resolved separately. GPU execution remains unverified.
+The [optional training stack](jrt-v3-design.md#dependencies) ran on CPU
+and an RTX 4080 Laptop GPU. The default GPU run failed RUN-02. Both
+backends passed 565 tests with the [recorded process settings](#cpu-and-gpu-verification-on-2026-12-29).
+Exact MLP continuation depends on the execution environment. The
+[replay policy](jrt-v3-design.md#exact-and-best-effort-continuation) distinguishes
+exact continuation from a best-effort option that remains unimplemented.
 
 | Start here | Current state |
 |---|---|
-| [New device and Codex](#continue-on-another-device) | Check out the rewritten branch, reproduce the CPU baseline and verify CUDA execution separately. |
-| [Latest evidence](#m07-verification-on-2026-12-29) | All 550 previous test IDs retained. Layers 0–4 passed 348, 1, 31, 36 and 149 tests. The working tree, fresh clone with M07 applied and offline wheel each passed 565 tests. |
+| [New device and Codex](#continue-on-another-device) | Check the revision, install the declared extras and run the CPU and CUDA checks separately. |
+| [Supplementary dataset checks](#supplementary-dataset-checks) | 14 passed on the tracked files. Run `python -m pytest tests/real_data -v` separately. No new acceptance cases or fitted studies. |
+| [CPU and GPU verification](#cpu-and-gpu-verification-on-2026-12-29) | At `a5ba5d2`, default CUDA failed the float32 NumPy comparison. Higher matrix precision restored numerical agreement. Repeated recovery exposed separate execution variability on both backends. |
 | [M07](#m07-verification-on-2026-12-29) | REG-01–03 and RUN-02 passed. Fitted training transforms, decoded prices once and selected by validation RMSE. A fresh process reproduced raw-input predictions. |
 | [M06](#m06-verification-on-2026-12-29) | STATE-01–02, SAVE-01, SAVE-03–04, SAVE-06 and LIFE-03 passed. Recovered a prefetched Adam run and verified earlier-tie selection, failure isolation and ridge refits from records. |
 | [M05](#m05-verification-on-2026-12-29) | LIN-02–04, KEY-04, LIFE-01 and LIFE-04 passed. SGD matched ordinary and ridge QR. Padding, held-out reference changes, preparation isolation, counters and skips verified. |
@@ -34,6 +39,34 @@ The CUDA 13 extra resolved separately. GPU execution remains unverified.
 | [Programme](#3-the-order-layer-by-layer) | M08–M15 open. 31 of 64 implementation cases passed. The other 33, including six RUN cases, remain unrun. All 15 CFG-02 mutations passed separately. |
 | [First complete workflows](#first-fit-and-original-m1) | The [ridge notebook](../notebooks/tutorials/02_ridge_recovery.ipynb) reconstructs both procedures from local run records. |
 | [External use](jrt-v3-design.md#87-external-reproduction) | The researcher will reproduce existing results in the Precursors repository. JRT acceptance is independent of that work. |
+
+### Start a fresh chat
+
+Open the checkout containing this handoff. Paste the following to start
+a read-only review of the next milestone.
+
+```text
+Read AGENTS.md and check the actual Git revision, branch and working tree.
+Start at docs/jrt-v3/README.md, then read the reformulation brief and
+the current handoff in docs/build-map.md. Check the implementation and
+tests against the relevant specifications before making recommendations.
+
+M00–M07 are implemented on v3-layer0. The CPU and GPU verification used
+a5ba5d2 as its base. Read docs/evidence/2026-12-29-gpu/transcript.txt
+and docs/evidence/2026-12-29-supplement/transcript.txt. Use Conda jrt.
+Preserve dependency pins, historical evidence and its original revision
+IDs, and my local ridge notebook outputs. Keep the NumPy and JAX boundaries.
+
+Discuss M08, digit classification, before implementation. Review the
+digit_probabilities declaration, CLS-01–03 and RUN-03, and the Phase 4
+work order. Identify what can be reused from M07, the first failing test
+to write when delegated, and any decisions I need to make. Keep MNIST
+tutorial checks separate from the acceptance fixtures. Leave the Boston
+study, JPEG interpretation and replay runtime changes outside this review.
+
+Leave files unchanged. Wait for explicit delegation to implement M08,
+change dependencies, commit or push.
+```
 
 ### Continue on another device
 
@@ -76,30 +109,28 @@ Run the CPU baseline from the repository root. The
 a new local folder when run from the beginning. Use the `jrt` Python
 interpreter for notebook execution. The two-process ridge test exercises
 its code without a notebook server or a previous device's run directory.
-The branch includes `data/housing/boston.csv` and `data/bankrupt/data.csv`.
-The optional CSV cursor check is separate from the acceptance fixtures.
-Compare its results with [M06](evidence/2026-12-29-m06/cursor-control.json).
-Do not use those rows as scientific inputs without the researcher's study
-decisions.
+The [supplementary suite](#supplementary-dataset-checks) checks all four
+datasets from the checkout. It extends the [M06 cursor check](evidence/2026-12-29-m06/cursor-control.json)
+and keeps file checks separate from the acceptance fixtures.
 
 ```bash
 python tests/architecture.py
 JAX_PLATFORMS=cpu python -m pytest -rs
-PYTHONPATH=src python docs/evidence/2026-12-29-m06/cursor_control.py
+python -m pytest tests/real_data -v
 ```
 
-**GPU verification remains open.** Confirm JAX selects the NVIDIA device
-before recording results. Use a fresh process per backend. The
-[workflow check](evidence/2026-12-29-m07/workflow.py) compares predictions
-with independent NumPy calculations and checks reload and exact continuation
-within each environment. Keep outputs in separate new directories.
+**Reproduce the CPU and CUDA checks.** On the tested Linux host the
+[verification script](evidence/2026-12-29-gpu/verify.sh) uses separate
+processes and fresh output directories. It pins CPU execution to logical
+CPU 0, sets JAX matrix precision to `highest` on both backends and turns
+off live GPU autotuning. These settings last only for the script. It
+checks compiled placement, the M06 trace, all layers, the full suite,
+[RUN-02](evidence/2026-12-29-m07/workflow.py) and keyed agreement.
+Use the same settings for a fit and its child processes.
 
 ```bash
-JAX_PLATFORMS=cuda python -c "import jax; print(jax.devices()); assert jax.default_backend() == 'gpu'"
-out=$(mktemp -d)
-JAX_PLATFORMS=cpu python -I docs/evidence/2026-12-29-m07/workflow.py "$out/cpu"
-JAX_PLATFORMS=cuda python -I docs/evidence/2026-12-29-m07/workflow.py "$out/gpu"
-JAX_PLATFORMS=cuda python -m pytest -rs
+nvidia-smi
+bash docs/evidence/2026-12-29-gpu/verify.sh
 ```
 
 Record the revision, versions, device, executed checks, failures and first
@@ -269,7 +300,8 @@ prerequisite for M04 although QR itself needs no network.
 Use [the existing tutorial](../notebooks/tutorials/01_datamodel.ipynb) and
 the [declared pixel map](jrt-v3-design.md#72-views). The current
 [inspection test](../tests/datamodel/test_inspection.py) covers the preview.
-The next consumer belongs under `tests/data/` when delegated.
+The [supplementary consumer](../tests/real_data/test_mnist.py) checks both
+archive members using the tutorial's declarations and scanner.
 
 The supplied [MNIST in CSV](https://www.kaggle.com/datasets/oddrationale/mnist-in-csv)
 listing identifies Dariel Dato-on's version 2, CC0, and credits Joseph Redmon
@@ -481,6 +513,113 @@ its own evidence. None is an extra prerequisite for M00.
 | Layer 5 research | The researcher owns project-specific evidence. The [external reproduction](jrt-v3-design.md#87-external-reproduction) has its own scope outside the 64 cases. |
 
 ## 5. Testing, by kind
+
+### Supplementary dataset checks
+
+**29 December 2026 · M00–M07, where applicable.** Run
+`python -m pytest tests/real_data -v` from the checkout. The
+[14 checks](evidence/2026-12-29-supplement/pytest.txt) use the tracked
+files directly. The default suite keeps its 565 tests and the M07 ledger
+stays at 31 of 64 cases. These are software checks. No real-data fit,
+scientific evaluation or M08 classification is included.
+
+| Source | Observations checked | First unread offset | Recovered | Valid final batch |
+|---|---:|---:|---:|---:|
+| Boston, 14 columns | 506 | 192 | 314 | 58/64 |
+| Bankruptcy, 96 columns | 6,819 | 192 | 6,627 | 35/64 |
+| MNIST training, 785 columns | 60,000 | 192 | 59,808 | 32/64 |
+| MNIST test, 785 columns | 10,000 | 192 | 9,808 | 16/64 |
+| Three JPEG files | 3 | 2 | 1 | 1/2 |
+
+The [record checks](../tests/real_data/test_records.py) reverse physical
+order, preserve the 95 bankruptcy headers with leading spaces, compare
+numeric column order with NumPy and reject duplicate keys and ragged
+columns. CSV positions identify occurrences within the exact source
+snapshot. The [digit check](#independent-digit-check) compares all 70,000
+rows by key and recovers the first training digit. The undeclared transpose
+changed 260 values, first at `5x24` (0 to 55). JPEGs are identified by name,
+size and content. The owner will decide on geometry, views and transforms
+when an image study needs them.
+
+The [reader checks](../tests/real_data/test_recovery.py) use one finite
+in-memory stream per source. A fresh process matches the remaining bytes,
+keys, masks, host progress and final reader state. A changed fingerprint
+is rejected before requesting a batch. This exercises the reader and host
+without attaching a model. The [Boston binding checks](../tests/real_data/test_binding.py)
+verify that the current QR, SGD and MLP declarations reject a missing
+`house_id`. The agreed Boston study still needs an observation identity,
+predictors, response, units, partitions and evaluation from the researcher.
+See the [verification record](evidence/2026-12-29-supplement/transcript.txt)
+for the test environment, isolation and limits.
+
+### CPU and GPU verification on 2026-12-29
+
+**Tier 1 · `v3-layer0` at `a5ba5d2`.** Only the three JPEGs changed
+after M07 (`822cce4`). The [transcript](evidence/2026-12-29-gpu/transcript.txt)
+records the initial CUDA failure, installation, commands and comparisons.
+The [device check](evidence/2026-12-29-gpu/device.txt) identifies an
+i9-13980HX and RTX 4080 Laptop GPU with driver 620.85.02 and CUDA 13.5.
+The [Conda jrt environment](evidence/2026-12-29-gpu/environment.txt)
+retained all established pins. JAX placed both float32 and float64
+[compiled products](evidence/2026-12-29-gpu/gpu/probe.txt) on CUDA device 0.
+NumPy still handles QR and materialised host batches. Forcing CUDA selects
+the JAX backend for numerical operations that use it.
+
+| Fresh process | Layers 0–3 passed | Layer 4 passed | Full suite passed | Exact MLP restores from step 8 |
+|---|---|---:|---:|---:|
+| [CPU, defaults](evidence/2026-12-29-gpu/cpu-post/pytest.txt) | 348, 1, 31, 36 | 149 | 565 | Intermittent before reboot |
+| [CUDA, defaults](evidence/2026-12-29-gpu/gpu/pytest.txt) | 348, 1, 31, 36 | 148 of 149 | 564 of 565 | Results differed |
+| [CPU, highest matrix precision](evidence/2026-12-29-gpu/cpu-highest/pytest.txt) | 348, 1, 31, 36 | 149 | 565 | 1 of 6 |
+| [CUDA, highest matrix precision](evidence/2026-12-29-gpu/gpu-highest/pytest.txt) | 348, 1, 31, 36 | 149 | 564 of 565 | 3 of 6 |
+| [CPU, highest and CPU 0 only](evidence/2026-12-29-gpu/cpu-single/pytest.txt) | 348, 1, 31, 36 | 149 | 565 | 6 of 6 |
+| [CUDA, highest and live autotuning off](evidence/2026-12-29-gpu/gpu-no-tuning/pytest.txt) | 348, 1, 31, 36 | 149 | 565 | 6 of 6 |
+
+**Two distinct failures.** Under default CUDA precision, epoch 1 validation
+RMSE was CAD 42,028.97 versus CAD 42,048.74 from NumPy. Holding the export
+and encoded batch fixed, [53 of 64 prices](evidence/2026-12-29-gpu/gpu/precision.json)
+missed the float32 limit. Recomputing with `highest` reduced that count to
+zero. A separate full run with `highest` missed the exact reload assertion
+for H0115 by CAD 0.00706. Small numerical errors still fail exact replay.
+
+The [repeated restores](evidence/2026-12-29-gpu/replay.json) used six new
+processes per parent. The state and inputs before step 9 matched. The first
+observed differences after that update included CPU kernel entry [126, 58]
+and GPU bias entry [38]. A [standalone CPU product](evidence/2026-12-29-gpu/dot.json)
+gave two distinct answers for identical operands, differing only in rows
+126 and 127. One logical CPU removed the observed variation. Disabling
+live autotuning removed the observed GPU variation. These controls bound
+the claim to the tested settings and machine.
+
+**Controlled results.** The [CPU](evidence/2026-12-29-gpu/cpu-single/workflow.json)
+and [GPU](evidence/2026-12-29-gpu/gpu-no-tuning/workflow.json) fits used
+the same training-only transforms, six columns, keyed split and two-epoch
+budget. Both chose epoch 1 by validation RMSE, reloaded all 64 raw answers
+exactly and resumed from step 8 to 16. The [largest CPU–GPU price difference](evidence/2026-12-29-gpu/controlled-comparison.json)
+was CAD 0.075273 at H0388. All Phase 3 limits held. The float64 Adam trace
+matched NumPy and recovered five remaining updates exactly on both devices.
+The suite checked tied state, masked gradients, earlier-tie selection,
+failed publication and independent best and latest snapshots. The clean
+checkout and offline wheel also passed 565 tests each on
+[CPU](evidence/2026-12-29-gpu/cpu/clean-checkout.txt) and
+[CUDA](evidence/2026-12-29-gpu/gpu-clean/pytest.txt). No skips,
+expected failures or unexpected passes. The optional [CSV cursor control](evidence/2026-12-29-gpu/cursor-control.json)
+matched M06 without contributing any acceptance rows.
+
+**Scope and decision.** The M07 ledger stays at 31 passed, 33 unrun,
+zero failed or blocked, with 15 CFG-02 variants passed. This verification
+adds no cases. Default CUDA failed the combined RUN-02 and REG-03 test.
+The controlled settings belong to this evidence. Checkpoint identity
+includes device and matrix precision but omits CPU affinity and XLA
+autotuning. A fitted export does not set inference precision. The
+[follow-up](evidence/2026-12-29-supplement/replay.txt) found that switching
+GPU autotuning back to the default preserved selected answers while 168
+latest parameter values changed. Each fixed export met the numerical
+limits on both devices. The current API rejected cross-backend resume
+in both directions. The [replay decision](jrt-v3-design.md#exact-and-best-effort-continuation)
+records the intended guarantees and current gaps. Successful cross-backend
+continuation, other hardware, Dask, concurrent writers, and the
+deferred GAN and energy cases remain unverified. No scientific conclusion
+or M08 work follows from these checks.
 
 ### M07 verification on 2026-12-29
 

@@ -1,0 +1,274 @@
+=== architecture ===
+Layer  Depth  Module
+    -      0  jrt
+    0      0  jrt.utils.hashing
+    1      0  jrt.representation
+    0      0  jrt.datamodel.attribute
+    0      0  jrt.datamodel._display
+    2      0  jrt.evaluation
+    0      0  jrt.utils.registry
+    0      0  jrt.utils.schema
+    0      0  jrt.utils.issues
+    0      0  jrt.maths
+    0      0  jrt.maths.linalg
+    0      0  jrt.utils
+    0      1  jrt.datamodel.spatial
+    0      1  jrt.datamodel.table
+    1      1  jrt.problem
+    4      1  jrt.experiment.config
+    2      1  jrt.ml.state
+    3      1  jrt.run.records
+    0      2  jrt.datamodel.network
+    4      2  jrt.experiment.compatibility
+    4      2  jrt.experiment.resolution
+    2      2  jrt.ml._nnx
+    3      2  jrt.run.checkpoint
+    3      2  jrt.run.trainer
+    0      3  jrt.datamodel.access
+    4      3  jrt.experiment.validation
+    2      3  jrt.ml.network
+    2      3  jrt.ml.training
+    3      3  jrt.run.execution
+    0      4  jrt.datamodel.dataset
+    2      4  jrt.ml
+    3      4  jrt.run
+    0      5  jrt.datamodel
+    2      6  jrt.data
+    2      7  jrt.data.stream
+    4      7  jrt.experiment.components
+    4      7  jrt.experiment.fitted
+    4      8  jrt.experiment.record
+    4      9  jrt.experiment.preparation
+    4     10  jrt.experiment
+Direct package imports within JRT: 14 used, 41 permitted
+External projects may import all 12 library packages
+
+=== layer-0 ===
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: $checkout
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collected 348 items
+
+tests/acceptance/test_arc_01.py ..                                       [  0%]
+tests/datamodel/test_access.py ....................                      [  6%]
+tests/datamodel/test_attribute.py .........................              [ 13%]
+tests/datamodel/test_dataset.py ......                                   [ 15%]
+tests/datamodel/test_inspection.py ............                          [ 18%]
+tests/datamodel/test_network.py .....................                    [ 24%]
+tests/datamodel/test_spatial.py ..............................           [ 33%]
+tests/datamodel/test_table.py ..........                                 [ 36%]
+tests/maths/test_linalg.py .......                                       [ 38%]
+tests/test_documentation.py ..............                               [ 42%]
+tests/test_layers.py .............................                       [ 50%]
+tests/utils/test_hashing.py ........                                     [ 52%]
+tests/utils/test_registry.py ........................................... [ 65%]
+...........                                                              [ 68%]
+tests/utils/test_registry_build.py ...............................       [ 77%]
+tests/utils/test_registry_discovery.py .............................     [ 85%]
+tests/utils/test_schema.py ............................................. [ 98%]
+.....                                                                    [100%]
+
+============================= 348 passed in 0.71s ==============================
+
+=== layer-1 ===
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: $checkout
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collected 1 item
+
+tests/problem/test_evidence.py .                                         [100%]
+
+============================== 1 passed in 0.02s ===============================
+
+=== layer-2 ===
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: $checkout
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collected 31 items
+
+tests/data/test_housing.py ..........                                    [ 32%]
+tests/data/test_transforms.py .                                          [ 35%]
+tests/evaluation/test_prices.py ...........                              [ 70%]
+tests/ml/test_training.py .........                                      [100%]
+
+============================== 31 passed in 2.45s ==============================
+
+=== layer-3 ===
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: $checkout
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collected 36 items
+
+tests/recovery/test_state.py ...                                         [  8%]
+tests/run/test_execution.py ............                                 [ 41%]
+tests/run/test_imports.py ..                                             [ 47%]
+tests/run/test_trainer.py ...................                            [100%]
+
+============================== 36 passed in 1.75s ==============================
+
+=== layer-4 ===
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: $checkout
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collected 149 items
+
+tests/experiment/test_source.py ...........                              [  7%]
+tests/experiment/test_structure.py ..................                    [ 19%]
+tests/experiment/test_validation.py .................................... [ 43%]
+.....                                                                    [ 46%]
+tests/integration/test_housing.py ...................................... [ 72%]
+.......                                                                  [ 77%]
+tests/integration/test_housing_mlp.py .............                      [ 85%]
+tests/recovery/test_continuation.py ...................                  [ 98%]
+tests/recovery/test_ridge.py ..                                          [100%]
+
+============================= 149 passed in 32.89s =============================
+
+=== full ===
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: $checkout
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collected 565 items
+
+tests/acceptance/test_arc_01.py ..                                       [  0%]
+tests/data/test_housing.py ..........                                    [  2%]
+tests/data/test_transforms.py .                                          [  2%]
+tests/datamodel/test_access.py ....................                      [  5%]
+tests/datamodel/test_attribute.py .........................              [ 10%]
+tests/datamodel/test_dataset.py ......                                   [ 11%]
+tests/datamodel/test_inspection.py ............                          [ 13%]
+tests/datamodel/test_network.py .....................                    [ 17%]
+tests/datamodel/test_spatial.py ..............................           [ 22%]
+tests/datamodel/test_table.py ..........                                 [ 24%]
+tests/evaluation/test_prices.py ...........                              [ 26%]
+tests/experiment/test_source.py ...........                              [ 28%]
+tests/experiment/test_structure.py ..................                    [ 31%]
+tests/experiment/test_validation.py .................................... [ 37%]
+.....                                                                    [ 38%]
+tests/integration/test_housing.py ...................................... [ 45%]
+.......                                                                  [ 46%]
+tests/integration/test_housing_mlp.py .............                      [ 48%]
+tests/maths/test_linalg.py .......                                       [ 50%]
+tests/ml/test_training.py .........                                      [ 51%]
+tests/problem/test_evidence.py .                                         [ 51%]
+tests/recovery/test_continuation.py ...................                  [ 55%]
+tests/recovery/test_ridge.py ..                                          [ 55%]
+tests/recovery/test_state.py ...                                         [ 56%]
+tests/run/test_execution.py ............                                 [ 58%]
+tests/run/test_imports.py ..                                             [ 58%]
+tests/run/test_trainer.py ...................                            [ 61%]
+tests/test_documentation.py ..............                               [ 64%]
+tests/test_layers.py .............................                       [ 69%]
+tests/utils/test_hashing.py ........                                     [ 70%]
+tests/utils/test_registry.py ........................................... [ 78%]
+...........                                                              [ 80%]
+tests/utils/test_registry_build.py ...............................       [ 86%]
+tests/utils/test_registry_discovery.py .............................     [ 91%]
+tests/utils/test_schema.py ............................................. [ 99%]
+.....                                                                    [100%]
+
+============================= 565 passed in 36.30s =============================
+
+=== cfg ===
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/mickell/miniconda3/envs/jrt/bin/python
+cachedir: .pytest_cache
+rootdir: $checkout
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collecting ... collected 18 items / 3 deselected / 15 selected
+
+tests/experiment/test_structure.py::test_independent_structural_mutation[NEG-01] PASSED [  6%]
+tests/experiment/test_structure.py::test_independent_structural_mutation[NEG-02] PASSED [ 13%]
+tests/experiment/test_structure.py::test_independent_structural_mutation[NEG-03] PASSED [ 20%]
+tests/experiment/test_structure.py::test_independent_structural_mutation[NEG-04] PASSED [ 26%]
+tests/experiment/test_structure.py::test_independent_structural_mutation[NEG-05] PASSED [ 33%]
+tests/experiment/test_structure.py::test_independent_structural_mutation[NEG-06] PASSED [ 40%]
+tests/experiment/test_structure.py::test_independent_structural_mutation[NEG-07] PASSED [ 46%]
+tests/experiment/test_structure.py::test_independent_structural_mutation[NEG-08] PASSED [ 53%]
+tests/experiment/test_structure.py::test_independent_structural_mutation[NEG-09] PASSED [ 60%]
+tests/experiment/test_structure.py::test_independent_structural_mutation[NEG-10] PASSED [ 66%]
+tests/experiment/test_structure.py::test_independent_structural_mutation[NEG-11] PASSED [ 73%]
+tests/experiment/test_structure.py::test_independent_structural_mutation[NEG-12] PASSED [ 80%]
+tests/experiment/test_structure.py::test_independent_structural_mutation[NEG-13] PASSED [ 86%]
+tests/experiment/test_structure.py::test_independent_structural_mutation[NEG-14] PASSED [ 93%]
+tests/experiment/test_structure.py::test_independent_structural_mutation[NEG-15] PASSED [100%]
+
+======================= 15 passed, 3 deselected in 0.28s =======================
+
+=== targeted ===
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- /home/mickell/miniconda3/envs/jrt/bin/python
+cachedir: .pytest_cache
+rootdir: $checkout
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collecting ... collected 47 items
+
+tests/ml/test_training.py::test_empty_group_preserves_parameters_and_optimiser_state PASSED [  2%]
+tests/ml/test_training.py::test_key_04_no_padding_in_loss_gradient_or_transition[1000.0] PASSED [  4%]
+tests/ml/test_training.py::test_key_04_no_padding_in_loss_gradient_or_transition[-1e+30] PASSED [  6%]
+tests/ml/test_training.py::test_key_04_no_padding_in_loss_gradient_or_transition[nan] PASSED [  8%]
+tests/ml/test_training.py::test_key_04_no_padding_in_loss_gradient_or_transition[inf] PASSED [ 10%]
+tests/ml/test_training.py::test_invalid_transition_preserves_live_adam_moments_and_parameter_values PASSED [ 12%]
+tests/ml/test_training.py::test_nnx_state_and_x64_are_local_to_the_preparation PASSED [ 14%]
+tests/ml/test_training.py::test_ridge_gradient_is_once_on_slopes_only_and_applies_to_each_slope PASSED [ 17%]
+tests/ml/test_training.py::test_float32_mlp_uses_one_live_owner_and_ignores_padding PASSED [ 19%]
+tests/data/test_transforms.py::test_test_only_city_cannot_enter_training_vocabulary PASSED [ 21%]
+tests/integration/test_housing_mlp.py::test_reg_01_training_population_and_single_cad_decode PASSED [ 23%]
+tests/integration/test_housing_mlp.py::test_run_02_validation_and_reg_03_fresh_process_raw_prices PASSED [ 25%]
+tests/integration/test_housing_mlp.py::test_reg_03_encoded_batch_checks_fitted_identity_before_model PASSED [ 27%]
+tests/integration/test_housing_mlp.py::test_reject_changed_export_layout_and_invalid_dense_parameters PASSED [ 29%]
+tests/integration/test_housing_mlp.py::test_layout_and_width_controls PASSED [ 31%]
+tests/integration/test_housing_mlp.py::test_selected_mlp_and_unread_tail_survive_resume PASSED [ 34%]
+tests/integration/test_housing_mlp.py::test_mlp_invalid_declarations_precede_binding[algorithm/model/activation-None-REGISTRY_OPTION] PASSED [ 36%]
+tests/integration/test_housing_mlp.py::test_mlp_invalid_declarations_precede_binding[algorithm/model/hidden_dims-change1-REGISTRY_OPTION] PASSED [ 38%]
+tests/integration/test_housing_mlp.py::test_mlp_invalid_declarations_precede_binding[representation/inputs/unknown_category-ignore-REGISTRY_OPTION] PASSED [ 40%]
+tests/integration/test_housing_mlp.py::test_mlp_invalid_declarations_precede_binding[representation/inputs/one_hot-change3-INCOMPATIBLE] PASSED [ 42%]
+tests/integration/test_housing_mlp.py::test_mlp_invalid_declarations_precede_binding[representation/targets/prediction-change4-INCOMPATIBLE] PASSED [ 44%]
+tests/integration/test_housing_mlp.py::test_mlp_invalid_declarations_precede_binding[data/split/partition-price-INCOMPATIBLE] PASSED [ 46%]
+tests/integration/test_housing_mlp.py::test_mlp_unknown_held_out_city_and_price_never_change_training PASSED [ 48%]
+tests/recovery/test_continuation.py::test_save_01_resume_latest_export_earlier_tie[None] PASSED [ 51%]
+tests/recovery/test_continuation.py::test_save_01_resume_latest_export_earlier_tie[10] PASSED [ 53%]
+tests/recovery/test_continuation.py::test_save_04_extra_observation_preserves_scheduled_selection_and_next_draw PASSED [ 55%]
+tests/recovery/test_continuation.py::test_life_03_binding_releases_source_without_opening_record PASSED [ 57%]
+tests/recovery/test_continuation.py::test_life_03_save_06_invalid_mask_then_exact_mid_epoch_recovery PASSED [ 59%]
+tests/recovery/test_continuation.py::test_one_use_input_can_restart_but_cannot_resume PASSED [ 61%]
+tests/recovery/test_continuation.py::test_save_03_all_checks_precede_restore_and_batches[data-/settings/data] PASSED [ 63%]
+tests/recovery/test_continuation.py::test_save_03_all_checks_precede_restore_and_batches[version-/providers/optimiser/version] PASSED [ 65%]
+tests/recovery/test_continuation.py::test_save_03_all_checks_precede_restore_and_batches[alias-/providers/model/state/aliases/decoder~1W] PASSED [ 68%]
+tests/recovery/test_continuation.py::test_save_03_all_checks_precede_restore_and_batches[cursor-/progress] PASSED [ 70%]
+tests/recovery/test_continuation.py::test_save_03_all_checks_precede_restore_and_batches[moments-/snapshots/optimiser] PASSED [ 72%]
+tests/recovery/test_continuation.py::test_save_03_all_checks_precede_restore_and_batches[budget-/progress/max_epochs] PASSED [ 74%]
+tests/recovery/test_continuation.py::test_save_03_all_checks_precede_restore_and_batches[precision-/settings/precision] PASSED [ 76%]
+tests/recovery/test_continuation.py::test_save_03_all_checks_precede_restore_and_batches[partition-/settings/partitions/train] PASSED [ 78%]
+tests/recovery/test_continuation.py::test_save_03_all_checks_precede_restore_and_batches[digest-/checkpoint] PASSED [ 80%]
+tests/recovery/test_continuation.py::test_save_03_failed_provider_discards_even_partly_restored_preparation PASSED [ 82%]
+tests/recovery/test_continuation.py::test_failed_publication_keeps_both_previous_references PASSED [ 85%]
+tests/recovery/test_continuation.py::test_step_validation_max_and_resume_with_exhaustion_pending PASSED [ 87%]
+tests/recovery/test_continuation.py::test_unresolved_monitor_policy_does_not_synthesize_a_final_score PASSED [ 89%]
+tests/recovery/test_ridge.py::test_original_m1_rerun_both_ridge_procedures_from_folder PASSED [ 91%]
+tests/recovery/test_ridge.py::test_rerun_rejects_different_evidence_before_starting_a_fit PASSED [ 93%]
+tests/recovery/test_state.py::test_tied_weight_is_local_to_one_preparation PASSED [ 95%]
+tests/recovery/test_state.py::test_state_02_competing_writers_need_a_shared_identity PASSED [ 97%]
+tests/recovery/test_state.py::test_state_01_published_alias_survives_a_fresh_process PASSED [100%]
+
+============================= 47 passed in 27.90s ==============================

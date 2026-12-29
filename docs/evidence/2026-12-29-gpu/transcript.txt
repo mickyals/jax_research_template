@@ -1,0 +1,375 @@
+JRT v3 | 29 December 2026 | CPU reproduction and CUDA 13 verification before M08
+
+Checkout and scope
+$ git rev-parse HEAD
+a5ba5d2cb47b8103a1281c9b7e8cdf04e2a13267
+$ git status --short --branch
+## v3-layer0...origin/v3-layer0
+ M notebooks/tutorials/02_ridge_recovery.ipynb
+$ git diff --stat 822cce4 HEAD
+Three new JPEGs only. M07 parent 822cce4c650696933f8fc5cc126e69a66cae3df6.
+All eight notebook cell sources matched HEAD. Local outputs remained in
+cells 2 and 3 (zero based). The working notebook SHA-256 was
+bbafc7521f393a25171a511af6bc7e85a7273e2a2960555451797c06f44c6e7a.
+The tracked notebook SHA-256 was
+21066fb935ad633a7616c92efde33fc6b3c8a44fc84e291026afe98089f319e1.
+The working run's dirty flag reflects this local notebook. The prior M07
+record still identifies its actual pre-rewrite run. No ID substitution.
+
+Runtime and package audit
+$ conda env list
+base (initial shell), jrt (existing)
+$ conda activate jrt
+$ python -V
+Python 3.12.16
+$ python -m pip list --format=freeze
+See before.txt. PyYAML, jsonschema, setuptools and pytest matched the
+pins. The editable jrt pointed at this checkout. The optional NumPy, JAX,
+jaxlib, Flax, Optax and CUDA packages were absent. The initial pip check
+passed because the extras are optional.
+$ python -m pip install --dry-run --report "$out/resolve.json" -e ".[test,training,cuda13]"
+$ python -m pip install -e ".[test,training,cuda13]" --report "$out/install.json"
+Both exited 0. Compared the name, version and archive hash in the two
+temporary pip reports. All 70 entries agreed, including the local project.
+The NumPy wheel SHA-256 matched the M07 environment record.
+$ python -m pip list --format=freeze
+See environment.txt. 105 entries before, 174 after, 69 additions.
+The editable jrt was rebuilt at the same version. All 105 previous
+name/version pairs remained, including local notebook tooling. No conflict
+called for a package removal or pyproject.toml change.
+$ python -m pip check
+No broken requirements found.
+$ python -m pip install --dry-run --no-index --no-build-isolation -e ".[test,training,cuda13]"
+Would install jrt-3.0.0.dev0
+Checked installed versions against every build, base and optional pin.
+NumPy 2.6.0, JAX, jaxlib, jax-cuda13-pjrt and jax-cuda13-plugin 0.11.2,
+Flax 0.12.12, Optax 0.2.9, PyYAML 6.0.5, jsonschema 4.26.0, setuptools
+84.2.1 and pytest 9.2.0. No changes to base, the driver or system packages
+by this verification. See gpu/ for the independent OS updater and probes.
+
+CPU baseline and controlled fixtures
+$ out=$(mktemp -d)
+$ e=docs/evidence/2026-12-29-gpu
+$ export JAX_PLATFORMS=cpu
+$ python tests/architecture.py
+14 used, 41 permitted package imports. All 12 library packages available.
+$ PYTHONPATH=src python docs/evidence/2026-12-29-m06/cursor_control.py > "$out/cursor-control.json"
+$ cmp "$out/cursor-control.json" docs/evidence/2026-12-29-m06/cursor-control.json
+Identical. Separate host-only file control, no inference. The two CSV
+snapshots recovered 314 and 6627 unread records after offset 192, with
+58 and 35 valid final items. No acceptance inputs came from data/.
+$ mkdir -p "$out/cpu/tmp"
+$ export TMPDIR="$out/cpu/tmp"
+$ for layer in 0 1 2 3 4; do python -m pytest --layer "$layer" -rs; done
+348, 1, 31, 36 and 149 passed in 0.71, 0.02, 2.45, 1.75 and 32.89 seconds.
+$ python -m pytest -rs
+565 passed in 36.30s. No failures, skips, xfails or xpasses.
+$ python -m pytest tests/experiment/test_structure.py -k independent_structural_mutation -v
+15 passed, 3 deselected. NEG-01 through NEG-15.
+$ python -m pytest -v -rs tests/ml/test_training.py tests/data/test_transforms.py tests/integration/test_housing_mlp.py tests/recovery
+47 passed in 27.90s. See cpu/pytest.txt for the individual tests and
+layer and full results. In that log $checkout denotes the working tree.
+
+Clean checkout and offline wheel
+A local hard-link clone into /tmp failed with "Invalid cross-device link".
+$ git clone --quiet --no-hardlinks --branch v3-layer0 . "$out/clean"
+$ cd "$out/clean"
+$ git status --short --branch
+## v3-layer0...origin/v3-layer0
+$ git rev-parse HEAD
+a5ba5d2cb47b8103a1281c9b7e8cdf04e2a13267
+$ python tests/architecture.py
+$ python -m pytest --layer 0 -rs
+$ python -m pytest -rs
+348 passed in 0.80s, 565 passed in 35.85s. Used a separate clean-cpu/tmp.
+$ python -m pip wheel --no-cache-dir --no-deps --no-build-isolation --no-index -w "$out/clean-cpu/wheels" .
+Ran the CONTRIBUTING.md isolated wheel check with python -I, the wheel
+first on sys.path and pytest.main(["-o", "pythonpath=", "-rs"]).
+Compared every src/jrt Python file and the packaged experiment schema
+with its ZIP member before importing. All 41 matched. The import path
+went through the wheel. 565 passed in 36.85s, no failures, skips,
+xfails or xpasses. The clone remained clean. See cpu/clean-checkout.txt.
+This used the same installed dependencies, not a second environment.
+$ cd -
+
+Numerical checks and exact continuation
+$ python -I docs/evidence/2026-12-29-m07/workflow.py "$out/cpu"
+$ python -I "$e/controls.py" > "$out/cpu/controls.json"
+$ python -I "$e/compare.py" "$out/cpu"
+See cpu/workflow.json, cpu/prices.csv, cpu/controls.json and comparison.json.
+The parent fit, fresh-process raw prediction and fresh-process recovery
+inherit the forced backend. Each fit writes to its own temporary folder.
+The CPU results agreed with the M06 trace and M07 price CSV exactly.
+Only run_id, resume_id and revision differed in the M07 workflow JSON.
+No equality of checkpoint bytes between platforms is required or tested.
+
+RUN-02 used housing_mlp, seed 42, only max_epochs changed from 100 to 2.
+The feature order, population statistics, membership, declaration, source
+fingerprint and precision are in workflow.json. The test reconstructed
+the three means and scales from 512 training IDs alone. On host, the
+columns are scaled area, bedrooms, East, North, West and scaled age.
+Unknown cities were rejected. With two GELU layers of width 128, NumPy
+independently formed the columns, applied the saved dense maps and
+approximate GELUs, then restored CAD once. Validation RMSE chose epoch 1
+over 2 even though MAE preferred 2. All 64 test keys, units and validity
+matched. The maximum absolute difference from NumPy was 0.05031717038946226
+CAD. The fresh process returned all 64 prices exactly in reversed raw
+input order without targets. The step 8 restart reproduced step 16,
+latest, best and results exactly. REG-01 used its own absolute 0.01 CAD
+limit on the injected 0.5 at a mean of 400000 and scale of 50000. It
+returned 425000 and absolute error 25000, both exact.
+
+test_training.py checks the float32 tanh gradient by hand for two valid
+rows and all four parameter arrays, then compares one Adam update. Invalid
+padding, including NaN, cannot change the transition. KEY-04 also tested
+float64 masked SGD with four different invalid values. QR stayed in NumPy.
+LIN-01 to LIN-03 retain 1e-10 absolute for QR and 1e-4 absolute for SGD.
+Direct and iterative predictions at D were 11 and ridge predictions 8
+within those limits. The two-process ridge check used the notebook cells.
+
+controls.py independently checks the float64 SAVE-06 trajectory. For a
+two-row design X (2 by 2, intercept first), theta and y each have length 2.
+The mean loss is ||X theta - y||^2 / 2, so g = X.T (X theta - y).
+Start theta, m and v at zero. Accumulate m = .9 m + .1 g and
+v = .999 v + .001 g^2, bias-correct each at update t and subtract
+.1 m_hat / (sqrt(v_hat) + 1e-8) from theta. NumPy uses its own preceding
+state and two seed-42 permutations. Six steps, 48 scalar checks across
+gradients, both moments and coefficients. Largest error 1.78e-15.
+The fresh process resumed at H2, H6 after H3, H5. All five remaining
+steps, iterator state, counts, best, latest and fitted values were exact.
+The recovery tests also covered the tied variable, competing writers,
+failed publication between capture and index replacement, a failed
+provider, extra validation and the earlier minimum for scores 4, 2, 2, 3.
+The separate MLP test resumed the unread E with mask [true,false] and
+matched the seven remaining updates without refitting the mapping.
+
+Phase 3 comparisons reject nonfinite values. For every scalar require
+abs(actual - reference) <= atol + rtol * abs(reference). Float64 uses
+1e-10 and 1e-9, float32 uses 1e-5 and 1e-5. Keys, masks, update counts,
+discrete outcomes and replay within the same backend are exact.
+Exercised compare.py on disposable copies, changing one item at a time.
+The first pass detected all five changes. Added diagnostics for wrong
+platform and key order and repeated the check. Observed rejections follow.
+CPU copy as GPU rejected (PosixPath('candidate'), 'expected', 'gpu', 'got', 'cpu')
+wrong key rejected ('house_id', 0, 'BAD', 'H0167')
+price error rejected ('price_cad', 'H0167', 0.0, 479919.1703410182, 479919.1703410182, 4.799201703410182)
+nonfinite rejected ('price_cad', 'H0167', nan, 479919.1703410182)
+gradient error rejected ('gradient', (2, 1), -3.0799900002351333, -3.0800000002351333, 1.0000000000065512e-05, 3.1800000002351337e-09)
+
+Initial device failure and recovery
+Linux Mint 22.3 initially ran 7.0.0-44-generic. lspci -nnk -s 01:00.0
+identified 10de:27a0 (RTX 4080 Laptop GPU). No driver was bound. The
+Mint automatic updater was already rebuilding nvidia-dkms-620-open.
+$ nvidia-smi
+Exit 9, unable to communicate with driver.
+$ JAX_PLATFORMS=cuda python -c "import jax; print(jax.devices()); assert jax.default_backend() == 'gpu'"
+$ JAX_PLATFORMS=cuda python -I "$e/controls.py"
+Both exited 1. See gpu/initial.txt and gpu/controls.stderr.txt. The first
+failure was CUDA_ERROR_NO_DEVICE at cuInit, followed by a JAX assertion.
+A separate ctypes call to libcuda.so.1 returned driver version 13050
+and cuInit(0) error 100. No /dev/nvidia* nodes. Rechecked after DKMS
+installed 620.85.02 for the running kernel. Same failure. Secure Boot was
+enabled and mokutil reported the local signing key as unenrolled. The
+serial of MOK.der matched modinfo -F sig_key nvidia. The second kernel
+was still building. Paused on request. No OS changes by this verification.
+
+Before the pause a second CPU fit with preallocation disabled passed all
+layers and 565 tests. Its prices differed from the original by at most
+0.012545527366455644 CAD, starting at H0630. The other differing price
+was within the same limit. All Phase 3 numerical checks passed. Four
+further M07 workflow launches with preallocation unset, false, unset,
+false respectively gave pass, failure at workflow.py:62, pass, pass.
+The failure was exact equality of the resumed checkpoints. With one
+common step 8 checkpoint and detached step 9 snapshots (replay.py),
+the following counts matched the latest checkpoint and results exactly.
+
+CPU execution before reboot                          Exact / attempts
+Default                                                  5 / 6
+With an XLA dump of jit__transition                      2 / 8
+With XLA_FLAGS=--xla_cpu_multi_thread_eigen=false         5 / 6
+With taskset -c 0                                        6 / 6
+
+The first different parameter was layers/1/kernel[126,58]. Before the
+update all observed inputs, parameters and optimiser state agreed. In
+the XLA dump trial, matching and differing children had identical
+optimised HLO text and compiled object bytes for the transition.
+Isolating A.T @ B in fresh JAX processes gave two distinct output arrays
+in 12 trials with default settings and two with Eigen threading disabled.
+One logical CPU gave a single output in 12 trials. Two complete CPU 0
+workflow reruns passed before the requested pause interrupted the third.
+Temporary files in /tmp did not survive reboot. The post-reboot records
+below include the replicated diagnostics and fresh output files.
+
+After reboot
+$ uname -r
+$ lspci -nnk -s 01:00.0
+$ dkms status
+$ mokutil --sb-state
+$ mokutil --test-key /var/lib/shim-signed/mok/MOK.der
+$ nvidia-smi --query-gpu=name,driver_version,compute_cap,memory.total --format=csv
+See device.txt. Both kernels had the DKMS module. Running 7.0.0-56-generic
+with the NVIDIA driver bound, Secure Boot on and the key enrolled. The
+keyring warning from mokutil is retained. The working notebook digest
+remained unchanged. The new evidence was untracked. The pip inventory
+matched environment.txt exactly and pip check passed.
+$ export XLA_PYTHON_CLIENT_PREALLOCATE=false
+$ JAX_PLATFORMS=cuda python -I "$e/controls.py"
+See gpu/probe.txt and gpu/controls.json. A separate probe printed JAX
+devices and default backend, the CUDA driver, runtime and cuDNN versions
+and device count from jax_cuda13_plugin._versions, and the synchronised
+float32 and float64 products. Driver and runtime were both 13050, cuDNN
+92900, one CUDA device. Both products were [[5,11],[11,25]] on device 0.
+Memory grew on demand because reload and recovery start children with
+a live parent. No CUDA constraint checks were disabled.
+
+Run matrix after reboot
+All rows used separate processes, output roots, TMPDIRs and fresh fits.
+Omitted flags were unset. Affinity was unrestricted unless shown.
+The host side retained concrete NumPy arrays and QR. No Dask runtime.
+
+Directory       JAX_PLATFORMS   JAX_DEFAULT_MATMUL_PRECISION   Further control
+cpu-post        cpu             unset                          none
+gpu             cuda            unset                          none
+cpu-highest     cpu             highest                        none
+gpu-highest     cuda            highest                        none
+cpu-single      cpu             highest                        taskset -c 0
+gpu-no-tuning   cuda            highest                        XLA_FLAGS=--xla_gpu_autotune_level=0
+
+For each row, with the listed exports and CPU prefix where applicable,
+$ mkdir -p "$dest/tmp"
+$ export TMPDIR="$dest/tmp"
+$ python -I "$e/controls.py" > "$dest/controls.json"
+$ python -I docs/evidence/2026-12-29-m07/workflow.py "$dest"
+$ for layer in 0 1 2 3 4; do python -m pytest --layer "$layer" -rs; done
+$ python -m pytest -rs
+Each directory includes pytest.txt and controls.json. Successful workflows
+also include prices.csv and workflow.json. See post-comparison.json for
+cpu-post vs historical M06/M07, highest-comparison.json for the two
+highest-only runs, controlled-comparison.json for cpu-single and
+gpu-no-tuning. No final skip, xfail or xpass in any row.
+
+Default CUDA discrepancy
+gpu/workflow.txt retains the first failure in that process. The script
+iterates saved files in filesystem order. It encountered epoch 2 first.
+Validation RMSE 42170.63240861334 vs NumPy 42192.57822079944 CAD.
+Layer 4 and the full run failed the same combined RUN-02 and REG-03 test
+at test_housing_mlp.py:165. The test visits epochs chronologically.
+Its Layer 4 epoch 1 RMSE was 42028.96731385972 vs 42048.736505913665.
+Other layers and the independent Adam replay passed.
+
+$ JAX_PLATFORMS=cuda python -I "$e/precision.py" "$parent" "$out/cpu-post"
+Here $parent is the workflow directory retained by the Layer 4
+test_run_02_validation_and_reg_03_fresh_process_raw_prices test.
+The first diagnostic stopped on nonidentical raw reload. The expanded
+diagnostic captured each outcome before enforcing exactness and exited 1
+at the results assertion. See gpu/precision.json. Of 64 keys, 55
+default CUDA prices exceeded the CPU comparison limit. H0167 differed by
+10.59156145673478 CAD against a limit of 4.799201703410182. Reversed and
+original raw input orders both reproduced 24 prices exactly. Best and
+latest snapshots and fitted parameters matched on continuation, but the
+results did not. Holding those selected weights and the encoded input
+fixed, both default and tensorfloat32 missed 53 NumPy comparisons. Setting
+highest brought the maximum error down from 98.39779 to 0.03772 CAD and
+every keyed value passed. The comparison isolates precision sensitivity.
+It does not identify the particular hardware instruction used.
+
+Higher precision and repeated continuation
+The highest-only GPU workflow and Layer 4 test passed. A fresh full-suite
+run reached the exact fresh-process price assertion at line 192 and failed.
+First reversed key H0115, 500461.2524836984 vs 500461.25954055757 CAD.
+The CPU full suite passed but one run cannot establish repeatability.
+
+$ python -I "$e/replay.py" "$dest/parent"
+$ for i in {1..6}; do python -I "$e/replay.py" "$dest/resume-$i" "$dest/parent"; done
+For each of the four highest-precision configurations, use a new parent
+and six child processes with the same environment and affinity as that
+parent. replay.py reports differences in JSON for each trial. Count a
+pass only when best, latest, results and all observed step 9 arrays agree.
+See replay.json for every child. The two snapshot hashes describe provider
+payloads. Equality of full checkpoint records was tested separately.
+The same six-step float64 Adam check in controls.py passed all six rows.
+
+The CPU with ordinary affinity reproduced the latest state once out of
+six attempts. Selected results remained exact. For the first child,
+layers/1/kernel[126,58] changed from -0.0009743089322000742 to
+-0.0009743089904077351 at step 9. Two entries of that kernel differed,
+as did 17 entries in the first moment and six in the second. GPU with
+live autotuning reproduced everything three times. The second child
+first differed at layers/0/bias[38] and had 47 changed test prices.
+The sixth reproduced both checkpoints but differed at 32 prices. This
+distinguishes a successful restore from repeatable inference.
+
+Isolated CPU control
+$ export JAX_PLATFORMS=cpu JAX_DEFAULT_MATMUL_PRECISION=highest
+$ for i in {1..12}; do python -I "$e/dot.py" "$parent" "$dest/free-$i.npy"; done
+$ for i in {1..12}; do taskset -c 0 python -I "$e/dot.py" "$parent" "$dest/single-$i.npy"; done
+Use the same cpu-highest replay parent for every call. From its input
+matrix X (64 by 6), NumPy computes A = GELU(X W0 + b0) and Z = A W1 + b1.
+Let P = GELU(Z) W2 + b2 be the column of scaled predictions. With the
+64 by 1 target Y, B = (2/64) (P - Y) W2.T times GELU'(Z) elementwise.
+A and B are 64 by 128. Cast each to float32 once. The derivative with
+respect to W1 is A.T @ B. The only JAX computation in this isolation
+check is that product. No fitted artifact, reader or optimiser is loaded.
+All 24 products agreed numerically with a float64 NumPy calculation.
+See dot.json for the identical input hashes and counts by output hash.
+Unrestricted affinity produced two outputs differing in 194 elements
+in rows 126 and 127, at most 4.66e-9. With affinity restricted to CPU 0,
+12 processes produced the same output. This narrows the problem to
+numeric execution without claiming a particular runtime implementation
+is responsible. It does not justify a change to the tolerance.
+
+Controlled reproduction
+$ python -I "$e/compare.py" "$e/cpu-single" "$e/gpu-no-tuning"
+Output matches controlled-comparison.json. The CPU and CUDA fits shared
+the declaration, source, training keys, masks checked by the tests,
+six-column layout and population statistics. They did not share a
+checkpoint. Each selected epoch 1 and completed 16 updates. Both
+recovered all 64 keyed answers exactly in a fresh process. The largest
+difference across devices was at H0388, CPU 389872.7320354576 and
+GPU 389872.6567622936 CAD. For all keys the float32 rule held, both
+between devices and against each fit's NumPy reference. The largest
+float64 gradient difference across devices was 8.88e-16. Across six new
+processes per backend, every step 9 comparison, selected result, best
+and latest checkpoint matched its own parent exactly in this setting.
+
+$ git clone --quiet --no-hardlinks --branch v3-layer0 . "$out/clean"
+Repeated the clean checkout, architecture, Layer 0, full and offline
+wheel checks from the CPU section with JAX_PLATFORMS=cuda,
+XLA_PYTHON_CLIENT_PREALLOCATE=false, JAX_DEFAULT_MATMUL_PRECISION=highest
+and XLA_FLAGS=--xla_gpu_autotune_level=0. See gpu-clean/pytest.txt.
+Layer 0 passed 348, the full suite 565 and the isolated wheel 565.
+All 40 Python files and the schema matched. The checkout remained clean.
+The wheel was built offline in the existing environment.
+
+$ bash docs/evidence/2026-12-29-gpu/verify.sh
+The end-to-end rerun from the working tree exited 0. CPU and CUDA each
+passed 348, 1, 31, 36 and 149 tests in layers 0 through 4 and 565 in
+the full suite. Both workflows completed. The comparison JSON matched
+controlled-comparison.json byte for byte. The script runs one fresh fit
+and recovery per backend. The six-child trials above are separate.
+$ JAX_PLATFORMS=cpu python -m pytest tests/test_documentation.py -rs
+14 passed after updating the handoff and README.
+
+Limitations and references
+All checks are tier 1. The acceptance counts are the existing M07 ledger.
+Default CUDA failed RUN-02. A separate reload check exposed REG-03
+variability. No case was promoted or redefined. SAVE-02 and SAVE-05
+still require their own future workloads. The finite reader and local
+atomic replacement checks do not establish distributed or out-of-core
+behaviour. No performance comparison or cross-backend continuation.
+Using one logical CPU and disabling live GPU autotuning can cost speed.
+Neither is stored in JRT checkpoint identity. These are local controls,
+not persistent changes to project settings or a general replay guarantee.
+A project-wide policy for execution settings and export metadata remains
+an owner decision before relying on exact replay in other environments.
+
+Driver floor and CUDA support
+https://docs.jax.dev/en/latest/installation.html#nvidia-gpu
+https://docs.nvidia.com/deploy/cuda-compatibility/latest/minor-version-compatibility.html
+Secure Boot and signed modules
+https://documentation.ubuntu.com/security/security-features/platform-protections/secure-boot/
+Concurrent parent and child memory use
+https://docs.jax.dev/en/latest/gpu_memory_allocation.html
+Matrix precision and live autotuning
+https://docs.jax.dev/en/latest/_autosummary/jax.default_matmul_precision.html
+https://openxla.org/xla/determinism

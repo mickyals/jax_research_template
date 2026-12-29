@@ -20,7 +20,7 @@ adapter supports [local run records and continuation](guides/experiment.md#recov
 ## What changed since design v2 (2026-12-11)
 
 The original v3 design of 15 December replaced v1 and v2. The table below
-records the decisions of **28 December 2026** and the alternatives they resolve.
+records the decisions of **28 December 2026** and dated additions.
 The [earlier decisions](#earlier-decisions) retain their dates and original terms.
 Where choices changed, use the later decision. An agreed design still needs
 implementation evidence.
@@ -39,6 +39,8 @@ implementation evidence.
 | The original TrainerModule combined numerical updates, orchestration and persistence. | Use [NNX first](#84-models) for iterative models, subject to compatibility checks. Separate a logical transition from the host loop. | STATE-01–02, GAN-01–03, EBM-01–02 |
 | A runner importing ML would couple even a direct solve to training machinery. | Adopt the [Phase 1 boundaries](#3-layers-and-the-tree). A small adapter in `experiment` lets `run` execute ordinary callables. | ARC-01–02 and direct versus iterative jobs |
 | Reloading weights can give a good prediction while losing the next batch. | Distinguish [export, rerun, restart and exact continuation](#11-run-records). Keep selected and latest states independently accessible. | Original M1 rerun, SAVE-01–06 |
+| 29 December 2026 · Identical selected answers can hide a different next update. Requiring the same hardware for every use would also limit prediction portability. | Distinguish [exact and best-effort continuation](#exact-and-best-effort-continuation). Record the settings needed to reproduce a run and enforce the requirements of the requested guarantee. | [Same-device replay and cross-device prediction](evidence/2026-12-29-supplement/replay.txt) |
+| 29 December 2026 · Real files expose source and layout errors, but lack the independent answers of the controlled exercises. | Run [supplementary checks](build-map.md#supplementary-dataset-checks) separately. Preserve the Phase 3 fixtures and leave research choices with the study owner. | [Archive](../tests/real_data/test_mnist.py), [records](../tests/real_data/test_records.py), [binding](../tests/real_data/test_binding.py) and [reader recovery](../tests/real_data/test_recovery.py) |
 | A fitted model can survive cleanup while the inputs needed to recreate its predictions disappear. | The researcher [chooses whether to retain predictions](#prediction-retention-and-recomputation). Show what can be recovered before the choice takes effect. | Keep the selected fit, then withdraw the original inputs or scoring references independently. |
 | The old plan required reproducing a historical cyclone implementation before new research. | Retire that requirement. [Precursors](#87-external-reproduction) is the researcher's first external use, with its own evidence. | The internal suite stands alone. Research results belong in the external study. |
 
@@ -993,14 +995,61 @@ Relaxing the field would require an explicit schema revision.
 
 ## 11. Run records
 
-Distinguish four capabilities when describing a result.
+Distinguish the operation and the guarantee requested when describing a result.
 
 | Capability | What must survive | Verification |
 |---|---|---|
 | Reload fitted inference | Selected parameters and mutable inference statistics, fitted encoders and decoders, vocabulary, units, mappings and any inference sampler. | Reload in a fresh process after reader cleanup. Compare keyed predictions or seeded draws, and report `CAPABILITY` for unsupported calls. |
 | Rerun an experiment | Effective declaration, component code, accessible source, partition, stream derivation and environment. | Start from the original ridge run record and fit again. Compare the design, keys, objective, answers and scores. |
 | Restart from weights | Selected parameters and a reference to their origin. | Record a new run with fresh optimisation state and an explicit parent. |
+| Resume on a best-effort basis (design only) | A compatible complete training checkpoint and a record of the original and current settings. | Verify the restored state and next input. Report environment differences and measure subsequent numerical agreement where a reference exists. |
 | Resume exactly | A complete consistent checkpoint and compatible deterministic environment. | Compare the next unread input and actual transition with uninterrupted execution. |
+
+### Exact and best-effort continuation
+
+**29 December 2026 · Agreed policy.** A researcher may want to reproduce a
+result as closely as the available device permits, or require every training
+transition to agree exactly. State the requested guarantee and the evidence
+for the outcome separately. Recording settings helps reconstruct a run.
+Matching recorded settings alone cannot establish determinism.
+
+- **Exact continuation** requires a verified execution environment. Check
+  its replay requirements before restoring state. If they cannot be met,
+  report the mismatch or unsupported guarantee. Never silently downgrade.
+  Test the next unread occurrence and the actual update, including model
+  state, optimiser buffers, random streams, counters, and independent best
+  and latest references. A matching selected prediction can hide a changed
+  latest checkpoint.
+- **Best-effort continuation** allows the researcher to accept differences
+  in execution settings explicitly. Verify source, partitions, mappings,
+  procedure, compatible state formats and the full checkpoint as usual.
+  Restore all training state, record what changed and preserve the parent.
+  Compare subsequent results against a reference when one exists. Small
+  differences can accumulate or change selection. A successful restore
+  gives no bound on that drift. Missing optimisation state still requires
+  a separately labelled restart.
+- **Fitted prediction** uses the selected state. Record the inference
+  precision and execution requirements with the export. Verify exact
+  reload in a supported deterministic setting. Check numerical portability
+  on another backend with the same export and keyed inputs, using the
+  existing Phase 3 limits and exact keys, validity, layout and units.
+  Passing that check establishes only the tested prediction path.
+
+Keep a small record of requested and effective settings, including the
+backend and device, numerical and matrix precision, JIT, CPU affinity,
+GPU autotuning, driver, CUDA runtime, plugin and library versions where
+applicable. Enforce the subset required for the chosen operation. A
+single logical CPU and disabled GPU autotuning were useful controls on
+[one host](build-map.md#cpu-and-gpu-verification-on-2026-12-29). They
+remain local to that verification. No global threading policy follows.
+
+**Current implementation.** [Execution settings](../src/jrt/ml/training.py)
+and [run identity](../src/jrt/experiment/record.py) cover only part of
+that record. CPU affinity and GPU autotuning are absent. The [fitted MLP](../src/jrt/experiment/fitted.py)
+does not set inference precision. The existing `resume` checks the
+recorded identity and rejects a backend change. There is no best-effort
+switch today. This decision leaves the API, artifact formats and exact
+acceptance requirements unchanged.
 
 ### Prediction retention and recomputation
 

@@ -1,0 +1,74 @@
+M07 follow-up on a5ba5d2, v3-layer0, 29 December 2026
+Question: Can the same selected predictions conceal a different training state?
+
+The inputs were the M07 worked example, separate from data/. The parent
+runs came from the full-suite RUN-02 tests in the controlled GPU rerun.
+See ../2026-12-29-gpu/verify.sh, device.txt and environment.txt. The
+following observations predate the supplementary tests. No API, dependency,
+tolerance, state, parent file or scientific assumption changed.
+
+Procedure
+Use tests/integration/test_housing_mlp.py::workflow and fixture. Fit once
+per backend in fresh directories. Retain the fitted export, manifest and
+checkpoint directory of each parent. Use separate fresh processes for
+each destination. The CPU parent used taskset -c 0 and JAX_PLATFORMS=cpu.
+The GPU parent used JAX_PLATFORMS=cuda and XLA_FLAGS=--xla_gpu_autotune_level=0.
+Both used JAX_DEFAULT_MATMUL_PRECISION=highest and
+XLA_PYTHON_CLIENT_PREALLOCATE=false.
+
+1. Load each unchanged fitted.json on both devices with Fitted.load.
+   Predict on the same ordered test keys with price removed. Compare
+   the export hashes, keys, valid flags, CAD unit and each of the 64
+   prices. Recompute the NumPy reference from the parent's best model
+   with the independent reference function in that test module.
+   Both exports passed on both devices with atol=rtol=1e-5. Maximum
+   absolute errors against the corresponding NumPy reference in CAD:
+
+   Export       CPU inference          CUDA inference
+   CPU          0.05035800504265353    0.04751326562836766
+   CUDA         0.07903648843057454    0.04471643618308008
+
+2. Try study.resume on the other device using the parent's step 8
+   boundary, the original raw rows and a new run directory. Both
+   attempts rejected the device kind, emitted only a failed event and
+   published no latest checkpoint.
+
+3. On the original backend repeat from step 8, changing only CPU affinity
+   or unsetting the GPU autotune flag. Independently compare run identity,
+   results and checkpoint.load for both best and latest. With autotuning
+   at its default the selected step 8 answers were identical while the
+   step 16 model and optimiser changed. The one CPU trial matched. See
+   ../2026-12-29-gpu/replay.json for repeated trials under each setting.
+
+4. On CUDA keep autotuning disabled and remove only the matrix precision
+   setting. The recorded identity differed and resume rejected it.
+
+Observed comparisons
+cpu export ed25a7389068f42ecfd0a1a63f5e43948f1cd642a926b0d8fe3471511c503ee5 64 within the Phase 3 rule, 13 exact. Max absolute difference (CAD) 0.05645487300353125 H0197
+Restoring the other device’s checkpoint on cpu RESUME_MISMATCH /manifest/identity/settings/environment/device/kind
+With CPU affinity unrestricted or CUDA autotuning returned to default, one trial each
+Same recorded identity True same results True
+step 8 best same manifest True state equality {'iterator': True, 'model': True, 'optimiser': True}
+step 16 latest same manifest True state equality {'iterator': True, 'model': True, 'optimiser': True}
+cuda export 82990471151b92412fad20ac8973bc57dd9374554a4773d59d29e342ffe9c146 64 within the Phase 3 rule, 9 exact. Max absolute difference (CAD) 0.06272763677407056 H0617
+Restoring the other device’s checkpoint on cuda RESUME_MISMATCH /manifest/identity/settings/environment/device/kind
+With CPU affinity unrestricted or CUDA autotuning returned to default, one trial each
+Same recorded identity True same results True
+step 8 best same manifest True state equality {'iterator': True, 'model': True, 'optimiser': True}
+step 16 latest same manifest True state equality {'iterator': True, 'model': False, 'optimiser': False}
+layers/0/bias mismatches 7 max 4.656612873077393e-10
+layers/0/kernel mismatches 3 max 9.313225746154785e-10
+layers/1/bias mismatches 33 max 9.313225746154785e-10
+layers/1/kernel mismatches 121 max 1.4901161193847656e-08
+layers/2/kernel mismatches 4 max 3.725290298461914e-09
+Total unequal model values 168
+['cpu', 'unrestricted'] 32 cpus, XLA_FLAGS None same identity True
+resume accepted. outputs identical? True latest exact? True
+['cuda', 'live'] 32 cpus, XLA_FLAGS None same identity True
+resume accepted. outputs identical? True latest exact? False
+['cuda', 'precision'] 32 cpus, XLA_FLAGS --xla_gpu_autotune_level=0 same identity False
+RESUME_MISMATCH /manifest/identity/settings/environment/device/matmul_precision
+
+The counts describe these trials. Small state differences can accumulate.
+The tests do not establish a bound on later training drift, successful
+cross-device continuation or equivalence on other hardware.

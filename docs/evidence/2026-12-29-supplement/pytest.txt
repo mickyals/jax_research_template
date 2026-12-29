@@ -1,0 +1,148 @@
+Supplementary suite from the working tree
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- $CONDA_PREFIX/bin/python
+cachedir: .pytest_cache
+rootdir: $checkout
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collecting ... collected 14 items
+
+tests/real_data/test_binding.py::test_boston_requires_explicit_study_binding[qr] PASSED [  7%]
+tests/real_data/test_binding.py::test_boston_requires_explicit_study_binding[sgd] PASSED [ 14%]
+tests/real_data/test_binding.py::test_boston_requires_explicit_study_binding[mlp] PASSED [ 21%]
+tests/real_data/test_mnist.py::test_archive_matches_every_tutorial_item[train-60000] PASSED [ 28%]
+tests/real_data/test_mnist.py::test_archive_matches_every_tutorial_item[test-10000] PASSED [ 35%]
+tests/real_data/test_mnist.py::test_named_pixels_survive_permutations_but_detect_an_undeclared_transpose PASSED [ 42%]
+tests/real_data/test_records.py::test_csv_keys_and_numeric_column_order[housing] PASSED [ 50%]
+tests/real_data/test_records.py::test_csv_keys_and_numeric_column_order[bankrupt] PASSED [ 57%]
+tests/real_data/test_records.py::test_jpeg_files_by_name_and_content PASSED [ 64%]
+tests/real_data/test_recovery.py::test_fresh_process_resumes_at_first_unread_record[housing-314] PASSED [ 71%]
+tests/real_data/test_recovery.py::test_fresh_process_resumes_at_first_unread_record[bankrupt-6627] PASSED [ 78%]
+tests/real_data/test_recovery.py::test_fresh_process_resumes_at_first_unread_record[train-59808] PASSED [ 85%]
+tests/real_data/test_recovery.py::test_fresh_process_resumes_at_first_unread_record[test-9808] PASSED [ 92%]
+tests/real_data/test_recovery.py::test_fresh_process_resumes_at_first_unread_record[images-1] PASSED [100%]
+
+============================= 14 passed in 59.77s ==============================
+
+Supplementary suite against the offline wheel
+$temporary/wheels/jrt-3.0.0.dev0-py3-none-any.whl/jrt/__init__.py
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0 -- $CONDA_PREFIX/bin/python
+cachedir: .pytest_cache
+rootdir: $temporary/checkout
+configfile: pyproject.toml
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collecting ... collected 14 items
+
+tests/real_data/test_binding.py::test_boston_requires_explicit_study_binding[qr] PASSED [  7%]
+tests/real_data/test_binding.py::test_boston_requires_explicit_study_binding[sgd] PASSED [ 14%]
+tests/real_data/test_binding.py::test_boston_requires_explicit_study_binding[mlp] PASSED [ 21%]
+tests/real_data/test_mnist.py::test_archive_matches_every_tutorial_item[train-60000] PASSED [ 28%]
+tests/real_data/test_mnist.py::test_archive_matches_every_tutorial_item[test-10000] PASSED [ 35%]
+tests/real_data/test_mnist.py::test_named_pixels_survive_permutations_but_detect_an_undeclared_transpose PASSED [ 42%]
+tests/real_data/test_records.py::test_csv_keys_and_numeric_column_order[housing] PASSED [ 50%]
+tests/real_data/test_records.py::test_csv_keys_and_numeric_column_order[bankrupt] PASSED [ 57%]
+tests/real_data/test_records.py::test_jpeg_files_by_name_and_content PASSED [ 64%]
+tests/real_data/test_recovery.py::test_fresh_process_resumes_at_first_unread_record[housing-314] PASSED [ 71%]
+tests/real_data/test_recovery.py::test_fresh_process_resumes_at_first_unread_record[bankrupt-6627] PASSED [ 78%]
+tests/real_data/test_recovery.py::test_fresh_process_resumes_at_first_unread_record[train-59808] PASSED [ 85%]
+tests/real_data/test_recovery.py::test_fresh_process_resumes_at_first_unread_record[test-9808] PASSED [ 92%]
+tests/real_data/test_recovery.py::test_fresh_process_resumes_at_first_unread_record[images-1] PASSED [100%]
+
+======================== 14 passed in 65.80s (0:01:05) =========================
+
+Default suite on CPU under controlled settings
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: $checkout
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collected 565 items
+
+tests/acceptance/test_arc_01.py ..                                       [  0%]
+tests/data/test_housing.py ..........                                    [  2%]
+tests/data/test_transforms.py .                                          [  2%]
+tests/datamodel/test_access.py ....................                      [  5%]
+tests/datamodel/test_attribute.py .........................              [ 10%]
+tests/datamodel/test_dataset.py ......                                   [ 11%]
+tests/datamodel/test_inspection.py ............                          [ 13%]
+tests/datamodel/test_network.py .....................                    [ 17%]
+tests/datamodel/test_spatial.py ..............................           [ 22%]
+tests/datamodel/test_table.py ..........                                 [ 24%]
+tests/evaluation/test_prices.py ...........                              [ 26%]
+tests/experiment/test_source.py ...........                              [ 28%]
+tests/experiment/test_structure.py ..................                    [ 31%]
+tests/experiment/test_validation.py .................................... [ 37%]
+.....                                                                    [ 38%]
+tests/integration/test_housing.py ...................................... [ 45%]
+.......                                                                  [ 46%]
+tests/integration/test_housing_mlp.py .............                      [ 48%]
+tests/maths/test_linalg.py .......                                       [ 50%]
+tests/ml/test_training.py .........                                      [ 51%]
+tests/problem/test_evidence.py .                                         [ 51%]
+tests/recovery/test_continuation.py ...................                  [ 55%]
+tests/recovery/test_ridge.py ..                                          [ 55%]
+tests/recovery/test_state.py ...                                         [ 56%]
+tests/run/test_execution.py ............                                 [ 58%]
+tests/run/test_imports.py ..                                             [ 58%]
+tests/run/test_trainer.py ...................                            [ 61%]
+tests/test_documentation.py ..............                               [ 64%]
+tests/test_layers.py .............................                       [ 69%]
+tests/utils/test_hashing.py ........                                     [ 70%]
+tests/utils/test_registry.py ........................................... [ 78%]
+...........                                                              [ 80%]
+tests/utils/test_registry_build.py ...............................       [ 86%]
+tests/utils/test_registry_discovery.py .............................     [ 91%]
+tests/utils/test_schema.py ............................................. [ 99%]
+.....                                                                    [100%]
+
+============================= 565 passed in 42.51s =============================
+
+Default suite on CUDA under controlled settings
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: $checkout
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collected 565 items
+
+tests/acceptance/test_arc_01.py ..                                       [  0%]
+tests/data/test_housing.py ..........                                    [  2%]
+tests/data/test_transforms.py .                                          [  2%]
+tests/datamodel/test_access.py ....................                      [  5%]
+tests/datamodel/test_attribute.py .........................              [ 10%]
+tests/datamodel/test_dataset.py ......                                   [ 11%]
+tests/datamodel/test_inspection.py ............                          [ 13%]
+tests/datamodel/test_network.py .....................                    [ 17%]
+tests/datamodel/test_spatial.py ..............................           [ 22%]
+tests/datamodel/test_table.py ..........                                 [ 24%]
+tests/evaluation/test_prices.py ...........                              [ 26%]
+tests/experiment/test_source.py ...........                              [ 28%]
+tests/experiment/test_structure.py ..................                    [ 31%]
+tests/experiment/test_validation.py .................................... [ 37%]
+.....                                                                    [ 38%]
+tests/integration/test_housing.py ...................................... [ 45%]
+.......                                                                  [ 46%]
+tests/integration/test_housing_mlp.py .............                      [ 48%]
+tests/maths/test_linalg.py .......                                       [ 50%]
+tests/ml/test_training.py .........                                      [ 51%]
+tests/problem/test_evidence.py .                                         [ 51%]
+tests/recovery/test_continuation.py ...................                  [ 55%]
+tests/recovery/test_ridge.py ..                                          [ 55%]
+tests/recovery/test_state.py ...                                         [ 56%]
+tests/run/test_execution.py ............                                 [ 58%]
+tests/run/test_imports.py ..                                             [ 58%]
+tests/run/test_trainer.py ...................                            [ 61%]
+tests/test_documentation.py ..............                               [ 64%]
+tests/test_layers.py .............................                       [ 69%]
+tests/utils/test_hashing.py ........                                     [ 70%]
+tests/utils/test_registry.py ........................................... [ 78%]
+...........                                                              [ 80%]
+tests/utils/test_registry_build.py ...............................       [ 86%]
+tests/utils/test_registry_discovery.py .............................     [ 91%]
+tests/utils/test_schema.py ............................................. [ 99%]
+.....                                                                    [100%]
+
+============================= 565 passed in 49.89s =============================

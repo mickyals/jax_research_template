@@ -1,0 +1,143 @@
+=== layer-0 ===
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: $checkout
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collected 348 items
+
+tests/acceptance/test_arc_01.py ..                                       [  0%]
+tests/datamodel/test_access.py ....................                      [  6%]
+tests/datamodel/test_attribute.py .........................              [ 13%]
+tests/datamodel/test_dataset.py ......                                   [ 15%]
+tests/datamodel/test_inspection.py ............                          [ 18%]
+tests/datamodel/test_network.py .....................                    [ 24%]
+tests/datamodel/test_spatial.py ..............................           [ 33%]
+tests/datamodel/test_table.py ..........                                 [ 36%]
+tests/maths/test_linalg.py .......                                       [ 38%]
+tests/test_documentation.py ..............                               [ 42%]
+tests/test_layers.py .............................                       [ 50%]
+tests/utils/test_hashing.py ........                                     [ 52%]
+tests/utils/test_registry.py ........................................... [ 65%]
+...........                                                              [ 68%]
+tests/utils/test_registry_build.py ...............................       [ 77%]
+tests/utils/test_registry_discovery.py .............................     [ 85%]
+tests/utils/test_schema.py ............................................. [ 98%]
+.....                                                                    [100%]
+
+============================= 348 passed in 0.69s ==============================
+
+=== layer-1 ===
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: $checkout
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collected 1 item
+
+tests/problem/test_evidence.py .                                         [100%]
+
+============================== 1 passed in 0.01s ===============================
+
+=== layer-2 ===
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: $checkout
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collected 31 items
+
+tests/data/test_housing.py ..........                                    [ 32%]
+tests/data/test_transforms.py .                                          [ 35%]
+tests/evaluation/test_prices.py ...........                              [ 70%]
+tests/ml/test_training.py .........                                      [100%]
+
+============================== 31 passed in 2.58s ==============================
+
+=== layer-3 ===
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: $checkout
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collected 36 items
+
+tests/recovery/test_state.py ...                                         [  8%]
+tests/run/test_execution.py ............                                 [ 41%]
+tests/run/test_imports.py ..                                             [ 47%]
+tests/run/test_trainer.py ...................                            [100%]
+
+============================== 36 passed in 1.76s ==============================
+
+=== layer-4 ===
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: $checkout
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collected 149 items
+
+tests/experiment/test_source.py ...........                              [  7%]
+tests/experiment/test_structure.py ..................                    [ 19%]
+tests/experiment/test_validation.py .................................... [ 43%]
+.....                                                                    [ 46%]
+tests/integration/test_housing.py ...................................... [ 72%]
+.......                                                                  [ 77%]
+tests/integration/test_housing_mlp.py .............                      [ 85%]
+tests/recovery/test_continuation.py ...................                  [ 98%]
+tests/recovery/test_ridge.py ..                                          [100%]
+
+============================= 149 passed in 35.04s =============================
+
+=== full ===
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: $checkout
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collected 565 items
+
+tests/acceptance/test_arc_01.py ..                                       [  0%]
+tests/data/test_housing.py ..........                                    [  2%]
+tests/data/test_transforms.py .                                          [  2%]
+tests/datamodel/test_access.py ....................                      [  5%]
+tests/datamodel/test_attribute.py .........................              [ 10%]
+tests/datamodel/test_dataset.py ......                                   [ 11%]
+tests/datamodel/test_inspection.py ............                          [ 13%]
+tests/datamodel/test_network.py .....................                    [ 17%]
+tests/datamodel/test_spatial.py ..............................           [ 22%]
+tests/datamodel/test_table.py ..........                                 [ 24%]
+tests/evaluation/test_prices.py ...........                              [ 26%]
+tests/experiment/test_source.py ...........                              [ 28%]
+tests/experiment/test_structure.py ..................                    [ 31%]
+tests/experiment/test_validation.py .................................... [ 37%]
+.....                                                                    [ 38%]
+tests/integration/test_housing.py ...................................... [ 45%]
+.......                                                                  [ 46%]
+tests/integration/test_housing_mlp.py .............                      [ 48%]
+tests/maths/test_linalg.py .......                                       [ 50%]
+tests/ml/test_training.py .........                                      [ 51%]
+tests/problem/test_evidence.py .                                         [ 51%]
+tests/recovery/test_continuation.py ...................                  [ 55%]
+tests/recovery/test_ridge.py ..                                          [ 55%]
+tests/recovery/test_state.py ...                                         [ 56%]
+tests/run/test_execution.py ............                                 [ 58%]
+tests/run/test_imports.py ..                                             [ 58%]
+tests/run/test_trainer.py ...................                            [ 61%]
+tests/test_documentation.py ..............                               [ 64%]
+tests/test_layers.py .............................                       [ 69%]
+tests/utils/test_hashing.py ........                                     [ 70%]
+tests/utils/test_registry.py ........................................... [ 78%]
+...........                                                              [ 80%]
+tests/utils/test_registry_build.py ...............................       [ 86%]
+tests/utils/test_registry_discovery.py .............................     [ 91%]
+tests/utils/test_schema.py ............................................. [ 99%]
+.....                                                                    [100%]
+
+============================= 565 passed in 39.17s =============================

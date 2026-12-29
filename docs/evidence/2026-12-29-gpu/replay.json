@@ -1,0 +1,338 @@
+{
+  "cpu-highest": {
+    "parent": "ea9562d7bbc2409cb8d5a76b111cf231",
+    "device": {
+      "disable_jit": false,
+      "kind": "cpu",
+      "matmul_precision": "highest",
+      "platform": "cpu",
+      "x64_during_update": false
+    },
+    "snapshots": {
+      "best": "05fc8cb87d87d5941deb9767cbca842be0a0c7a0f88b3acf2d9068ecccd0015e",
+      "latest": "9b5060cc7f68305570907ef3ee1a2c172a111341c6ecf349e081c78c93ca4fcd"
+    },
+    "exact": 1,
+    "trials": [
+      {
+        "best": "05fc8cb87d87d5941deb9767cbca842be0a0c7a0f88b3acf2d9068ecccd0015e",
+        "latest": "36bcae772e648724c33c138fe0a51af8290fb275c032be87889f1b2b40366bc0",
+        "same_results": true,
+        "same_latest": false,
+        "first_difference": [
+          "after/layers/1/kernel",
+          [
+            126,
+            58
+          ],
+          -0.0009743089322000742,
+          -0.0009743089904077351
+        ],
+        "child": "4565179ca9b14f55a3b14cb51dcb1ead",
+        "exact_prices": 64
+      },
+      {
+        "best": "05fc8cb87d87d5941deb9767cbca842be0a0c7a0f88b3acf2d9068ecccd0015e",
+        "latest": "9b5060cc7f68305570907ef3ee1a2c172a111341c6ecf349e081c78c93ca4fcd",
+        "same_results": true,
+        "same_latest": true,
+        "child": "48b78560c8b8464dbf2a912f0e8e2ccf",
+        "exact_prices": 64
+      },
+      {
+        "best": "05fc8cb87d87d5941deb9767cbca842be0a0c7a0f88b3acf2d9068ecccd0015e",
+        "latest": "36bcae772e648724c33c138fe0a51af8290fb275c032be87889f1b2b40366bc0",
+        "same_results": true,
+        "same_latest": false,
+        "first_difference": [
+          "after/layers/1/kernel",
+          [
+            126,
+            58
+          ],
+          -0.0009743089322000742,
+          -0.0009743089904077351
+        ],
+        "child": "e60b019845894203b125c9a662a3330f",
+        "exact_prices": 64
+      },
+      {
+        "best": "05fc8cb87d87d5941deb9767cbca842be0a0c7a0f88b3acf2d9068ecccd0015e",
+        "latest": "36bcae772e648724c33c138fe0a51af8290fb275c032be87889f1b2b40366bc0",
+        "same_results": true,
+        "same_latest": false,
+        "first_difference": [
+          "after/layers/1/kernel",
+          [
+            126,
+            58
+          ],
+          -0.0009743089322000742,
+          -0.0009743089904077351
+        ],
+        "child": "487dce64d4f84e5593c4d7d1f03c9a08",
+        "exact_prices": 64
+      },
+      {
+        "best": "05fc8cb87d87d5941deb9767cbca842be0a0c7a0f88b3acf2d9068ecccd0015e",
+        "latest": "36bcae772e648724c33c138fe0a51af8290fb275c032be87889f1b2b40366bc0",
+        "same_results": true,
+        "same_latest": false,
+        "first_difference": [
+          "after/layers/1/kernel",
+          [
+            126,
+            58
+          ],
+          -0.0009743089322000742,
+          -0.0009743089904077351
+        ],
+        "child": "dbd9af483f914fe7b9251c70cf5fe5e8",
+        "exact_prices": 64
+      },
+      {
+        "best": "05fc8cb87d87d5941deb9767cbca842be0a0c7a0f88b3acf2d9068ecccd0015e",
+        "latest": "36bcae772e648724c33c138fe0a51af8290fb275c032be87889f1b2b40366bc0",
+        "same_results": true,
+        "same_latest": false,
+        "first_difference": [
+          "after/layers/1/kernel",
+          [
+            126,
+            58
+          ],
+          -0.0009743089322000742,
+          -0.0009743089904077351
+        ],
+        "child": "6d96ee76069f450c832c012c45936fe2",
+        "exact_prices": 64
+      }
+    ]
+  },
+  "cpu-single": {
+    "parent": "ec61a52fc5784d93899f0c79e54ceb6c",
+    "device": {
+      "disable_jit": false,
+      "kind": "cpu",
+      "matmul_precision": "highest",
+      "platform": "cpu",
+      "x64_during_update": false
+    },
+    "snapshots": {
+      "best": "8d8d8767dc6e7a5f9f7000e089d9743f43c23dff1914afb904b8ecd7c03f9ce8",
+      "latest": "8e54bcf9373b069650d7328960a399da1d496a0324ee0e53e6325b3dfbf8b045"
+    },
+    "exact": 6,
+    "trials": [
+      {
+        "best": "8d8d8767dc6e7a5f9f7000e089d9743f43c23dff1914afb904b8ecd7c03f9ce8",
+        "latest": "8e54bcf9373b069650d7328960a399da1d496a0324ee0e53e6325b3dfbf8b045",
+        "same_results": true,
+        "same_latest": true,
+        "child": "9fa0f75b93384812bbc5ee6134a0e20d",
+        "exact_prices": 64
+      },
+      {
+        "best": "8d8d8767dc6e7a5f9f7000e089d9743f43c23dff1914afb904b8ecd7c03f9ce8",
+        "latest": "8e54bcf9373b069650d7328960a399da1d496a0324ee0e53e6325b3dfbf8b045",
+        "same_results": true,
+        "same_latest": true,
+        "child": "d89946907c6f486da381bab0c293f577",
+        "exact_prices": 64
+      },
+      {
+        "best": "8d8d8767dc6e7a5f9f7000e089d9743f43c23dff1914afb904b8ecd7c03f9ce8",
+        "latest": "8e54bcf9373b069650d7328960a399da1d496a0324ee0e53e6325b3dfbf8b045",
+        "same_results": true,
+        "same_latest": true,
+        "child": "b6e933aa48334819bdeec8ae1d776e5f",
+        "exact_prices": 64
+      },
+      {
+        "best": "8d8d8767dc6e7a5f9f7000e089d9743f43c23dff1914afb904b8ecd7c03f9ce8",
+        "latest": "8e54bcf9373b069650d7328960a399da1d496a0324ee0e53e6325b3dfbf8b045",
+        "same_results": true,
+        "same_latest": true,
+        "child": "3fd93aa5b1da4cb1853d59149f1c025e",
+        "exact_prices": 64
+      },
+      {
+        "best": "8d8d8767dc6e7a5f9f7000e089d9743f43c23dff1914afb904b8ecd7c03f9ce8",
+        "latest": "8e54bcf9373b069650d7328960a399da1d496a0324ee0e53e6325b3dfbf8b045",
+        "same_results": true,
+        "same_latest": true,
+        "child": "a038a5b007dc4520b2efe76e10b16217",
+        "exact_prices": 64
+      },
+      {
+        "best": "8d8d8767dc6e7a5f9f7000e089d9743f43c23dff1914afb904b8ecd7c03f9ce8",
+        "latest": "8e54bcf9373b069650d7328960a399da1d496a0324ee0e53e6325b3dfbf8b045",
+        "same_results": true,
+        "same_latest": true,
+        "child": "4101d3e8ce3e42bdb4ac379184f3993d",
+        "exact_prices": 64
+      }
+    ]
+  },
+  "gpu-highest": {
+    "parent": "686123ef32d14d1aaee4ba142c84f1e0",
+    "device": {
+      "disable_jit": false,
+      "kind": "NVIDIA GeForce RTX 4080 Laptop GPU",
+      "matmul_precision": "highest",
+      "platform": "gpu",
+      "x64_during_update": false
+    },
+    "snapshots": {
+      "best": "d1fe44f11e0845482edc538ceea38443446f7ae7efa3f1021a0de5b3d88a3b9c",
+      "latest": "17980dfd76cad3921449921aaa3f5689f9df15bea6ca28299c52e85df0524f3d"
+    },
+    "exact": 3,
+    "trials": [
+      {
+        "best": "d1fe44f11e0845482edc538ceea38443446f7ae7efa3f1021a0de5b3d88a3b9c",
+        "latest": "17980dfd76cad3921449921aaa3f5689f9df15bea6ca28299c52e85df0524f3d",
+        "same_results": true,
+        "same_latest": true,
+        "child": "f99c9e8b87e04dd1a48e0f61eb503ce9",
+        "exact_prices": 64
+      },
+      {
+        "best": "d1fe44f11e0845482edc538ceea38443446f7ae7efa3f1021a0de5b3d88a3b9c",
+        "latest": "6d8a4149ca4a8788de945f878cea166544f58b98c3f878e2f613002ec95e3a47",
+        "same_results": false,
+        "same_latest": false,
+        "first_difference": [
+          "after/layers/0/bias",
+          [
+            38
+          ],
+          0.003529543988406658,
+          0.003529544221237302
+        ],
+        "child": "951be6cac9a041d3b18f72faa5eb3ea5",
+        "exact_prices": 17,
+        "first_price_difference": [
+          "H0167",
+          479919.19543207285,
+          479919.1891593092
+        ]
+      },
+      {
+        "best": "d1fe44f11e0845482edc538ceea38443446f7ae7efa3f1021a0de5b3d88a3b9c",
+        "latest": "17980dfd76cad3921449921aaa3f5689f9df15bea6ca28299c52e85df0524f3d",
+        "same_results": true,
+        "same_latest": true,
+        "child": "83a3f49a90244774be446a6806545357",
+        "exact_prices": 64
+      },
+      {
+        "best": "d1fe44f11e0845482edc538ceea38443446f7ae7efa3f1021a0de5b3d88a3b9c",
+        "latest": "40572422dfe7e8a32cb8e950296cae10ba8186e4539d785778cc500072503c6e",
+        "same_results": false,
+        "same_latest": false,
+        "first_difference": [
+          "after/layers/0/bias",
+          [
+            39
+          ],
+          0.001524261198937893,
+          0.0015242613153532147
+        ],
+        "child": "31fe8316e6494884bb1ce2f4374cfdce",
+        "exact_prices": 32,
+        "first_price_difference": [
+          "H0465",
+          460553.94452127244,
+          460553.9476576543
+        ]
+      },
+      {
+        "best": "d1fe44f11e0845482edc538ceea38443446f7ae7efa3f1021a0de5b3d88a3b9c",
+        "latest": "17980dfd76cad3921449921aaa3f5689f9df15bea6ca28299c52e85df0524f3d",
+        "same_results": true,
+        "same_latest": true,
+        "child": "7cb3420cb96340f99b098b731fc7f9fc",
+        "exact_prices": 64
+      },
+      {
+        "best": "d1fe44f11e0845482edc538ceea38443446f7ae7efa3f1021a0de5b3d88a3b9c",
+        "latest": "17980dfd76cad3921449921aaa3f5689f9df15bea6ca28299c52e85df0524f3d",
+        "same_results": false,
+        "same_latest": true,
+        "child": "88d439fdf5724f03aa1d6fe838db0f73",
+        "exact_prices": 32,
+        "first_price_difference": [
+          "H0465",
+          460553.94452127244,
+          460553.9476576543
+        ]
+      }
+    ]
+  },
+  "gpu-no-tuning": {
+    "parent": "11cb76353050446d96570d1858001dc8",
+    "device": {
+      "disable_jit": false,
+      "kind": "NVIDIA GeForce RTX 4080 Laptop GPU",
+      "matmul_precision": "highest",
+      "platform": "gpu",
+      "x64_during_update": false
+    },
+    "snapshots": {
+      "best": "6685541110b27ff5ef3fe9bed0d1d1094a819c343e2dc48c2cb64b5d0f675d6c",
+      "latest": "d1382251409815464d5afc47510e3039a9e6ae49d0fef02d1c0e68d11ea26a96"
+    },
+    "exact": 6,
+    "trials": [
+      {
+        "best": "6685541110b27ff5ef3fe9bed0d1d1094a819c343e2dc48c2cb64b5d0f675d6c",
+        "latest": "d1382251409815464d5afc47510e3039a9e6ae49d0fef02d1c0e68d11ea26a96",
+        "same_results": true,
+        "same_latest": true,
+        "child": "42c3544e0dd54e1bb7c97b076fb241d3",
+        "exact_prices": 64
+      },
+      {
+        "best": "6685541110b27ff5ef3fe9bed0d1d1094a819c343e2dc48c2cb64b5d0f675d6c",
+        "latest": "d1382251409815464d5afc47510e3039a9e6ae49d0fef02d1c0e68d11ea26a96",
+        "same_results": true,
+        "same_latest": true,
+        "child": "aedebafcc37242d68bc07a6a589280bd",
+        "exact_prices": 64
+      },
+      {
+        "best": "6685541110b27ff5ef3fe9bed0d1d1094a819c343e2dc48c2cb64b5d0f675d6c",
+        "latest": "d1382251409815464d5afc47510e3039a9e6ae49d0fef02d1c0e68d11ea26a96",
+        "same_results": true,
+        "same_latest": true,
+        "child": "9411540b0a104158be994a92768fb2c6",
+        "exact_prices": 64
+      },
+      {
+        "best": "6685541110b27ff5ef3fe9bed0d1d1094a819c343e2dc48c2cb64b5d0f675d6c",
+        "latest": "d1382251409815464d5afc47510e3039a9e6ae49d0fef02d1c0e68d11ea26a96",
+        "same_results": true,
+        "same_latest": true,
+        "child": "d6ecfdaaebc043ce9329707348efd0e5",
+        "exact_prices": 64
+      },
+      {
+        "best": "6685541110b27ff5ef3fe9bed0d1d1094a819c343e2dc48c2cb64b5d0f675d6c",
+        "latest": "d1382251409815464d5afc47510e3039a9e6ae49d0fef02d1c0e68d11ea26a96",
+        "same_results": true,
+        "same_latest": true,
+        "child": "6bb0b45ad033434da0c9bac0135231b9",
+        "exact_prices": 64
+      },
+      {
+        "best": "6685541110b27ff5ef3fe9bed0d1d1094a819c343e2dc48c2cb64b5d0f675d6c",
+        "latest": "d1382251409815464d5afc47510e3039a9e6ae49d0fef02d1c0e68d11ea26a96",
+        "same_results": true,
+        "same_latest": true,
+        "child": "d970772dae0f405a86a49f2ef62f5d45",
+        "exact_prices": 64
+      }
+    ]
+  }
+}

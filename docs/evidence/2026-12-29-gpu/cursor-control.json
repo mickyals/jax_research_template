@@ -1,0 +1,34 @@
+[
+  {
+    "path": "data/housing/boston.csv",
+    "sha256": "ebf8b4a9ceaf375f9591be7b862b3eafc6efc952251e77f09dd6c2df9e216ba0",
+    "rows": 506,
+    "columns": 14,
+    "cursor": {
+      "epoch": 0,
+      "offset": 192
+    },
+    "unread": 314,
+    "first": "192",
+    "last": "505",
+    "batches": 5,
+    "valid_tail": 58,
+    "first_difference": null
+  },
+  {
+    "path": "data/bankrupt/data.csv",
+    "sha256": "67bf2e7c75490f7ad3f76bbce57d49cdc25967cdab607527b94f944863fa14d8",
+    "rows": 6819,
+    "columns": 96,
+    "cursor": {
+      "epoch": 0,
+      "offset": 192
+    },
+    "unread": 6627,
+    "first": "192",
+    "last": "6818",
+    "batches": 104,
+    "valid_tail": 35,
+    "first_difference": null
+  }
+]

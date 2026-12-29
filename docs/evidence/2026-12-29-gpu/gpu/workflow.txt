@@ -1,0 +1,20 @@
+Traceback (most recent call last):
+  File "/home/mickell/Documents/jax_research_template/docs/evidence/2026-12-29-m07/workflow.py", line 95, in <module>
+    verify(Path(sys.argv[1]), Path(directory))
+  File "/home/mickell/Documents/jax_research_template/docs/evidence/2026-12-29-m07/workflow.py", line 39, in verify
+    np.testing.assert_allclose([metrics["val/rmse"], metrics["val/mae"]],
+  File "/home/mickell/miniconda3/envs/jrt/lib/python3.12/site-packages/numpy/testing/_private/utils.py", line 1793, in assert_allclose
+    assert_array_compare(compare, actual, desired, err_msg=str(err_msg),
+  File "/home/mickell/miniconda3/envs/jrt/lib/python3.12/site-packages/numpy/testing/_private/utils.py", line 1001, in assert_array_compare
+    raise AssertionError(msg)
+AssertionError:
+Not equal to tolerance rtol=1e-05, atol=1e-05
+
+Mismatched elements: 2 / 2 (100%)
+Mismatch at indices:
+ [0]: 42170.63240861334 (ACTUAL), 42192.57822079944 (DESIRED)
+ [1]: 33944.650204952115 (ACTUAL), 33959.74590044063 (DESIRED)
+Max absolute difference among violations: 21.94581219
+Max relative difference among violations: 0.00052013
+ ACTUAL: array([42170.632409, 33944.650205])
+ DESIRED: array([42192.578221, 33959.7459  ])

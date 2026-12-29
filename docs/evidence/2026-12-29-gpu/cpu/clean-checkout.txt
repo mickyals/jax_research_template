@@ -1,0 +1,183 @@
+=== architecture ===
+Layer  Depth  Module
+    -      0  jrt
+    0      0  jrt.utils.hashing
+    1      0  jrt.representation
+    0      0  jrt.datamodel.attribute
+    0      0  jrt.datamodel._display
+    2      0  jrt.evaluation
+    0      0  jrt.utils.registry
+    0      0  jrt.utils.schema
+    0      0  jrt.utils.issues
+    0      0  jrt.maths
+    0      0  jrt.maths.linalg
+    0      0  jrt.utils
+    0      1  jrt.datamodel.spatial
+    0      1  jrt.datamodel.table
+    1      1  jrt.problem
+    4      1  jrt.experiment.config
+    2      1  jrt.ml.state
+    3      1  jrt.run.records
+    0      2  jrt.datamodel.network
+    4      2  jrt.experiment.compatibility
+    4      2  jrt.experiment.resolution
+    2      2  jrt.ml._nnx
+    3      2  jrt.run.checkpoint
+    3      2  jrt.run.trainer
+    0      3  jrt.datamodel.access
+    4      3  jrt.experiment.validation
+    2      3  jrt.ml.network
+    2      3  jrt.ml.training
+    3      3  jrt.run.execution
+    0      4  jrt.datamodel.dataset
+    2      4  jrt.ml
+    3      4  jrt.run
+    0      5  jrt.datamodel
+    2      6  jrt.data
+    2      7  jrt.data.stream
+    4      7  jrt.experiment.components
+    4      7  jrt.experiment.fitted
+    4      8  jrt.experiment.record
+    4      9  jrt.experiment.preparation
+    4     10  jrt.experiment
+Direct package imports within JRT: 14 used, 41 permitted
+External projects may import all 12 library packages
+
+=== layer-0 ===
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: $out/clean
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collected 348 items
+
+tests/acceptance/test_arc_01.py ..                                       [  0%]
+tests/datamodel/test_access.py ....................                      [  6%]
+tests/datamodel/test_attribute.py .........................              [ 13%]
+tests/datamodel/test_dataset.py ......                                   [ 15%]
+tests/datamodel/test_inspection.py ............                          [ 18%]
+tests/datamodel/test_network.py .....................                    [ 24%]
+tests/datamodel/test_spatial.py ..............................           [ 33%]
+tests/datamodel/test_table.py ..........                                 [ 36%]
+tests/maths/test_linalg.py .......                                       [ 38%]
+tests/test_documentation.py ..............                               [ 42%]
+tests/test_layers.py .............................                       [ 50%]
+tests/utils/test_hashing.py ........                                     [ 52%]
+tests/utils/test_registry.py ........................................... [ 65%]
+...........                                                              [ 68%]
+tests/utils/test_registry_build.py ...............................       [ 77%]
+tests/utils/test_registry_discovery.py .............................     [ 85%]
+tests/utils/test_schema.py ............................................. [ 98%]
+.....                                                                    [100%]
+
+============================= 348 passed in 0.80s ==============================
+
+=== full ===
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: $out/clean
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collected 565 items
+
+tests/acceptance/test_arc_01.py ..                                       [  0%]
+tests/data/test_housing.py ..........                                    [  2%]
+tests/data/test_transforms.py .                                          [  2%]
+tests/datamodel/test_access.py ....................                      [  5%]
+tests/datamodel/test_attribute.py .........................              [ 10%]
+tests/datamodel/test_dataset.py ......                                   [ 11%]
+tests/datamodel/test_inspection.py ............                          [ 13%]
+tests/datamodel/test_network.py .....................                    [ 17%]
+tests/datamodel/test_spatial.py ..............................           [ 22%]
+tests/datamodel/test_table.py ..........                                 [ 24%]
+tests/evaluation/test_prices.py ...........                              [ 26%]
+tests/experiment/test_source.py ...........                              [ 28%]
+tests/experiment/test_structure.py ..................                    [ 31%]
+tests/experiment/test_validation.py .................................... [ 37%]
+.....                                                                    [ 38%]
+tests/integration/test_housing.py ...................................... [ 45%]
+.......                                                                  [ 46%]
+tests/integration/test_housing_mlp.py .............                      [ 48%]
+tests/maths/test_linalg.py .......                                       [ 50%]
+tests/ml/test_training.py .........                                      [ 51%]
+tests/problem/test_evidence.py .                                         [ 51%]
+tests/recovery/test_continuation.py ...................                  [ 55%]
+tests/recovery/test_ridge.py ..                                          [ 55%]
+tests/recovery/test_state.py ...                                         [ 56%]
+tests/run/test_execution.py ............                                 [ 58%]
+tests/run/test_imports.py ..                                             [ 58%]
+tests/run/test_trainer.py ...................                            [ 61%]
+tests/test_documentation.py ..............                               [ 64%]
+tests/test_layers.py .............................                       [ 69%]
+tests/utils/test_hashing.py ........                                     [ 70%]
+tests/utils/test_registry.py ........................................... [ 78%]
+...........                                                              [ 80%]
+tests/utils/test_registry_build.py ...............................       [ 86%]
+tests/utils/test_registry_discovery.py .............................     [ 91%]
+tests/utils/test_schema.py ............................................. [ 99%]
+.....                                                                    [100%]
+
+============================= 565 passed in 35.85s =============================
+
+=== build ===
+Processing ./.
+  Preparing metadata (pyproject.toml): started
+  Preparing metadata (pyproject.toml): finished with status 'done'
+Building wheels for collected packages: jrt
+  Building wheel for jrt (pyproject.toml): started
+  Building wheel for jrt (pyproject.toml): finished with status 'done'
+  Created wheel for jrt: filename=jrt-3.0.0.dev0-py3-none-any.whl size=101051 sha256=c7b2e38bb83c521b5cb92db7fe08b113ee3d06401093224fa7d11b236cdc36e6
+  Stored in directory: $out/clean-cpu/tmp/pip-ephem-wheel-cache-38__hr1x/wheels/7d/8b/75/5aa749b5ee0b0d61b1264a71c1a16431730f9b1a7e0d88f61c
+Successfully built jrt
+
+=== wheel ===
+Source + schema files identical: 41
+$out/clean-cpu/wheels/jrt-3.0.0.dev0-py3-none-any.whl/jrt/__init__.py
+============================= test session starts ==============================
+platform linux -- Python 3.12.16, pytest-9.2.0, pluggy-1.7.0
+rootdir: $out/clean
+configfile: pyproject.toml
+testpaths: tests
+plugins: anyio-4.16.0, platformdirs-4.16.0
+collected 565 items
+
+tests/acceptance/test_arc_01.py ..                                       [  0%]
+tests/data/test_housing.py ..........                                    [  2%]
+tests/data/test_transforms.py .                                          [  2%]
+tests/datamodel/test_access.py ....................                      [  5%]
+tests/datamodel/test_attribute.py .........................              [ 10%]
+tests/datamodel/test_dataset.py ......                                   [ 11%]
+tests/datamodel/test_inspection.py ............                          [ 13%]
+tests/datamodel/test_network.py .....................                    [ 17%]
+tests/datamodel/test_spatial.py ..............................           [ 22%]
+tests/datamodel/test_table.py ..........                                 [ 24%]
+tests/evaluation/test_prices.py ...........                              [ 26%]
+tests/experiment/test_source.py ...........                              [ 28%]
+tests/experiment/test_structure.py ..................                    [ 31%]
+tests/experiment/test_validation.py .................................... [ 37%]
+.....                                                                    [ 38%]
+tests/integration/test_housing.py ...................................... [ 45%]
+.......                                                                  [ 46%]
+tests/integration/test_housing_mlp.py .............                      [ 48%]
+tests/maths/test_linalg.py .......                                       [ 50%]
+tests/ml/test_training.py .........                                      [ 51%]
+tests/problem/test_evidence.py .                                         [ 51%]
+tests/recovery/test_continuation.py ...................                  [ 55%]
+tests/recovery/test_ridge.py ..                                          [ 55%]
+tests/recovery/test_state.py ...                                         [ 56%]
+tests/run/test_execution.py ............                                 [ 58%]
+tests/run/test_imports.py ..                                             [ 58%]
+tests/run/test_trainer.py ...................                            [ 61%]
+tests/test_documentation.py ..............                               [ 64%]
+tests/test_layers.py .............................                       [ 69%]
+tests/utils/test_hashing.py ........                                     [ 70%]
+tests/utils/test_registry.py ........................................... [ 78%]
+...........                                                              [ 80%]
+tests/utils/test_registry_build.py ...............................       [ 86%]
+tests/utils/test_registry_discovery.py .............................     [ 91%]
+tests/utils/test_schema.py ............................................. [ 99%]
+.....                                                                    [100%]
+
+============================= 565 passed in 36.85s =============================
