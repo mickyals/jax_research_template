@@ -1,0 +1,211 @@
+JRT M03 independent host · 2026-12-29-m03 · Tier 1
+Linux x86-64, existing Conda jrt, Python 3.12.16, pytest 9.2.0,
+PyYAML 6.0.5, jsonschema 4.26.0, setuptools 84.2.1.
+No new dependencies, numerical backend, observations or fitting procedure.
+Commands and output excerpts from the repository root with jrt activated.
+
+Baseline
+$ export PYTHONPATH="$PWD/src" PYTHONDONTWRITEBYTECODE=1 PYTEST_ADDOPTS="-p no:cacheprovider"
+Started on v3-layer0 at 3cf43377fe4629d3eae6e67cec132fc86dc6862b with
+the M02 review and coverage work pending. All ten digests in the coverage
+transcript matched. pip check reported no broken requirements. The guard
+found 20 modules and 3 of 41 permitted package edges in use.
+$ python -m pytest -q -rs
+412 passed in 9.49s
+Committed only M02, including both evidence directories, before M03.
+$ git rev-parse HEAD
+2ffed1de586cb88f5245623bea1a28bf400b07ca
+$ git status --short --branch
+## v3-layer0...origin/v3-layer0 [ahead 1]
+$ python -m pytest -q -rs
+412 passed in 13.17s
+
+ARC-02 · First failure and development checks
+$ python -m pytest tests/run/test_execution.py -q --tb=short -rs
+First collection stopped with ModuleNotFoundError: No module named 'jrt.run'.
+After adding the host, the direct test passed. Both isolated imports
+passed. The first 20 Layer 3 checks passed.
+
+$ python -m pytest --layer 3 -q --tb=short -rs
+2 failed, 28 passed. A callback error on completed changed the recorded
+outcome. Malformed artifact references reported /close instead of /export.
+After checking references before close and recording terminal observer
+failures as warnings, all 30 passed.
+
+Two more controls failed. A plain adapter that omitted max_steps on an
+epoch budget raised AttributeError. finite="false" reached /batches.
+Optional defaults and Boolean checking at /budget restored all 32 passes.
+The executable host guide brings Layer 3 to 33.
+
+ARC-02 · Isolated import trace
+$ python -m pytest -q -s -rs tests/run/test_imports.py
+host {'jrt': ['jrt', 'jrt.run', 'jrt.run.execution', 'jrt.run.records', 'jrt.run.trainer', 'jrt.utils', 'jrt.utils.issues'], 'device': []}
+.declarations {'jrt': ['jrt', 'jrt.datamodel', 'jrt.datamodel._display', 'jrt.datamodel.access', 'jrt.datamodel.attribute', 'jrt.datamodel.dataset', 'jrt.datamodel.network', 'jrt.datamodel.spatial', 'jrt.datamodel.table', 'jrt.problem', 'jrt.representation', 'jrt.utils', 'jrt.utils.registry', 'jrt.utils.schema'], 'device': []}
+.
+2 passed in 0.38s
+Each child ran with -I -S -B and only the tested source or wheel added.
+Recorded module lookups and final sys.modules entries. The host child
+executed both jobs. The declaration child instantiated Dataset, Request
+and Representation. No attempted import of jax, jaxlib, flax or nnx.
+This checks Python imports in the tested processes. It uses no GPU probe.
+
+ARC-02 · In-memory traces
+Direct solve with forbidden training hooks. Two finite epochs over the
+batches (1, 2) and (3,) with two updates for a, one for b and three named
+draws per completed step. Then inject a ValueError on the second batch.
+No random sampling takes place. Event triples are name, exhausted epochs,
+completed steps. See tests/run/test_execution.py and test_trainer.py.
+
+Experiment and host Issue identical: True
+direct completed ['solve', 'test', 'export', 'close']
+events [('started', 0, 0), ('solved', 0, 0), ('evaluated', 0, 0), ('exported', 0, 0), ('completed', 0, 0)]
+consumed 0 updates {} draws {}
+issue None
+iterative completed [('batches', 0), (1, 2), (3,), ('release', 0), 'validation', ('batches', 1), (1, 2), (3,), ('release', 1), 'validation', 'test', 'export', 'close']
+events [('started', 0, 0), ('step', 0, 1), ('step', 0, 2), ('epoch', 1, 2), ('validated', 1, 2), ('step', 1, 3), ('step', 1, 4), ('epoch', 2, 4), ('validated', 2, 4), ('evaluated', 2, 4), ('exported', 2, 4), ('completed', 2, 4)]
+consumed 6 updates {'a': 8, 'b': 4} draws {'noise': 12}
+issue None
+fault failed [('batches', 0), (1, 2), (3,), ('release', 0), 'close']
+events [('started', 0, 0), ('step', 0, 1), ('failed', 0, 1)]
+consumed 2 updates {'a': 2, 'b': 1} draws {'noise': 3}
+issue ('execute', 'STEP_FAILED', '/step')
+
+Additional controls
+Compared all binary patterns of skipped and completed batches of lengths
+1 to 4, repeated each epoch. For each of 30 patterns used max_steps 1, 2
+and 5 and max_epochs 1 and 2 with validation off, every step, every two
+steps and at epoch end. Computed the final batch from the positions of
+completed steps by division and remainder. Compared input order, releases,
+validation positions, counters and export. Empty-progress patterns must
+fail on the first exhaustion. Checked exceptional paths separately.
+
+Expected schedules match Counter({'max_steps': 312, 'max_epochs': 208, 'no progress': 80}) 600
+batches EXECUTION_FAILED /batches ['batches', 'close']
+next EXECUTION_FAILED /batches ['batches', 'next', 'iterator_close', 'close']
+step STEP_FAILED /step ['batches', 'next', 'step', 'iterator_close', 'close']
+validation EXECUTION_FAILED /validation ['batches', 'next', 'step', 'iterator_close', 'validation', 'close']
+generator_finally EXECUTION_FAILED /batches ['batches', 'next', 'step', 'generator_finally', 'close']
+iterator_close EXECUTION_FAILED /iterator_close ['batches', 'next', 'step', 'iterator_close', 'close']
+evaluate EXECUTION_FAILED /evaluate ['batches', 'next', 'step', 'iterator_close', 'validation', 'evaluate', 'close']
+close EXECUTION_FAILED /close ['batches', 'next', 'step', 'iterator_close', 'validation', 'evaluate', 'close']
+Interrupt propagated ['stream closed', 'job closed']
+Step budget on non-exhausting iterator ['stream closed', 'job closed']
+
+An initial control expected /iterator_close for a generator finally
+block reached by next(). That call failed at /batches. Separated natural
+exhaustion from explicit release at a step limit and verified both paths.
+
+Fault injection in temporary source copies
+Each mutation below failed the named test alone. The originals stayed
+unchanged. The first skip probe expected AssertionError but pytest.fail
+reported "Read beyond budget". The corrected check matched that message.
+
+1. Attempt __import__('jrt.ml') inside the direct branch and catch
+   ImportError. test_host_executes_both_routes_with_only_utils saw ml.
+2. Attempt __import__('jax') while importing representation and catch
+   ImportError. test_real_declarations_leave_the_device_runtime_uninitialised
+   reported jax in the device trace even with no runtime installed there.
+3. Call solve twice. test_direct_solves_once_without_training_hooks
+   saw solve instead of test at index 1.
+4. Count every skip as completed. The step-limit test read past its budget.
+5. Omit job close. The failed-step test missed close after iterator release.
+6. Omit explicit iterator close. Initially the step-limit test still passed
+   because the generator was collected. Keeping both iterators alive made
+   the test fail at index 5, test instead of ('release', 1).
+
+Regression checks
+Reran ARC-01, KEY-01 through KEY-03 and CFG-01 through CFG-06. Compared
+the eight named examples, their live entries, keys and deferred paths
+with ../2026-12-28-m02/resolution.json. Used the real observed_samples
+registration and tests/experiment/conftest.py for later selectors.
+Reapplied the 15 original edits to fresh documents and checked the Draft
+2020-12 schema and exact diagnostics, including applicable aliases. Also
+replaced each of the 122 targets independently with an unregistered name.
+The last two permissive option checks remain for real registrations.
+
+historical digests verified against 3cf4337 17
+guarded validation 8 122 paths and selectors match. Alias edits Counter({'adam': 8, 'trainer': 7, 'linear': 1, 'least_squares': 1, 'gelu': 1})
+side effect guards {} Counter({'builds': 0, 'opens': 0, 'draws': 0, 'loggers': 0}) RNG unchanged True
+NEG-01 CONFIG_SHAPE /typo Unknown field.
+NEG-02 CONFIG_SHAPE /precision Failed schema rule enum.
+NEG-03 CONFIG_SHAPE /data/batch_size Failed schema rule minimum.
+NEG-04 CONFIG_SHAPE /algorithm Failed schema rule oneOf.
+NEG-05 CONFIG_SHAPE /algorithm/procedure/optimiser Unknown field.
+NEG-06 CONFIG_SHAPE /problem/requests/prediction/key Failed schema rule uniqueItems.
+NEG-07 CONFIG_SHAPE /algorithm/procedure Failed schema rule oneOf.
+NEG-08 CONFIG_SHAPE /algorithm/procedure/max_epochs Failed schema rule minimum.
+NEG-09 CONFIG_SHAPE /algorithm/procedure/module/_target_ Missing required field '_target_'.
+NEG-10 CONFIG_SHAPE /algorithm/procedure/checkpoint Failed schema rule dependentRequired.
+NEG-11 CONFIG_SHAPE /algorithm/procedure/checkpoint/monitor Failed schema rule pattern.
+NEG-12 CONFIG_SHAPE /evaluation/metrics Failed schema rule minProperties.
+NEG-13 CONFIG_SHAPE /algorithm Failed schema rule oneOf.
+NEG-14 CONFIG_SHAPE /algorithm/procedure Failed schema rule oneOf.
+NEG-15 CONFIG_SHAPE /evaluation/draws Failed schema rule minimum.
+all structural variants 15 canonical and aliased paths match
+individual selector substitutions
+{'housing_linear': 12, 'housing_mlp': 15, 'digit_probabilities': 14, 'station_forecast': 14, 'forward_heat': 17, 'inverse_heat': 20, 'digit_generation': 14, 'point_generation': 16} 122 single-path diagnoses, including 3 explicit substitutions for inferred selectors
+independent error controls
+Adam shape True ok False [('REGISTRY_OPTION', '/algorithm/procedure/optimiser/learning_rae'), ('REGISTRY_OPTION', '/algorithm/procedure/optimiser/learning_rate')]
+nonlinear QR shape True ok False [('INCOMPATIBLE', '/algorithm/model')]
+missing answer shape True ok False [('INCOMPATIBLE', '/evaluation/metrics/rmse/answer')]
+wrong cost shape True ok False [('INCOMPATIBLE', '/algorithm/cost')]
+other coverage controls
+evaluation sampler shape True ok False [('REGISTRY_OPTION', '/evaluation/sampler/_target_')]
+null per_batch, untyped test registration shape True ok True []
+negative validation fraction, untyped test registration shape True ok True []
+synthetic CAD-only metric paired with K shape True ok False [('INCOMPATIBLE', '/evaluation/metrics/rmse/answer')]
+effects Counter({'builds': 0, 'opens': 0, 'draws': 0, 'loggers': 0})
+
+Verification
+$ python tests/architecture.py
+25 modules, 5 package edges used, 41 permitted. The new edges are
+run -> utils and experiment -> utils for the shared Issue class.
+$ python -m pytest --layer N --collect-only -q     (N = 0, 1, 3, 4)
+$ python -m pytest --collect-only -q
+$ python -m pytest --layer N -q -rs               (N = 0, 1, 3, 4)
+Layer 0  341 passed in 2.53s
+Layer 1  1 passed in 0.05s
+Layer 3  33 passed in 0.93s
+Layer 4  70 passed in 8.68s
+$ python -m pytest -rs
+445 passed in 12.86s
+All 412 baseline IDs retained. The disjoint layer collections covered
+the full set. No final failures, skips or expected failures.
+
+Fresh local clone and offline wheel
+$ git clone --no-hardlinks --quiet . "$clone"
+$ git diff -- README.md CONTRIBUTING.md src tests docs/jrt-v3-design.md | git -C "$clone" apply -
+$ cp --parents src/jrt/run/*.py src/jrt/utils/issues.py tests/run/*.py docs/guides/run.md "$clone/"
+$ cd "$clone"
+$ export PYTHONPATH="$PWD/src"
+Repeated the guard and all four layers with the same results.
+$ python -m pytest -q -rs
+445 passed in 13.53s
+$ unset PYTHONPATH
+$ python -m pip wheel --no-index --no-cache-dir --no-deps --no-build-isolation -w "$wheel_dir" .
+Used the CONTRIBUTING.md wheel check with python -I -B and pytest options
+-p no:cacheprovider -o pythonpath= -q -rs. All 25 Python files and the
+schema matched the source. The jsonschema pin matched. All 25 modules
+loaded through the wheel. The isolated import probes also ran on the wheel.
+445 passed in 10.41s
+
+Implementation cases   11 pass, 0 fail, 0 blocked, 53 unrun
+CFG-02 variants        15 pass, 0 fail, 0 blocked,  0 unrun
+A fresh dependency installation was outside scope. No preparation,
+monitored selection, persistence, checkpoint or public study run was
+attempted. The next delegated milestone would be M04.
+
+Files applied to the clone, SHA-256
+206f0f18d7027180f89e0f438770cff4b1363fc19cad1d6224921cc6ffe2a6cc  CONTRIBUTING.md
+bbaf583748479c67d2d5327b3c475f59882ed1fe0c2903109c1c664e19ae183c  README.md
+5ec4c602e63538b5e038a74a6fb0723ac03472c015d5ae8e9b342db2022268e4  docs/guides/run.md
+7575b213e93d2c550f3716694edec02318ab3014090390e6a4578d17ebaa9823  docs/jrt-v3-design.md
+51817325567a2b351b606ecb93b12a9001b1fdda0d8c6f70c6d961d7764737a0  src/jrt/experiment/config.py
+1ff445432f7d34ddb1ea9af3477dd5ec2f57cb9cb36aba476ff6418ce2765383  src/jrt/run/__init__.py
+b9af3eda6441608a59f3b17846ca8f7f1a1f795f6743f090eaba07beae57bb10  src/jrt/run/execution.py
+66eefc64a6445378eede5f4144ff9bef3704d0425e58e0e5c0b61895bf4453a2  src/jrt/run/records.py
+a0114288241ef78405ac836dfa08ff36d02486d894268690b93f1e5014d588bf  src/jrt/run/trainer.py
+adbd1d2c1228c5c23639adaf36467c8f4879e04f4ca7889e77871e17411a3acc  src/jrt/utils/issues.py
+b48f0180c4bf5608d81fd5c82fa0d878f1f35a0a1fabf74f3b9954c0ace72e3f  tests/run/test_execution.py
+27995a425c34552d4f573456db01ad0af24057b226cc4f6a7a179e77af823f1a  tests/run/test_imports.py
+207666b8ad0cb9464ba86fec89d90f0ca612bcf402d50e18ceb652d3430aaabd  tests/run/test_trainer.py

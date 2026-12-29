@@ -71,6 +71,7 @@ scope that covers the behaviour you changed.
 | Documentation examples | `python -m pytest tests/test_documentation.py -q` |
 | Layer 0, including its import checks and examples | `python -m pytest --layer 0 -rs` |
 | Layer 1 evidence declarations | `python -m pytest --layer 1 -rs` |
+| Layer 3 host jobs, cleanup and runtime imports | `python -m pytest --layer 3 -rs` |
 | Layer 4 experiment declarations and static validation | `python -m pytest --layer 4 -rs` |
 | All layers | `python -m pytest -rs` |
 

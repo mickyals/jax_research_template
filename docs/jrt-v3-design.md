@@ -6,8 +6,9 @@ evidence, requested answers and evaluation, then testing the change.
 
 **Reformulated 28 December 2026.** This is the agreed direction for the JAX
 Research Template. The checkout implements `utils`, `datamodel` and static
-declarations in `problem`, `representation` and `experiment`. Preparation
-and execution remain planned. See the
+declarations in `problem`, `representation` and `experiment`. The
+[host](guides/run.md) executes prepared callables. Preparing these jobs
+from an experiment remains planned. See the
 [current handoff](build-map.md#current-handoff) for acceptance evidence.
 
 - **Starting a study** — [Workflow](#the-research-workflow) · [What counts as an answer](#the-population-to-account-for) · [Configuration](#10-registry-and-configs)
@@ -244,6 +245,8 @@ It removes the earlier `run → ml` permission. The [package tests](../tests/tes
 allow `evaluation → datamodel` and reject the former exception for
 `ml.evaluation`. [ARC-01](../tests/acceptance/test_arc_01.py) checks the
 host restriction and a cycle inside one package independently.
+[ARC-02](../tests/run/test_imports.py) traces imports while running both
+job kinds and separately loading the real declarations.
 
 **Runtime boundaries.** Keep catalogue, problem and mapping declarations
 independent of JAX and NNX. Outside ML, permit JAX only in the main process
@@ -280,7 +283,9 @@ until consumers demonstrate shared requirements (Q15).
 ### 4.2 `utils/` (layer 0)
 
 Retain the existing [registry](guides/registry.md), [schema helpers](guides/schema.md)
-and [fingerprints](../src/jrt/utils/hashing.py). The caller chooses what a
+and [fingerprints](../src/jrt/utils/hashing.py). The shared
+[Issue](../src/jrt/utils/issues.py) lets the host and experiment report
+the same diagnostic fields independently. The caller chooses what a
 digest represents. Reordering dictionary keys preserves a configuration
 fingerprint. Represent order-sensitive axes, features, levels, keys and
 updates as sequences. File digests cover exact bytes. Defer BLAS thread
@@ -1020,7 +1025,7 @@ govern today's calls. No automatic conversion of old YAML is assumed.
 | `Grid.dims` and draft grid topologies | `Grid.uniform` takes ordered `axes`, origin, signed step, frame and unit. A `Field` associates named arrays with the grid. |
 | `Loaded`, `available_at`, `reference_time` | Use `Dataset.bind()` for data. Record clocks as attributes. Eligibility belongs to the problem and its applied reading. A row offset needs a known relation to elapsed time. |
 | `Loaded → Loaded` operations | Preserve labelled correspondence and provenance. Place reusable numerical work with its dependencies and derived study choices with their consumer. |
-| `ml.evaluation`, monolithic TrainerModule, `run(cfg)` | Use independent `evaluation`, a numerical step in `ml`, a host in `run` and assembly in `experiment`. These are planned interfaces. |
+| `ml.evaluation`, monolithic TrainerModule, `run(cfg)` | [`run.execute(job)`](guides/run.md) drives prepared work. Numerical steps in `ml`, independent `evaluation` and job assembly in `experiment` remain planned. |
 
 Legacy formats may contain additional assumptions about timing anchors,
 physical ranges, complex values, unit vocabularies and layout. Preserve

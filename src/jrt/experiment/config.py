@@ -2,28 +2,16 @@
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
 from math import isfinite
 from pathlib import Path
 from types import MappingProxyType
 
 import yaml
 
+from jrt.utils.issues import Issue
+
 
 _SCALAR_TAGS = {f"tag:yaml.org,2002:{kind}" for kind in ("str", "int", "float", "bool", "null")}
-
-
-@dataclass(frozen=True)
-class Issue:
-    """Locate a problem or pending check by stage, code and JSON pointer."""
-
-    stage: str
-    code: str
-    path: str
-    message: str
-    expected: object
-    actual: object
-    hint: str
 
 
 class ConfigError(ValueError):
