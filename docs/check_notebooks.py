@@ -13,27 +13,16 @@ TUTORIALS = ROOT / "notebooks/tutorials"
 
 
 def check(path):
-    """Require the teaching error and reject any other cell failure."""
+    """Run from the notebooks directory and fail on any uncaught error."""
     book = nbformat.read(path, as_version=4)
-    deliberate = path.name == "01_datamodel.ipynb"
-    if deliberate:
-        cell = next(c for c in book.cells if c.id == "check-value")
-        cell.metadata["tags"] = ["raises-exception"]
     with TemporaryDirectory() as temporary:
         work = Path(temporary)
         for name in ("data", "docs", "pyproject.toml"):
             (work / name).symlink_to(ROOT / name)
-        NotebookClient(book, kernel_name="python3", timeout=180).execute(
-            cwd=str(work), env={**os.environ, "PYTHONPATH": str(ROOT / "src")})
-    errors = [(c.id, o.ename, o.evalue) for c in book.cells for o in c.get("outputs", ())
-              if o.output_type == "error"]
-    if deliberate and len(errors) == 1:
-        name, kind, message = errors[0]
-        if name == "check-value" and kind == "ValueError" and "Invalid label '5'" in message:
-            print(path.name, "passed including the expected rejected string label")
-            return
-    if errors or deliberate:
-        raise AssertionError(f"{path.name}: unexpected cell errors {errors}")
+        cwd = work / "notebooks"
+        cwd.mkdir()
+        NotebookClient(book, kernel_name="python3", timeout=180, force_raise_errors=True).execute(
+            cwd=str(cwd), env={**os.environ, "PYTHONPATH": str(ROOT / "src")})
     print(path.name, "passed")
 
 

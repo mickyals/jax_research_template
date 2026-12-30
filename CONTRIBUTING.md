@@ -193,9 +193,13 @@ Run `python docs/check_notebooks.py` from the training environment with
 `nbclient` and `ipykernel` available. To reproduce the test environment
 in a fresh Python 3.12 environment, install with
 `python -m pip install -c docs/requirements.txt ".[test,training]" nbclient ipykernel`.
-Each tutorial runs with a fresh kernel and temporary working directory.
-Only the first tutorial's deliberate rejection of the string label is
-expected. Its full archive check belongs to `tests/real_data`.
+Each tutorial starts in a temporary `notebooks/` directory with a fresh
+kernel and links to the checkout's data and documentation in the parent
+directory. Find the repository by walking up from the kernel's working
+directory to the directory containing `docs/jrt-v3`. Catch an
+expected teaching error in the cell that demonstrates it. Every uncaught
+error fails verification. The [MNIST checks](tests/real_data/test_mnist.py)
+verify the rejection of the string label and scan the full archive.
 
 The [verification workflow](.github/workflows/checks.yml) runs the
 architecture check, CPU tests, tutorials and supplementary data checks.

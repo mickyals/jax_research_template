@@ -33,7 +33,7 @@ exact continuation from a best-effort option that remains unimplemented.
 | [M08b](#m08b-verification-on-2026-12-29) | [Set a comparison tolerance](guides/experiment.md#set-a-comparison-tolerance) for accuracy. An explicit zero restores exact comparison. |
 | [M08a](#m08a-verification-on-2026-12-29) | [Map and score classes](guides/experiment.md#score-labelled-class-probabilities) from supplied logits. |
 | [New device and Codex](#continue-on-another-device) | Check the revision, install the declared extras and run the CPU and CUDA checks separately. |
-| [Supplementary dataset checks](#supplementary-dataset-checks) | 16 checks on the tracked files, including [labelled batches from both MNIST parts](../tests/real_data/test_image_batches.py). Run `python -m pytest tests/real_data -v` separately. |
+| [Supplementary dataset checks](#supplementary-dataset-checks) | 17 checks on the tracked files, including [label validation in the tutorial](../tests/real_data/test_mnist.py) and [labelled batches from both MNIST parts](../tests/real_data/test_image_batches.py). Run `python -m pytest tests/real_data -v` separately. |
 | [CPU and GPU verification](#cpu-and-gpu-verification-on-2026-12-29) | At `a5ba5d2`, default CUDA failed the float32 NumPy comparison. Higher matrix precision restored numerical agreement. Repeated recovery exposed separate execution variability on both backends. |
 | [M07](#m07-verification-on-2026-12-29) | REG-01–03 and RUN-02 passed. Fitted training transforms, decoded prices once and selected by validation RMSE. A fresh process reproduced raw-input predictions. |
 | [M06](#m06-verification-on-2026-12-29) | STATE-01–02, SAVE-01, SAVE-03–04, SAVE-06 and LIFE-03 passed. Recovered a prefetched Adam run and verified earlier-tie selection, failure isolation and ridge refits from records. |
@@ -785,6 +785,22 @@ fitted export. [M08b](#m08b-verification-on-2026-12-29) covers experiment-level
 tolerance. Recovery behaviour and the Phase 3 limits are unchanged.
 
 ### Supplementary dataset checks
+
+**29 December 2026 · Notebook execution on `6cd50f6` with local fixes.**
+Starting in `notebooks/` previously missed the available MNIST ZIP.
+Both tutorials now locate `docs/jrt-v3` by searching the working directory
+and its parents. The [data model tutorial](../notebooks/tutorials/01_datamodel.ipynb)
+catches the expected rejection of `"5"` and accepts `5`. Its declaration
+sections also ran without opening the archive. The saved ridge error
+came from an interpreter missing NumPy. Both procedures and refits
+passed in Conda `jrt`.
+
+All 49 code cells ran from the repository root, `notebooks/` and
+`notebooks/tutorials/` in fresh kernels. The [checker](check_notebooks.py)
+failed on an injected unrelated exception even with a `raises-exception`
+tag. The [label check](../tests/real_data/test_mnist.py) compares the
+offline example with the original CSV string. The CPU suite passed 643
+tests and the separate data suite passed 17. No acceptance case changed.
 
 **M08f update.** The [image batch check](../tests/real_data/test_image_batches.py)
 uses the tutorial's two bound tables. Within the verified archive each

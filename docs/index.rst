@@ -34,9 +34,10 @@ and the evidence needed to reproduce it.
    /notebooks/tutorials/02_ridge_recovery
 
 The examples below the tutorial headings are the notebook sources.
-Run them with the project kernel to see results. The first tutorial
-deliberately tries an invalid string label. The second fits two ridge
-models and checks their predictions after a fresh fit.
+Use the jrt kernel from within the checkout and choose Run All. The first
+tutorial shows why the label ``"5"`` fails validation and ``5`` succeeds.
+The second fits two ridge models and checks their predictions after a
+fresh fit.
 
 .. toctree::
    :maxdepth: 1

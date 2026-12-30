@@ -41,6 +41,18 @@ def tutorial():
         yield ns
 
 
+def test_tutorial_reports_the_string_label_and_accepts_the_decoded_value(tutorial, capsys):
+    cells = json.loads((ROOT / "notebooks/tutorials/01_datamodel.ipynb").read_text())["cells"]
+    example = next(cell for cell in cells if cell["id"] == "check-value")
+    # Sections 2–3 also work after a restart without opening the ZIP.
+    scope = {"label": tutorial["label"]}
+    exec("".join(example["source"]), scope)
+    raw = tutorial["examples"]["train"][0][0]
+    assert scope["candidate"] == raw
+    assert f"Invalid label {raw!r}" in capsys.readouterr().out
+    assert tutorial["label"].check(int(raw))
+
+
 @pytest.mark.parametrize("split,count", [("train", 60_000), ("test", 10_000)])
 def test_archive_matches_every_tutorial_item(tutorial, split, count):
     member = f"mnist_{split}.csv"
