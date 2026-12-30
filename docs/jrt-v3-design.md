@@ -27,6 +27,7 @@ implementation evidence.
 
 | Problem and alternative | Decision and consequence | Discriminating check |
 |---|---|---|
+| 29 December 2026 · Another model-specific training path would repeat assumptions about labels, arrays and loss. | [Consolidate before M08g](#consolidation-before-m08g). Retain the mathematical formulation and let researchers supply compatible NNX models and choose which operations to expose. | [Review findings](build-map.md#review-before-consolidation) across regression, classification and masked reconstruction. Check that a withheld value cannot affect predictor inputs. |
 | 29 December 2026 · A storage layout, spelling or implicit unit could determine which study runs. | [Bind the catalogue first](#71-stores). Supply the key, evidence, quantitative inputs and units explicitly. Preserve the original price exports. | [Reorder and rename the source](guides/experiment.md#fit-a-scalar-response-from-a-bound-table), then [change an input unit](../tests/integration/test_housing_mlp.py) with the values held fixed. |
 | 29 December 2026 · A passing example can hide a missing mathematical condition. | [Trace the guarantee](#tracing-a-guarantee) in the existing design and tests. Build a [searchable handbook](../CONTRIBUTING.md#verify-the-research-handbook) from those sources. | Render documented signatures, run both tutorials separately and exercise each counterexample in the owning package. |
 | A second catalogue in the loader could assign different identities to the same journey. | Keep [Dataset and its bindings](#catalogue-ownership). Carry the source key through every exact mapping. | KEY-01–03, [network tests](../tests/datamodel/test_network.py) |
@@ -198,6 +199,57 @@ Apply this rule from the first implementation. The
 [review of existing housing assumptions](build-map.md#review-of-dataset-assumptions)
 identifies earlier exceptions. Preserve the checks on old fitted formats
 and continuation until a migration has been agreed and verified.
+
+### Consolidation before M08g
+
+**Agreed direction, 29 December 2026.** Keep the [frozen data model](jrt-v3/Specifications/datamodel-v0.1.md)
+and the existing separation of [problem](jrt-v3/JRT-v3-mathematical-framework.md#20-describe-the-question-before-the-model),
+[objective, estimator and procedure](jrt-v3/JRT-v3-mathematical-framework.md#22-objective-estimator-and-procedure).
+Use regression, classification and masked reconstruction to test the same
+interfaces. Supervised, self-supervised and unsupervised studies can differ
+in evidence, objectives and updates. An external label is optional at the
+framework level. Each method declares what it requires.
+
+The researcher supplies or selects the model factory, input and output
+requirements, state description and loss or other criterion. JRT prepares
+the data, coordinates numerical transitions, optimisation, evaluation and
+recovery. Support a compatible NNX model as a whole. Let the researcher
+expose reusable components individually when needed. Keep the host
+independent of ML and preserve the boundary between concrete NumPy batches
+and differentiable JAX operations. The [current scalar trainer](../src/jrt/ml/training.py)
+and [model construction](../src/jrt/ml/_nnx.py) still need work for this.
+The earlier Linen components under `old-dir/legacy/jrt/core/` are optional
+historical context. A fresh checkout can proceed without them.
+
+#### First discussion — properties, statistics and transformations
+
+**Which information describes an observation, which depends on the
+selected population, and which belongs to the researcher's method?**
+Test the following distinction against the [data guarantees](datamodel-guide.md)
+and [operations and their applications](#operations-and-their-applications).
+
+| Role | Example | What to establish |
+|---|---|---|
+| Intrinsic property | Unit, period, named axes or a declared physical limit | A new sample can change the observed extrema while the declaration stays fixed. [Attribute](../src/jrt/datamodel/attribute.py) currently has no general physical bounds field. |
+| Statistic | A mean over permitted training items or a monthly climatology by location | Identify the source, eligible keys, reduction axes, retained coordinates, weights, method and units. Can a stored result use the existing catalogue and binding? |
+| Transformation | Centre a measurement using an agreed reference | Specify the operation, where its parameters came from, what survives and what must be retained for prediction and continuation. |
+
+For example, a study could supply a centre, estimate it from training
+observations or bind a separate reference product. Trace all three through
+one operation. Test whether an intermediate can remain local, a reusable
+result can be ordinary data and a fitted mapping can keep its own state.
+[Application](../src/jrt/representation/application.py) currently resolves
+arguments per occurrence. [Standardize](../src/jrt/representation/__init__.py)
+fits scalar statistics. Identify the first guarantee those operations
+cannot express before adding abstractions or moving responsibilities.
+
+Keep [fit support](#75-splits-and-fitted-statistics) separate from the
+evidence visible to the predictor and to the objective. Resolve the
+treatment of repeats, missing values, constant coordinates and external
+references with the researcher. Keep padding out of the population.
+The source encoding supplies no default scaling rule. CNN details and
+intensity scaling remain [open](#decisions-needed-by-particular-consumers).
+The [build map](build-map.md#next-behaviour) owns the order and checks.
 
 ### Tracing a guarantee
 

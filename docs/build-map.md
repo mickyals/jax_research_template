@@ -2,7 +2,19 @@
 
 ## Current handoff
 
-**29 December 2026 · `v3-layer0` · M00–M07 implemented · M08 in progress**
+**29 December 2026 · `v3-layer0` · M00–M07 and M08a–f implemented**
+
+**Next session — design discussion before M08g.** Start with the
+[distinction between properties, statistics and transformations](jrt-v3-design.md#consolidation-before-m08g).
+The researcher accepted the [review findings](#review-before-consolidation)
+and the [consolidation order](#next-behaviour). Implementation awaits
+delegation. Use the [fresh chat prompt](#start-a-fresh-chat).
+
+The implementation through alignment is in `6cd50f6`. The
+[tutorial fixes](#supplementary-dataset-checks) are in `021cfdb`.
+This handoff follows both. Check the actual HEAD and local changes.
+The owner's saved ridge notebook outputs are local and may include
+an earlier missing-NumPy traceback. Preserve them.
 
 A researcher can describe a dataset offline, bind available observations,
 check them and retrieve items by key. The [walkthrough](guides/datamodel.md)
@@ -26,7 +38,7 @@ exact continuation from a best-effort option that remains unimplemented.
 | Start here | Current state |
 |---|---|
 | [Alignment and handbook](#alignment-and-handbook-verification) | [Trace a guarantee](jrt-v3-design.md#tracing-a-guarantee), [fit a bound table](guides/experiment.md#fit-a-scalar-response-from-a-bound-table) or [build the handbook](../CONTRIBUTING.md#verify-the-research-handbook). |
-| [M08f](#m08f-verification-on-2026-12-29) | [Prepare labelled images](guides/experiment.md#prepare-keyed-digit-batches) from bound tables. [Review of dataset assumptions](#review-of-dataset-assumptions). [M08g](#next-behaviour) needs researcher decisions. |
+| [M08f](#m08f-verification-on-2026-12-29) | [Prepare labelled images](guides/experiment.md#prepare-keyed-digit-batches) from bound tables. [Review of dataset assumptions](#review-of-dataset-assumptions). [Consolidation](#next-behaviour) precedes the classifier. |
 | [M08e](#m08e-verification-on-2026-12-29) | [Apply a supplied function](guides/experiment.md#apply-a-function-to-keyed-observations) to observations selected by key and argument role. |
 | [M08d](#m08d-verification-on-2026-12-29) | [Recover named pixels from a grid](guides/experiment.md#recover-named-pixels-from-a-grid). CLS-03 passed. |
 | [M08c](#m08c-verification-on-2026-12-29) | [Read one image and label per item](guides/datamodel.md#one-image-per-item). Attributes share named dimensions and keep their own axis order. |
@@ -50,39 +62,38 @@ exact continuation from a best-effort option that remains unimplemented.
 
 ### Start a fresh chat
 
-Open the checkout containing this handoff. Paste the following to start
-a read-only review of the next milestone.
+Open the JRT checkout on `v3-layer0` and paste this prompt.
 
 ```text
-Read AGENTS.md and check the actual Git revision, branch and working tree.
-Start at docs/jrt-v3/README.md, then read the reformulation brief and
-the current handoff in docs/build-map.md. Check the implementation and
-tests against the relevant specifications before making recommendations.
+Read AGENTS.md. Check the actual Git revision, branch and working tree
+first. Start at docs/jrt-v3/README.md, read the reformulation brief and
+follow the current handoff in docs/build-map.md. Apply the research
+commandments, engineering principles and CONTRIBUTING.md.
 
-M00–M07 and M08a–f are implemented on v3-layer0.
-Read docs/evidence/2026-12-29-alignment/transcript.txt, the M08f
-transcript and the linked GPU and supplementary evidence. Use Conda jrt.
-Trace the guarantee in docs/jrt-v3-design.md from the mathematical
-definition to the code, counterexample and executable example.
-Preserve dependency pins, historical evidence and its original revision
-IDs, and my local ridge notebook outputs. Keep the NumPy and JAX boundaries.
+M00–M07 and M08a–f are implemented. Read “Review before consolidation”
+and “Next behaviour” in the build map and “Consolidation before M08g”
+in docs/jrt-v3-design.md. I accept the review and the order of work.
+Begin with a read-only design discussion. Leave the CNN for later.
 
-Read the review of dataset assumptions in the build map. Access data
-through the JRT data model and the abstractions built on it. Only a
-researcher may explicitly add dataset-specific functionality. Keep shared
-code simple and independent of example names, units, shapes and sources.
-Researchers decide which operations JRT needs to understand individually.
+Use one example to distinguish intrinsic properties, calculated statistics
+and researcher-selected transformations. Can a derived statistic itself be
+ordinary JRT data? Trace supplied, training-fitted and externally bound
+parameters through the existing code. Show who owns eligibility, axes,
+units, provenance and reuse. Try to break the design using the withheld
+pixel example. Explain what already works, the smallest remaining gap,
+a discriminating test and the decisions that belong to me.
 
-Review M08g and the digit_probabilities declaration before implementation.
-Trace labelled image batches into the numerical training boundary. Discuss
-the unresolved model and scaling choices with the researcher first.
-The early Linen code is historical context. Keep classifier design and
-scaling open for the researcher. Keep supplementary checks separate from
-acceptance. Leave the Boston study, JPEG interpretation and replay runtime
-changes outside this review.
+Apply parsimony (E15). Keep the mathematical framework. Use the JRT data
+model and its abstractions for all observations. Only I can authorise
+dataset-specific functionality. I decide which operations JRT understands
+individually. Keep scaling open. The legacy Linen code is historical.
 
-Leave files unchanged. Wait for explicit delegation to continue M08,
-change dependencies, commit or push.
+Use Conda jrt. Preserve pins, NumPy/JAX boundaries, historical evidence,
+original revision IDs and my local ridge notebook outputs. Keep real-data
+checks separate from acceptance. Leave the Boston study, JPEG interpretation
+and replay runtime changes outside this discussion. Wait for explicit
+delegation before editing, implementing, changing dependencies, committing
+or pushing.
 ```
 
 ### Continue on another device
@@ -158,16 +169,29 @@ on the other device. A CPU checkpoint cannot establish exact GPU replay.
 
 ### Next behaviour
 
-Start M08g with discussion of the [researcher's choices](jrt-v3-design.md#decisions-needed-by-particular-consumers).
-Review the [labelled image batches](../tests/data/test_images.py), the
-[current supervised step](../src/jrt/ml/training.py) and the
-[logit loss](../tests/ml/test_classification.py). When delegated after
-those decisions, check one logit vector per image in the declared class
-order. Change only padded slots and compare valid outputs, loss, gradients
-and all updated state. Recheck regression and continuation. Preserve the
-[dataset independence rule](jrt-v3-design.md#keep-dataset-choices-in-declarations).
+**Discuss first.** Follow a single quantity from its [declaration](datamodel-guide.md)
+through [eligible evidence](jrt-v3/JRT-v3-mathematical-framework.md#20-describe-the-question-before-the-model)
+to a statistic and its use in a transformation. Compare a supplied value,
+a training estimate and a bound reference. Use [§§9–11](jrt-v3/JRT-v3-mathematical-framework.md#09-what-must-a-representation-preserve)
+for mapping and axes, [§17](jrt-v3/JRT-v3-mathematical-framework.md#17-a-batch-contains-occurrences)
+for repetitions and [§§32–34](jrt-v3/JRT-v3-mathematical-framework.md#32-from-a-declaration-to-a-fitted-answer)
+for fitted state. Start with the [agreed direction and open questions](jrt-v3-design.md#consolidation-before-m08g).
+Return the design and counterexample for discussion before changing files.
 
-These steps subdivide [M08](jrt-v3/Specifications/JRT-v3-phase-4-implementation-plan.md#m08--image-classification)
+**Agreed order once delegated.** Preserve [dataset independence](jrt-v3-design.md#keep-dataset-choices-in-declarations)
+and the existing acceptance cases. The first implementation work concerns
+two unresolved compatibility checks.
+
+| Order | Behaviour to establish | First check |
+|---|---|---|
+| 1. Scientific identity and compatibility | Agree which semantic changes invalidate reuse and how to recognise equivalent descriptions. Check the actual reference against the requested quantity or an explicit mapping. | [Regression](../tests/integration/test_housing.py) should survive row reversal and detect a changed quantity. [Class validation](../tests/experiment/test_classification.py) should reject a known incompatible reference before reading. |
+| 2. Statistics and transformations | Preserve the agreed population, axes, units, source and fitted parameters. | Change a withheld value and padding independently. Check [fitting](../tests/data/test_transforms.py) and [restoration without refitting](../tests/recovery/test_continuation.py). |
+| 3. Model construction | Prepare a researcher-supplied NNX model from declared inputs, outputs and state. | Change a compatible model without editing the host. Check distinct preparations and [state ownership](../tests/recovery/test_state.py). |
+| 4. Numerical transitions | Let the selected computation determine ranks, types, targets, reduction and diagnostics. | Compare [valid outputs, gradients and updates](../tests/ml/test_training.py) when only padding changes. Preserve direct QR and the regression path. |
+| 5. Independent checks | Exercise regression, classification and masked reconstruction through the same boundaries. | Verify keys, permitted inputs, target isolation and continuation. Keep supplementary data checks separate from acceptance. |
+| 6. M08g | Discuss [CNN and intensity choices](jrt-v3-design.md#decisions-needed-by-particular-consumers) with the researcher. | Use the [Phase 2 declaration](jrt-v3/Specifications/JRT-v3-phase-2-examples.yaml), [class batches](../tests/data/test_images.py) and [logit loss](../tests/ml/test_classification.py). Verify one logit vector per image in declared class order. |
+
+The milestone steps below subdivide [M08](jrt-v3/Specifications/JRT-v3-phase-4-implementation-plan.md#m08--image-classification)
 without changing the original fixtures, acceptance cases or prerequisites.
 
 | Step | Observable result and check |
@@ -601,6 +625,56 @@ The [supervised step](../src/jrt/ml/training.py) assumes a matrix and
 floating scalar responses. This limits the supported method separately
 from dataset naming. The classifier transition remains open.
 
+### Review before consolidation
+
+**29 December 2026 · `6cd50f6` with the tutorial fixes later committed
+as `021cfdb`.** The CPU suite passed 643 tests. The following independent
+probes identified two unresolved defects and several design constraints.
+They provide software evidence only. No CNN was trained and RUN-03 remains
+unrun. See the [alignment transcript](evidence/2026-12-29-alignment/transcript.txt)
+for the preceding checks and the [M08f ledger](evidence/2026-12-29-m08f/acceptance-ledger.csv)
+for acceptance status.
+
+**Two defects to reproduce first when implementation is delegated**
+
+1. [Run identity](../src/jrt/experiment/record.py) omitted relevant source
+   semantics. Use the [bound table fit](guides/experiment.md#fit-a-scalar-response-from-a-bound-table)
+   on the 640 worked sales. Reversing storage preserved all 64 held-out
+   predictions. Changing the area unit from m² to km² blocked prediction
+   and rerun. Changing only the declared meaning from floor area to
+   parcel area left the identity equal and the rerun succeeded. A change
+   of part name alone was also invisible. Decide when two bound quantities
+   count as equivalent before choosing a comparison rule.
+2. [Class validation](../src/jrt/experiment/compatibility.py) checked the
+   requested vocabulary but missed a contradictory reference. Use the
+   [controlled ten-output registration](../tests/experiment/test_classification.py)
+   and supply catalogue metadata for both `digit` and quantitative pixel
+   `6x13`. Retain the `digit` request and change only the paired reference
+   to `6x13`. Validation passed without any factory call. The pixel
+   cannot supply a [class index](../src/jrt/representation/classification.py).
+
+**Controls for the design discussion.** Use the [MNIST tutorial binding](../tests/real_data/test_mnist.py)
+and the [two-layout check](../tests/real_data/test_image_batches.py).
+The review used the first seven records of each archive member, keyed
+by member and original row. Only the seven training records contributed
+to the statistics below. Each perturbation was isolated in memory.
+
+| Question | Observation |
+|---|---|
+| Which population and axes? | The mean over the seven training images was 30.1857. Counting one zero-padded slot gave 26.4125. Counting the first image twice gave 30.8010. Across images, 420 of 784 individual pixel positions had zero variance. These values illustrate different reductions, with no scaling policy selected. |
+| Does shape establish correspondence? | A declared reversal of the two axes preserved the 28 × 28 shape and keys. Comparing by array position without remapping changed 260 entries in training image 0. Its `6x13` value is 3 and `13x6` is 0. |
+| Can a statistic disclose a withheld value? | Withhold `6x13` in training image 0 and change only that value from 3 to 0. Subtracting the full image mean changed all 783 visible inputs. Subtracting the visible mean changed none. The objective still needs the withheld value. |
+| What already works without class labels? | A supplied [Application](../src/jrt/representation/application.py) separated visible readings from the held-out value. A [stream](../src/jrt/data/stream.py) delivered rows 0, 3, 0 in order without digit labels. The callable handled component selection. Eligibility at attribute level alone cannot enforce that selection. |
+| Is masking the loss sufficient? | With ten uniform logits and a shared bias, one padded row of NaNs left the masked mean loss at ln(10) but made all ten bias gradients nonfinite. Masking inputs to the loss as well restored the original gradient exactly. This was an isolated [logit loss](../src/jrt/ml/__init__.py) probe. |
+
+**Current limits.** The default `digit_probabilities` declaration still
+lacks a CNN registration. Supplying just a controlled model registration
+passed validation but [preparation](../src/jrt/experiment/preparation.py)
+required a scalar regression adapter. The [trainer](../src/jrt/ml/training.py)
+requires a matrix and floating scalar targets. [ClassBatches](../src/jrt/data/classification.py)
+produces unscaled float32 inputs, int32 class positions and a Boolean
+mask. Preserve these distinctions during [consolidation](#next-behaviour).
+
 ### Alignment and handbook verification
 
 **29 December 2026 · Tier 1 · `c5f8ea5` plus the local M08f and alignment changes.**
@@ -629,8 +703,8 @@ tutorial code cells ran, including the deliberate invalid label.
 The [workflow](../.github/workflows/checks.yml) has been checked locally.
 Remote CI and publication remain unverified. The
 [M08f ledger](evidence/2026-12-29-m08f/acceptance-ledger.csv) remains
-at 34 passed and 30 unrun. No Phase 3 case was added. Next discuss
-[M08g](#next-behaviour), including architecture and intensity scaling.
+at 34 passed and 30 unrun. No Phase 3 case was added. The subsequent
+[review](#review-before-consolidation) changed the order of work before M08g.
 
 ### M08e verification on 2026-12-29
 
